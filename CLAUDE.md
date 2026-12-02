@@ -640,3 +640,26 @@ EİDS tamamlanınca ilan yayınlama başlayacak, şimdi ücretsiz üye olun" ban
 Bakanlığa bağlı). Kapatan kullanıcıda `emlakai.launchBarClosed`. Kayıtta `userType` (bireysel|emlak_isletmesi|galeri; beyan, yetki
 vermez) ve isteğe bağlı `launchNotify` (açık rıza + tarih) saklanır; e-posta GÖNDERİMİ YOK (SMTP yok) — duyuru için ticari ileti
 (İYS) kurallarına dikkat. Kilit açılınca (`LISTINGS_PUBLISH_ENABLED=true`) bant ve uyarı kendiliğinden kalkar.
+
+## EİDS TAŞINMAZ API V2.3 (Ekim 2026) — `eids/` modülü (2 Ara 2026)
+`EIDS_MODE` varsayılan **mock**: CANLI EİDS'E (ws.gtb.gov.tr) İSTEK ATILMAZ; testler yerel saplama sunucusuna bağlanır.
+Canlı = `EIDS_MODE=live` + `EIDS_FIRMA_KODU` (UUID) + `EIDS_BASIC_USER` + `EIDS_BASIC_PASS` (+ ops. `EIDS_API_URL`, `EIDS_TIMEOUT_MS`);
+eksikse sunucu "yapılandırma eksik" istemcisiyle açılır (her sorgu admin alarmı). Kimlik bilgileri YALNIZ ENV.
+- `eids/client.js`: `buildBody` (vergiNo gerçek kişide null, BOŞ STRING asla; `tasinmazId` sayı > 0; `yabanciUyrukluDogrulama` yalnız true ise),
+  `classify` (Mock ve Live AYNI kodu kullanır; yalnız taşıma farklı), `resolvePublishUntil`, `MockEidsClient` (taşınmaz no 9990001…9990012 senaryolu),
+  `LiveEidsClient` (https, zaman aşımı 300 sn, Basic Auth). Hata ayrıştırma: `errors` içinde "ERR-" ile BAŞLAYAN öğe; metne/sıraya bağlanma.
+  Eski TB-xxxx / ERR-003 / "VKN uyuşmazlığı" dalları YOK (bilinmeyen kod → admin alarmı).
+- Hata politikası: ERR-004 → REDDEDILDI ("Bu taşınmaz için e-Devlet'te ilan yetkiniz bulunamadı.", ilan `rejected`, silinmez) · ERR-002 → kullanıcı
+  e-Devlet'e yönlenir · ERR-100 → alan hatası bildirimi · ERR-001 / 401 / 403 / ERR-101 / 404 → KULLANICIYA DEĞİL admin'e alarm, ilan EIDS_BEKLIYOR'da `hold:"admin"`,
+  tekrar YOK · 500 → 60/180/420 sn ile en çok 3 tekrar · 504/ERR-TIMEOUT/ağ zaman aşımı → sonuç BELİRSİZ: önce kendi audit kaydında aynı ilanNo için başarı ara,
+  yoksa 3., 7., 15. dakikada en çok 3 tekrar (`config.eids`).
+- `eids/service.js`: sorgu kullanıcıyı BLOKLAMAZ (`submit` anında `eidsCheck.state="EIDS_BEKLIYOR"`, iş arka planda); sonuç `ONAYLI | REDDEDILDI |
+  KULLANICI_KODU_GEREKLI | HATALI_ALAN`; sahibe site içi bildirim (`/api/my/notifications`; SMTP yok → e-posta yok). `publish_until` = EİDS `ilanSuresi`
+  (ISO tarih ya da süre) yoksa `config.eids.defaultListingDays` (30, İŞLETME ONAYI BEKLİYOR). Bu modül ilanı ASLA `active` yapmaz — yayın kilidi ve yayına
+  geçiş kararı server.js'te kalır. Yeniden başlatmada `resume()` bekleyenleri sürdürür. VKN yalnız `DATA_DIR/eids-jobs.json` (0600, sonuçta silinir).
+- LOG/KVKK: `DATA_DIR/eids-audit.jsonl` yalnız zaman, HTTP kodu, ERR kodu, MASKELİ kullaniciKodu, tasinmazId, ilanNo (+ başarıda konum). Authorization, parola,
+  tam VKN, tam gövde YOK (test denetler). Admin → "EİDS" sekmesi: mod, askıdaki ilanlar (Yeniden dene), alarmlar, denetim kaydı, "Destek kaydını kopyala".
+- Form: emlak türlerinde "Taşınmaz maliki yabancı uyruklu mu?" (`details.yabanciUyruklu`, Evet → `yabanciUyrukluDogrulama:true`). `tasinmazId` = `details.tasinmazNo`
+  (tam rakam; maskeli değerden kısmi numara üretilmez) — EİDS `tasinmazId` ile aynı numara olduğu VARSAYIMDIR, ilk canlı denemeden önce teyit et.
+- Uçlar (yönetici): `GET /api/admin/eids/status` · `POST …/retry` · `POST …/submit` · `POST …/test` (yalnız mock). Kullanıcıya dönük tetikleme (ilan gönderilince
+  otomatik sorgu), `eids_kullanici_kodu` alımı (GetKullaniciKodu) ve durum makinesinin `status` ile birleşmesi ONAY BEKLİYOR. `eidsCheck` herkese açık çıktıdan `pub()` ile düşer.

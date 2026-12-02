@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Yönetim Paneli | İlan AI</title>
   <meta name="robots" content="noindex, nofollow">
-  <link rel="stylesheet" href="assets/style.css?v=60e66d11">
+  <link rel="stylesheet" href="assets/style.css?v=ffe09479">
   <link rel="stylesheet" href="assets/ihale.css?v=a0577032">
   <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
 </head>
@@ -89,6 +89,7 @@
         <button class="tab-btn" data-tab="users" type="button">Üyeler <span id="userBadge"></span></button>
         <button class="tab-btn" data-tab="reports" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.500 21V4M5.500 4.500h11l-2 3.700 2 3.800h-11"/></svg> Şikayetler <span id="repBadge"></span></button>
         <button class="tab-btn" data-tab="auctions" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m13.500 5.500 5 5M10.500 8.500l5 5M8 11l5 5M4 20.500l6.500-6.500M9.500 4.500l5 5-2.500 2.500-5-5z"/></svg> İhaleler <span id="aucBadge"></span></button>
+        <button class="tab-btn" data-tab="eids" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19.500 6v6c0 4.500-3.200 7.500-7.500 9-4.300-1.500-7.500-4.500-7.500-9V6z"/><path d="m9 12 2.200 2.200L15.500 10"/></svg> EİDS <span id="eidsBadge"></span></button>
       </div>
 
       <!-- İlanlar sekmesi -->
@@ -165,6 +166,15 @@
         kalan bedeli ödeyince <b>Kalan bedel ödendi</b> deyin.</p>
       </div>
 
+      <!-- EİDS sekmesi (assets/app.js loadEids doldurur): mod, bekleyen/askıdaki sorgular, alarmlar, denetim kaydı -->
+      <div id="tabEids" style="display:none">
+        <div id="eidsAdmin" style="margin-top:12px"><div class="home-empty">Yükleniyor…</div></div>
+        <p class="notice" style="margin-top:14px">Sorgular arka planda yürür. Kimlik/IP hatası (401/403), firma kodu (ERR-001) ya da uç nokta (ERR-101/404)
+        sorunlarında ilan <b>EIDS_BEKLIYOR</b>’da kalır ve yalnız size alarm gelir; sorunu giderince <b>Yeniden dene</b>’ye basın.
+        EİDS desteğine yazarken <b>Destek kaydını kopyala</b> düğmesi zaman, HTTP kodu, ERR kodu, maskeli kullanıcı kodu, taşınmaz ve ilan numarasını hazır verir
+        (parola, VKN ve istek gövdesi kayda girmez).</p>
+      </div>
+
       <!-- Düzenleme penceresi (JS doldurur) -->
       <div id="editModal"></div>
     </div>
@@ -186,10 +196,10 @@
     </div>
   </footer>
 
-  <script src="assets/config.js?v=f466726c"></script>
+  <script src="assets/config.js?v=ad94c353"></script>
   <script src="assets/data.js?v=252e6d1a"></script>
   <script src="assets/ai.js?v=ff246f47"></script>
-  <script src="assets/app.js?v=51a693b1"></script>
+  <script src="assets/app.js?v=f6f8d53b"></script>
   <script src="assets/ihale.js?v=afb3b506"></script>
 </body>
 </html>

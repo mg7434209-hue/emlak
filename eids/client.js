@@ -1,0 +1,220 @@
+"use strict";
+/**
+ * EİDS Taşınmaz API V2.3 (Ekim 2026) — istemci çekirdeği.
+ *
+ *   POST https://ws.gtb.gov.tr:8443/EidsTasinmazAPI   (Basic Auth, JSON, utf-8)
+ *   gövde: { firmaKod, kullaniciKodu, vergiNo|null, tasinmazId, ilanNo|null, yabanciUyrukluDogrulama? }
+ *
+ * Üç parça: buildBody (istek), classify (yanıt → sonuç; Mock ve Live AYNI kodu kullanır),
+ * MockEidsClient / LiveEidsClient (yalnız taşıma farklı). Varsayılan MOD mock'tur;
+ * Live, EIDS_MODE=live ve tüm kimlik bilgileri ENV'de varsa kurulur (createClient).
+ *
+ * GİZLİLİK: Authorization başlığı, parola, tam VKN ve tam istek gövdesi bu dosyada
+ * hiçbir çıktıya (sonuç, hata, günlük) girmez. Sonuç nesnesi yalnız sınıflandırma taşır.
+ */
+const http = require("http");
+const https = require("https");
+
+const DEFAULT_URL = "https://ws.gtb.gov.tr:8443/EidsTasinmazAPI";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const REJECT_MESSAGE = "Bu taşınmaz için e-Devlet'te ilan yetkiniz bulunamadı.";
+
+class EidsInputError extends Error {
+  constructor(message) { super(message); this.name = "EidsInputError"; }
+}
+
+// ── İstek ──────────────────────────────────────────────────────────────
+function buildBody(input, firmaKod) {
+  const i = input || {};
+  if (!UUID.test(String(firmaKod || ""))) throw new EidsInputError("firmaKod geçerli bir UUID değil");
+  if (!UUID.test(String(i.kullaniciKodu || ""))) throw new EidsInputError("kullaniciKodu geçerli bir UUID değil");
+  const tid = typeof i.tasinmazId === "string" && /^\d+$/.test(i.tasinmazId.trim()) ? Number(i.tasinmazId.trim()) : i.tasinmazId;
+  if (typeof tid !== "number" || !Number.isSafeInteger(tid) || tid <= 0) throw new EidsInputError("tasinmazId 0'dan büyük bir tam sayı olmalı");
+  // vergiNo: gerçek kişide null. BOŞ STRING ASLA gönderilmez.
+  let vergiNo = i.vergiNo == null ? null : String(i.vergiNo).trim();
+  if (vergiNo === "") vergiNo = null;
+  if (vergiNo !== null && !/^\d{10}$/.test(vergiNo)) throw new EidsInputError("vergiNo 10 haneli olmalı (gerçek kişide null)");
+  let ilanNo = i.ilanNo == null ? null : String(i.ilanNo).trim();
+  if (ilanNo === "") ilanNo = null;
+  const body = { firmaKod: String(firmaKod), kullaniciKodu: String(i.kullaniciKodu), vergiNo, tasinmazId: tid, ilanNo };
+  // yabancı uyruklu doğrulaması: yalnız işaretliyse (true) gönderilir; varsayılan gönderme/false
+  if (i.yabanciUyrukluDogrulama === true) body.yabanciUyrukluDogrulama = true;
+  return body;
+}
+
+// ── Yanıt ──────────────────────────────────────────────────────────────
+// errors dizisinde "ERR-" ile BAŞLAYAN öğeyi ayrıştırır; metne ya da sıraya bağlanmaz.
+function extractCodes(errors) {
+  const list = Array.isArray(errors) ? errors : (errors == null ? [] : [errors]);
+  const out = [];
+  for (const it of list) {
+    const s = String(typeof it === "string" ? it : (it && (it.code || it.kod || it.errorCode)) || "").trim();
+    const m = /^ERR-[A-Z0-9]+/i.exec(s);
+    if (m) out.push(m[0].toUpperCase());
+  }
+  return out;
+}
+
+function str(v) { return v == null || v === "" ? null : String(v); }
+function normalizeData(d) {
+  return { il: str(d.il), ilce: str(d.ilce), mahalle: str(d.mahalle), ada: str(d.ada), parsel: str(d.parsel), ilanSuresi: str(d.ilanSuresi) };
+}
+
+/**
+ * raw: { httpStatus, body } ya da { networkError: "TIMEOUT"|"RESET"|"UNREACHABLE" }
+ * Dönüş: { outcome, code, httpStatus, errCodes, data, retry, alarm, notifyUser, userMessage }
+ *   outcome: OK | REJECTED | REAUTH | FIELD_ERROR | ADMIN_ALARM | TRANSIENT | UNCERTAIN | UNKNOWN
+ *   retry:   "none" | "backoff" (500: artan aralık, en çok 3) | "uncertain" (504/zaman aşımı: 3-7-15 dk)
+ */
+function classify(raw) {
+  const r = raw || {};
+  const base = { httpStatus: r.httpStatus || null, errCodes: [], data: null, retry: "none", alarm: null, notifyUser: false, userMessage: null };
+  const mk = (outcome, code, extra) => Object.assign({}, base, { outcome, code }, extra || {});
+
+  if (r.networkError) {
+    if (r.networkError === "UNREACHABLE") return mk("TRANSIENT", "NETWORK-UNREACHABLE", { retry: "backoff" });
+    return mk("UNCERTAIN", r.networkError === "TIMEOUT" ? "ERR-TIMEOUT" : "NETWORK-RESET", { retry: "uncertain" });
+  }
+  const status = Number(r.httpStatus) || 0;
+  const body = r.body && typeof r.body === "object" ? r.body : null;
+  const codes = extractCodes(body && body.errors);
+  base.errCodes = codes;
+  const has = (c) => codes.indexOf(c) >= 0;
+
+  if (has("ERR-TIMEOUT") || status === 504) return mk("UNCERTAIN", has("ERR-TIMEOUT") ? "ERR-TIMEOUT" : "HTTP-504", { retry: "uncertain" });
+  if (status === 401 || status === 403) return mk("ADMIN_ALARM", "HTTP-" + status, { alarm: "Kimlik/IP reddedildi (HTTP " + status + "): Basic Auth bilgisi ya da çıkış IP'si kontrol edilmeli." });
+  if (has("ERR-002")) return mk("REAUTH", "ERR-002", { notifyUser: true, userMessage: "e-Devlet doğrulamanızın yenilenmesi gerekiyor. Lütfen e-Devlet ile yeniden doğrulayın." });
+  if (has("ERR-004")) return mk("REJECTED", "ERR-004", { notifyUser: true, userMessage: REJECT_MESSAGE });
+  if (has("ERR-001")) return mk("ADMIN_ALARM", "ERR-001", { alarm: "EİDS firma kodu (ERR-001) reddedildi: EIDS_FIRMA_KODU kontrol edilmeli." });
+  if (has("ERR-100")) return mk("FIELD_ERROR", "ERR-100", { notifyUser: true, userMessage: "Taşınmaz bilgilerinizde bir alan hatası var. Taşınmaz numarasını ve bilgileri kontrol edip yeniden deneyin.", alarm: null });
+  if (has("ERR-101") || status === 404) return mk("ADMIN_ALARM", has("ERR-101") ? "ERR-101" : "HTTP-404", { alarm: "EİDS uç noktası bulunamadı (" + (has("ERR-101") ? "ERR-101" : "HTTP 404") + "): EIDS_API_URL yapılandırması kontrol edilmeli." });
+  if (status >= 500) return mk("TRANSIENT", "HTTP-" + status, { retry: "backoff" });
+
+  if (status === 200 && body && Number(body.statusCode) === 200 && body.data && typeof body.data === "object") {
+    return mk("OK", "OK", { data: normalizeData(body.data) });
+  }
+  const code = codes[0] || ("HTTP-" + (status || "?"));
+  return mk("UNKNOWN", code, { alarm: "EİDS yanıtı tanınmadı (" + code + "): doküman sürümü ile karşılaştırılmalı." });
+}
+
+// ilanSuresi: ISO 8601 tarih-saat ya da süre (P30D…). null/çözülemezse platform varsayılanı.
+function resolvePublishUntil(ilanSuresi, nowMs, defaultDays) {
+  const add = (ms) => new Date(nowMs + ms);
+  const dflt = () => ({ date: add(defaultDays * 86400000), source: "default" });
+  if (!ilanSuresi) return dflt();
+  const s = String(ilanSuresi).trim();
+  const m = /^P(?!$)(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(s);
+  if (m) {
+    const d = new Date(nowMs);
+    d.setUTCFullYear(d.getUTCFullYear() + Number(m[1] || 0));
+    d.setUTCMonth(d.getUTCMonth() + Number(m[2] || 0));
+    d.setTime(d.getTime() + ((Number(m[3] || 0) * 7 + Number(m[4] || 0)) * 86400 + Number(m[5] || 0) * 3600 + Number(m[6] || 0) * 60 + Number(m[7] || 0)) * 1000);
+    return { date: d, source: "eids" };
+  }
+  const t = Date.parse(s);
+  return Number.isNaN(t) ? dflt() : { date: new Date(t), source: "eids" };
+}
+
+// ── Mock ───────────────────────────────────────────────────────────────
+const MOCK_FIRMA = "00000000-0000-4000-8000-000000000000";
+const MOCK_DATA = { il: "Antalya", ilce: "Manavgat", mahalle: "Örnek Mah.", ada: "1453", parsel: "7", ilanSuresi: null };
+/** Elle deneme için senaryolu taşınmaz numaraları (9990001…9990012); diğerleri başarılı döner. */
+const MOCK_SCENARIOS = {
+  9990001: "ok-tarihli", 9990002: "err-002", 9990003: "timeout-sonra-ok", 9990004: "err-004", 9990005: "500-iki-kez-sonra-ok",
+  9990006: "504-sonra-ok", 9990007: "http-401", 9990008: "err-101", 9990009: "err-100", 9990010: "err-001", 9990011: "hep-timeout", 9990012: "hep-500",
+};
+class MockEidsClient {
+  constructor(opts) {
+    this.mode = "mock";
+    this.scenarios = Object.assign({}, MOCK_SCENARIOS, (opts && opts.scenarios) || {});
+    this.calls = new Map();   // ilanNo|tasinmazId → çağrı sayısı ("…sonra-ok" senaryoları için)
+    this.requests = [];       // testler için: gövdeler (yalnız mock'ta tutulur, hiçbir yere yazılmaz)
+  }
+  async check(input) {
+    const body = buildBody(input, MOCK_FIRMA);
+    this.requests.push(body);
+    const key = (body.ilanNo || "") + "|" + body.tasinmazId;
+    const n = (this.calls.get(key) || 0) + 1;
+    this.calls.set(key, n);
+    const sc = this.scenarios[body.tasinmazId] || "ok";
+    const ok = (extra) => ({ httpStatus: 200, body: { statusCode: 200, data: Object.assign({}, MOCK_DATA, extra || {}) } });
+    const err = (status, code) => ({ httpStatus: status, body: { statusCode: status, errors: [code + ": mock hata"] } });
+    let raw;
+    switch (sc) {
+      case "ok-tarihli": raw = ok({ ilanSuresi: new Date(Date.now() + 45 * 86400000).toISOString() }); break;
+      case "err-002": raw = err(400, "ERR-002"); break;
+      case "err-004": raw = err(400, "ERR-004"); break;
+      case "err-101": raw = err(404, "ERR-101"); break;
+      case "err-100": raw = err(400, "ERR-100"); break;
+      case "err-001": raw = err(400, "ERR-001"); break;
+      case "http-401": raw = { httpStatus: 401, body: null }; break;
+      case "500-iki-kez-sonra-ok": raw = n <= 2 ? { httpStatus: 500, body: null } : ok(); break;
+      case "504-sonra-ok": raw = n <= 1 ? { httpStatus: 504, body: null } : ok(); break;
+      case "timeout-sonra-ok": raw = n <= 1 ? { networkError: "TIMEOUT" } : ok(); break;
+      case "hep-timeout": raw = { networkError: "TIMEOUT" }; break;
+      case "hep-500": raw = { httpStatus: 500, body: null }; break;
+      default: raw = ok();
+    }
+    return classify(raw);
+  }
+}
+
+// ── Canlı ──────────────────────────────────────────────────────────────
+class LiveEidsClient {
+  constructor(opts) {
+    const o = opts || {};
+    this.mode = "live";
+    this.baseUrl = o.baseUrl || DEFAULT_URL;
+    this.firmaKod = o.firmaKod;
+    this.timeoutMs = o.timeoutMs || 300000;                 // V2.3: istemci zaman aşımı 300 sn
+    // Kimlik bilgisi yalnız bellekte, başlık olarak; hiçbir çıktıya girmez.
+    this._auth = "Basic " + Buffer.from(String(o.username || "") + ":" + String(o.password || "")).toString("base64");
+    if (!UUID.test(String(this.firmaKod || ""))) throw new EidsInputError("EIDS_FIRMA_KODU geçerli bir UUID değil");
+    if (!o.username || !o.password) throw new EidsInputError("EIDS_BASIC_USER / EIDS_BASIC_PASS tanımlı değil");
+  }
+  async check(input) {
+    const body = buildBody(input, this.firmaKod);          // geçersiz girdi ağa HİÇ çıkmaz
+    return classify(await this._post(body));
+  }
+  _post(body) {
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (v) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
+      const u = new URL(this.baseUrl);
+      const lib = u.protocol === "http:" ? http : https;
+      const payload = Buffer.from(JSON.stringify(body), "utf8");
+      const req = lib.request({
+        method: "POST", hostname: u.hostname, port: u.port || (u.protocol === "http:" ? 80 : 443), path: u.pathname + u.search,
+        headers: { "Content-Type": "application/json; charset=utf-8", "Content-Length": payload.length, Authorization: this._auth },
+      }, (res) => {
+        const chunks = []; let size = 0;
+        res.on("data", (c) => { size += c.length; if (size <= 1048576) chunks.push(c); });
+        res.on("end", () => {
+          let json = null;
+          try { json = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch (e) { /* JSON değil */ }
+          finish({ httpStatus: res.statusCode, body: json });
+        });
+        res.on("error", () => finish({ networkError: "RESET" }));
+      });
+      const timer = setTimeout(() => { finish({ networkError: "TIMEOUT" }); req.destroy(); }, this.timeoutMs);
+      req.on("error", (e) => {
+        const c = e && e.code;
+        finish({ networkError: (c === "ECONNREFUSED" || c === "ENOTFOUND" || c === "EAI_AGAIN" || c === "EHOSTUNREACH") ? "UNREACHABLE" : (c === "ETIMEDOUT" ? "TIMEOUT" : "RESET") });
+      });
+      req.end(payload);
+    });
+  }
+}
+
+/** ENV → istemci. Varsayılan MOCK; canlı yalnız EIDS_MODE=live + tüm bilgiler varsa. */
+function createClient(env) {
+  const e = env || process.env;
+  const mode = String(e.EIDS_MODE || "mock").trim().toLowerCase();
+  if (mode !== "live") return new MockEidsClient();
+  return new LiveEidsClient({
+    baseUrl: e.EIDS_API_URL || DEFAULT_URL, firmaKod: e.EIDS_FIRMA_KODU,
+    username: e.EIDS_BASIC_USER, password: e.EIDS_BASIC_PASS, timeoutMs: Number(e.EIDS_TIMEOUT_MS) || 300000,
+  });
+}
+
+module.exports = { DEFAULT_URL, REJECT_MESSAGE, EidsInputError, buildBody, extractCodes, classify, resolvePublishUntil, MockEidsClient, LiveEidsClient, createClient, MOCK_SCENARIOS, UUID };

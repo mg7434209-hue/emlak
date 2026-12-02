@@ -2892,6 +2892,17 @@
       return;
     }
     $("#hesapWrap").style.display = "";
+    // Site içi bildirimler (EİDS sonucu vb.): açılınca okundu sayılır
+    (async () => {
+      const box = $("#notifBox"); if (!box) return;
+      try {
+        const r = await (await fetch("api/my/notifications", { headers: { "X-User-Token": A.token() } })).json();
+        const list = (r && r.notifications) || [];
+        if (!list.length) return;
+        box.innerHTML = `<div class="notice"><b>${EMLAK.icon("bell")} Bildirimler</b>${list.slice(0, 5).map((n) => `<p style="margin:8px 0 0${n.read ? ";opacity:.8" : ""}"><b>${esc(n.title)}</b> — ${esc(n.text)} <small style="color:var(--muted)">${esc(new Date(n.at).toLocaleString("tr-TR"))}</small></p>`).join("")}</div>`;
+        if (r.unread) fetch("api/my/notifications", { method: "POST", headers: { "X-User-Token": A.token() } }).catch(() => {});
+      } catch (e) { /* bildirimler alınamadı: sayfa çalışır */ }
+    })();
     const STATUS = {
       active: ["Yayında", "var(--deal)"], pending: ["Onay Bekliyor", "var(--accent)"],
       rejected: ["Yayınlanmadı", "var(--over)"],
@@ -3608,7 +3619,31 @@
       $("#tabUsers").style.display = b.dataset.tab === "users" ? "" : "none";
       $("#tabReports").style.display = b.dataset.tab === "reports" ? "" : "none";
       if ($("#tabAuctions")) $("#tabAuctions").style.display = b.dataset.tab === "auctions" ? "" : "none";
+      if ($("#tabEids")) { $("#tabEids").style.display = b.dataset.tab === "eids" ? "" : "none"; if (b.dataset.tab === "eids") loadEids().catch(() => {}); }
     }));
+    // ── EİDS (mock/live): durum, askıdaki sorgular, alarmlar, denetim kaydı, destek kaydı kopyala
+    async function loadEids() {
+      const box = $("#eidsAdmin");
+      const r = await api("api/admin/eids/status");
+      if (!r || r.error) { box.innerHTML = '<div class="home-empty">EİDS durumu alınamadı.</div>'; return; }
+      const MODE = { mock: "MOCK — canlı EİDS'e istek atılmıyor", live: "CANLI", "live-yapilandirma-eksik": "CANLI mod yapılandırması eksik (EIDS_* ENV)" };
+      const when = (s) => new Date(s).toLocaleString("tr-TR");
+      $("#eidsBadge").textContent = r.held.length ? "(" + r.held.length + ")" : "";
+      box.innerHTML = `<p><b>Mod:</b> ${esc(MODE[r.mode] || r.mode)} · bekleyen sorgu: ${r.pending} · zamanlanmış: ${r.queued}
+          · firma kodu ${r.configured.firmaKod ? "tanımlı" : "yok"} · Basic Auth ${r.configured.basicAuth ? "tanımlı" : "yok"}</p>
+        ${r.held.length ? `<h3 style="margin:14px 0 6px">${EMLAK.icon("warn")} Yönetici müdahalesi bekleyen ilanlar</h3><table class="admin-table"><tr><th>İlan</th><th>Neden</th><th></th></tr>${r.held.map((h) =>
+          `<tr><td>${esc(h.id)}</td><td>${esc(h.reason || "")}</td><td style="text-align:right"><button class="btn ghost sm" data-eids-retry="${esc(h.id)}" type="button">Yeniden dene</button></td></tr>`).join("")}</table>` : ""}
+        ${r.alarms.length ? `<h3 style="margin:14px 0 6px">${EMLAK.icon("bell")} Son alarmlar</h3><ul>${r.alarms.slice(0, 8).map((a) => `<li><small>${esc(when(a.at))}</small> · <b>${esc(a.err || "")}</b> · ${esc(a.ilanNo || "")} — ${esc(a.alarm || "")}</li>`).join("")}</ul>` : ""}
+        <h3 style="margin:14px 0 6px">Denetim kaydı (son ${r.recent.length})</h3>
+        <table class="admin-table"><tr><th>Zaman</th><th>İlan</th><th>Taşınmaz</th><th>HTTP</th><th>ERR</th><th>Sonuç</th><th></th></tr>${r.recent.length ? r.recent.map((e, i) =>
+          `<tr><td><small>${esc(when(e.at))}</small></td><td>${esc(e.ilanNo || "")}</td><td>${esc(e.tasinmazId == null ? "" : e.tasinmazId)}</td><td>${esc(e.httpStatus == null ? "" : e.httpStatus)}</td><td>${esc(e.err || "")}</td><td>${esc(e.outcome || e.type)}</td><td style="text-align:right"><button class="btn ghost sm" data-eids-copy="${i}" type="button">Destek kaydını kopyala</button></td></tr>`).join("") : '<tr><td colspan="7" style="color:var(--muted)">Henüz sorgu yok.</td></tr>'}</table>`;
+      $$("#eidsAdmin [data-eids-retry]").forEach((bt) => bt.addEventListener("click", async () => { const x = await api("api/admin/eids/retry", { method: "POST", body: JSON.stringify({ id: bt.dataset.eidsRetry }) }); if (x && x.error) alert(x.error); loadEids().catch(() => {}); }));
+      $$("#eidsAdmin [data-eids-copy]").forEach((bt) => bt.addEventListener("click", async () => {
+        const text = r.recent[Number(bt.dataset.eidsCopy)].support;
+        try { await navigator.clipboard.writeText(text); } catch (e) { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (e2) { /* kopyalanamadı */ } document.body.removeChild(ta); }
+        const old = bt.textContent; bt.textContent = "Kopyalandı"; setTimeout(() => { bt.textContent = old; }, 1500);
+      }));
+    }
     // ── Şikayetler
     function renderReports() {
       const open = reports.filter((r) => r.status === "open");

@@ -156,6 +156,9 @@ EMLAK.config = {
       "Arsa Tapulu", "Tarla Tapulu", "Bilinmiyor"] },
     krediyeUygun: { label: "Krediye Uygunluk", type: "select", section: "tapu", options: ["Evet", "Hayır", "Bilinmiyor"] },
     // Yeni ilanda "Hayır" hazır gelir (sahibinden gibi): çoğu ilan takassızdır, bir karar eksilir.
+    // EİDS Taşınmaz API V2.3 `yabanciUyrukluDogrulama`: işaretlenirse true gönderilir, boşsa gönderilmez.
+    yabanciUyruklu: { label: "Taşınmaz maliki yabancı uyruklu mu?", type: "select", section: "tapu", options: ["Evet", "Hayır"],
+      hint: "Yalnız malik yabancı uyruklu ise \"Evet\" seçin; EİDS doğrulaması buna göre yapılır." },
     takas: { label: "Takaslı", type: "select", section: "tapu", options: ["Evet", "Hayır"], default: "Hayır" },
     // Binalarda Enerji Performansı Yönetmeliği: satış/kiralamada Enerji Kimlik Belgesi sınıfı.
     enerjiSinifi: { label: "Enerji Kimlik Belgesi", type: "select", section: "tapu",
@@ -198,7 +201,7 @@ EMLAK.config = {
           // NOT: Balkon / Eşyalı / Site İçi "Özellikler" kutucuklarında zaten var,
           // burada TEKRAR edilmez.
           fields: ["katNo", "binaKat", "banyoSayisi", "isitma", "siteAdi", "aidat", "kullanimDurumu",
-                   "tapuDurumu", "tasinmazNo", "krediyeUygun", "takas", "enerjiSinifi"],
+                   "tapuDurumu", "tasinmazNo", "yabanciUyruklu", "krediyeUygun", "takas", "enerjiSinifi"],
           kinds: [
           { kind: "daire", label: "Daire" },
           { kind: "residence", label: "Rezidans" },
@@ -208,7 +211,7 @@ EMLAK.config = {
         ] },
         { label: "İş Yeri",
           fields: ["katNo", "binaKat", "bolumSayisi", "banyoSayisi", "isitma", "aidat", "kullanimDurumu",
-                   "tapuDurumu", "tasinmazNo", "krediyeUygun", "takas", "enerjiSinifi"],
+                   "tapuDurumu", "tasinmazNo", "yabanciUyruklu", "krediyeUygun", "takas", "enerjiSinifi"],
           kinds: [
           { kind: "dukkan", label: "Dükkan" },
           { kind: "ofis", label: "Ofis" },
@@ -218,7 +221,7 @@ EMLAK.config = {
         { label: "Arsa & Arazi",
           // sahibinden.com arsa formundaki alanlar: imar, ada/parsel/pafta, kaks, gabari
           fields: ["imarDurumu", "kaks", "gabari", "adaNo", "parselNo", "paftaNo",
-                   "tapuDurumu", "tasinmazNo", "krediyeUygun", "takas"],
+                   "tapuDurumu", "tasinmazNo", "yabanciUyruklu", "krediyeUygun", "takas"],
           kinds: [
           { kind: "arsa", label: "Arsa" },
           { kind: "tarla", label: "Tarla" },
@@ -226,7 +229,7 @@ EMLAK.config = {
         ] },
         { label: "Diğer Gayrimenkul",
           fields: ["binaKat", "daireSayisi", "isitma", "kullanimDurumu",
-                   "tapuDurumu", "tasinmazNo", "krediyeUygun", "takas", "enerjiSinifi"],
+                   "tapuDurumu", "tasinmazNo", "yabanciUyruklu", "krediyeUygun", "takas", "enerjiSinifi"],
           kinds: [
           { kind: "bina", label: "Komple Bina" },
           { kind: "devremulk", label: "Devre Mülk" },
@@ -1019,6 +1022,12 @@ EMLAK.config = {
   },
   // ÜYE ÇAĞRISI (emlakçı / galerici duyurusu): yalnız ilan yayınlama KİLİTLİyken (sunucu LISTINGS_PUBLISH_ENABLED=false) görünür.
   // Tarih SÖZÜ VERİLMEZ: EİDS onayı Bakanlığa bağlıdır. Kapatmak: enabled:false.
+  // EİDS Taşınmaz API V2.3 — istemci/servis ayarları (kimlik bilgileri YALNIZ ENV: EIDS_*).
+  eids: {
+    defaultListingDays: 30,            // EİDS ilanSuresi dönmezse platform varsayılan ilan süresi (gün) — işletme onayı bekliyor
+    retry500Sec: [60, 180, 420],       // HTTP 500: artan aralıkla en çok 3 tekrar
+    uncertainMin: [3, 7, 15],          // 504 / zaman aşımı: sonuç belirsiz, 3., 7., 15. dakikada en çok 3 tekrar
+  },
   launch: {
     enabled: true,
     text: "Emlakçılar ve galericiler: ilan yayınlama, Ticaret Bakanlığı EİDS entegrasyonu tamamlandığında başlayacak. Şimdi ücretsiz üye olun; hesabınızı ve yetki belgenizi hazırlayın.",
