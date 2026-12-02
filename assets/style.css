@@ -829,3 +829,6 @@ input.invalid, select.invalid, textarea.invalid { border-color: var(--over); out
 .studio-pill .ic, .home-card-badge .ic, .h-feat-tag .ic { width: 1em; height: 1em; vertical-align: -0.15em; }
 .g-mic, .st-mic { color: var(--text); }
 .h-welcome h2, .h-welcome p { color: var(--on-navy); }
+#eidsAdmin table { width: 100%; border-collapse: collapse; }
+#eidsAdmin th, #eidsAdmin td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
+#eidsAdmin th { color: var(--muted); font-size: .84rem; }

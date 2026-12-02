@@ -65,7 +65,7 @@ const daire = (over) => Object.assign({
     const r = await call("sitemap.xml"); assert.ok(r.text.includes("kvkk.html") && r.text.includes("kullanim-kosullari.html"));
   });
   await t("hassas dosyalar kapalı (404)", async () => {
-    for (const p of ["server.js", "package.json", ".git/config", "data/session.key", "CLAUDE.md", "tests/smoke.js", "node_modules/.package-lock.json"]) {
+    for (const p of ["server.js", "package.json", ".git/config", "data/session.key", "CLAUDE.md", "tests/smoke.js", "node_modules/.package-lock.json", "eids/client.js", "eids/service.js", "tests/eids.test.js", "data/eids-audit.jsonl", "data/eids-jobs.json"]) {
       const r = await call(p); assert.strictEqual(r.s, 404, p + " → " + r.s);
     }
   });
@@ -319,6 +319,35 @@ const daire = (over) => Object.assign({
     const f = path.join(DATA, "backups", r.j.backup);
     assert.ok(fs.existsSync(f), "yedek dosyası yazılmadı");
     assert.strictEqual(JSON.parse(fs.readFileSync(f, "utf8")).length, cur.length);
+  });
+  await t("EİDS (mock): yönetici uçları kilitli, varsayılan MOD mock, arka plan sorgusu ilanı yayına ALMAZ, bildirim sahibine gider, herkese açık çıktıda eidsCheck yok", async () => {
+    const UIDK = "11111111-2222-4333-8444-555555555555";
+    for (const p of ["api/admin/eids/status"]) assert.strictEqual((await call(p)).s, 401);
+    assert.strictEqual((await post("api/admin/eids/test", { kullaniciKodu: UIDK, tasinmazId: 9990004 })).s, 401);
+    const st = (await call("api/admin/eids/status", null, hAdm)).j;
+    assert.strictEqual(st.mode, "mock", "varsayılan mod mock olmalı");
+    const bad = await post("api/admin/eids/test", { kullaniciKodu: UIDK, tasinmazId: 9990004 }, hAdm);
+    assert.strictEqual(bad.j.outcome, "REJECTED"); assert.strictEqual(bad.j.code, "ERR-004");
+    assert.strictEqual((await post("api/admin/eids/test", { kullaniciKodu: UIDK, tasinmazId: 9990001 }, hAdm)).j.outcome, "OK");
+    assert.strictEqual((await post("api/admin/eids/test", { kullaniciKodu: "x", tasinmazId: 5 }, hAdm)).s, 400);
+    const mk = await post("api/listings", daire({ title: "EİDS Mock Dairesi", details: { tasinmazNo: "9990001" } }), hO);
+    assert.strictEqual(mk.s, 200, JSON.stringify(mk.j));
+    const sub = await post("api/admin/eids/submit", { id: mk.j.id, kullaniciKodu: UIDK }, hAdm);
+    assert.strictEqual(sub.j.state, "EIDS_BEKLIYOR");
+    let l = null;
+    for (let i = 0; i < 40 && !(l && l.eidsCheck && l.eidsCheck.state === "ONAYLI"); i++) { await new Promise((r) => setTimeout(r, 100)); l = (await call("api/admin/listings", null, hAdm)).j.listings.find((x) => x.id === mk.j.id); }
+    assert.strictEqual(l.eidsCheck.state, "ONAYLI", JSON.stringify(l.eidsCheck));
+    assert.strictEqual(l.status, "pending", "EİDS doğrulaması ilanı yayına aldı");
+    assert.ok(l.eidsCheck.publishUntil);
+    const nt = (await call("api/my/notifications", null, hO)).j;
+    assert.ok(nt.notifications.some((n) => n.type === "eids_onay") && nt.unread >= 1, "sahibe bildirim gitmedi");
+    assert.strictEqual((await call("api/my/notifications")).s, 401);
+    assert.strictEqual((await post("api/admin/action", { id: mk.j.id, action: "approve" }, hAdm)).s, 200);
+    assert.ok(!(await call("api/listings")).text.includes("eidsCheck"), "eidsCheck herkese açık listede");
+    assert.ok(!(await call("api/listing?id=" + mk.j.id)).text.includes("eidsCheck"));
+    const st2 = (await call("api/admin/eids/status", null, hAdm)).j;
+    assert.ok(st2.recent.length >= 2 && st2.recent[0].support.includes("tasinmazId"), "denetim/destek kaydı yok");
+    assert.ok(!JSON.stringify(st2).includes(UIDK), "tam kullaniciKodu yönetici çıktısında");
   });
   await t("yetkisiz yönetici uçları kapalı", async () => {
     assert.strictEqual((await call("api/admin/listings")).s, 401);
