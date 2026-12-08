@@ -832,3 +832,64 @@ input.invalid, select.invalid, textarea.invalid { border-color: var(--over); out
 #eidsAdmin table { width: 100%; border-collapse: collapse; }
 #eidsAdmin th, #eidsAdmin td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
 #eidsAdmin th { color: var(--muted); font-size: .84rem; }
+
+/* ── EİDS: rozet, durum etiketleri, doğrulamalar kutusu, yönetim durum kartı ── */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.eids-badge { display: inline-flex; align-items: center; gap: 6px; margin: 8px 0 2px; padding: 5px 10px; border: 1px solid var(--verified); border-radius: 999px; color: var(--verified); font-size: .85rem; font-weight: 700; line-height: 1.3; max-width: 100%; }
+.eids-badge[hidden] { display: none; }
+.eids-mark { display: inline-flex; vertical-align: middle; color: var(--verified); font-size: .95rem; }
+.eids-state { display: inline-flex; align-items: center; gap: 5px; font-size: .85rem; font-weight: 700; line-height: 1.3; }
+.eids-state.es-ok { color: var(--verified); }
+.eids-state.es-wait { color: var(--text); }
+.eids-state.es-bad { color: var(--over); }
+.eids-msg { display: block; margin-top: 3px; color: var(--muted); font-size: .8rem; line-height: 1.35; font-weight: 500; white-space: normal; max-width: 34ch; }
+.my-state { min-width: 150px; }
+.my-state > span { display: flex; }
+.my-acts { white-space: normal; }
+.my-acts .btn { margin: 2px 0 2px 4px; }
+.eids-err { color: var(--over); font-weight: 600; }
+.eids-okmsg { color: var(--verified); font-weight: 700; }
+.eids-info, .eids-warn { margin-top: 12px; line-height: 1.5; }
+.eids-info[hidden], .eids-warn[hidden], .notice[hidden] { display: none; }
+.eids-warn { border: 1px solid var(--cta); color: var(--text); margin: 0 0 12px; }
+.eids-return { margin-top: 14px; border: 1px solid var(--border); color: var(--text); font-size: .95rem; line-height: 1.5; }
+.eids-return.ok { border-color: var(--verified); }
+.eids-return.ok > .ic { color: var(--verified); }
+.eids-return.bad { border-color: var(--over); }
+.eids-return.bad > .ic { color: var(--over); }
+.eids-return-act { margin-top: 10px; }
+.eids-return p { margin-top: 8px; }
+.lock-note { display: flex; align-items: center; gap: 5px; margin-top: 5px; color: var(--verified); font-size: .78rem; font-weight: 600; line-height: 1.35; }
+.verify-box { display: grid; gap: 0; }
+.verify-h { font-size: 1.05rem; }
+.verify-lead { font-size: .9rem; color: var(--muted); margin: 4px 0 6px; }
+.verify-row { padding: 14px 0; border-top: 1px solid var(--border); display: grid; gap: 8px; min-width: 0; }
+.verify-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.verify-state { display: inline-flex; align-items: center; gap: 5px; font-size: .82rem; font-weight: 700; }
+.verify-state.ok { color: var(--verified); }
+.verify-state.no { color: var(--muted); }
+.verify-val { font-weight: 700; display: flex; align-items: center; gap: 6px; }
+.verify-act { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.verify-why { display: flex; gap: 5px; align-items: flex-start; }
+.verify-row .muted { color: var(--muted); font-size: .88rem; }
+.otp-row { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.otp-row[hidden] { display: none; }
+.otp-row input { width: 9.5em; letter-spacing: .12em; }
+.modal-card.modal-sm { width: min(480px, 100%); display: grid; gap: 12px; }
+.modal-card.modal-sm .modal-head { margin-bottom: 0; }
+.cf-text { line-height: 1.5; overflow-wrap: anywhere; }
+.cf-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.eids-status { margin-bottom: 14px; display: grid; gap: 12px; min-width: 0; }
+.eids-status h3 { display: flex; align-items: center; gap: 7px; font-size: 1rem; }
+.eids-status .muted { color: var(--muted); font-size: .88rem; }
+.es-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.es-cell { background: var(--surface-2); border-radius: 10px; padding: 8px 10px; display: grid; gap: 2px; min-width: 0; }
+.es-cell span { color: var(--muted); font-size: .76rem; }
+.es-cell b { font-size: .88rem; overflow-wrap: anywhere; }
+.es-cell b.es-bad { color: var(--over); }
+.es-tools, .es-find { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.es-find input { flex: 1 1 200px; min-width: 0; }
+.es-danger { color: var(--over); border-color: var(--over); }
+.es-h { margin: 16px 0 6px; display: flex; align-items: center; gap: 7px; font-size: 1rem; }
+.es-scroll { overflow-x: auto; }
+.muted { color: var(--muted); }

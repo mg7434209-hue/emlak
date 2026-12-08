@@ -73,7 +73,14 @@ const MD = !!(CONF.marketData && CONF.marketData.enabled);
 const LEGAL_VERSION = "2026-10-31";
 // YAYIN KİLİDİ: EİDS entegrasyonu tamamlanana kadar HİÇBİR ilan yayına alınamaz (yönetici dahil).
 // Varsayılan KİLİTLİ: ENV yoksa ya da "true" değilse kilit açılmaz. Açmak = LISTINGS_PUBLISH_ENABLED=true.
-const PUBLISH_ENABLED = String(process.env.LISTINGS_PUBLISH_ENABLED || "false").trim().toLowerCase() === "true";
+// ANA ANAHTAR: LISTINGS_PUBLISH_ENABLED=true. Ek güvenlik: EİDS mock moddayken (sahte onay) ilan YAYINA GİRMEZ;
+// yalnız EIDS_MODE=live iken — ya da testlerde EIDS_ALLOW_MOCK_PUBLISH=1 ile — kilit açılır.
+const EIDS_LIVE = String(process.env.EIDS_MODE || "mock").trim().toLowerCase() === "live";
+const PUBLISH_ENABLED = String(process.env.LISTINGS_PUBLISH_ENABLED || "false").trim().toLowerCase() === "true" &&
+  (EIDS_LIVE || process.env.EIDS_ALLOW_MOCK_PUBLISH === "1");
+if (String(process.env.LISTINGS_PUBLISH_ENABLED || "").trim().toLowerCase() === "true" && !PUBLISH_ENABLED) {
+  console.warn("UYARI: LISTINGS_PUBLISH_ENABLED=true ama EIDS_MODE canlı değil → ilan yayını KAPALI kalır (mock onayıyla yayın yapılmaz).");
+}
 const PUBLISH_LOCK_MSG = "İlan yayınlama, EİDS entegrasyonu tamamlanana kadar kilitli.";
 
 // ── TAŞINMAZ NUMARASI (zorunlu; sahibinden.com ile aynı kural) ──────────────
@@ -117,7 +124,11 @@ function pub(l) {
     o = Object.assign({}, o, { seller, contact: { phone: !pv.hidePhone, email: pv.showEmail ? owner.email : "" } });
     if (pv.hidePhone) o.phone = null;
   }
-  if (o.eidsCheck) { o = Object.assign({}, o); delete o.eidsCheck; }   // EİDS sorgu durumu/sonucu yalnız sahibe ve yöneticiye
+  if (o === l) o = Object.assign({}, l);
+  // EİDS: herkese yalnız "yetki doğrulaması yapıldı" + bitiş; sorgu durumu/sonucu sahibe ve yöneticiye
+  if (l.status === "active" && l.eidsCheck && l.eidsCheck.state === "ONAYLI") { o.eidsVerified = true; if (l.publishUntil) o.publishUntil = l.publishUntil; }
+  delete o.eidsCheck; delete o.eidsLock; delete o.legacy;
+  if (o.details && o.details.plaka) o.details = Object.assign({}, o.details, { plaka: ARAC.maskPlaka(ARAC.normalizePlaka(o.details.plaka) || "") || "•••" });
   // EİDS: herkese yalnız "doğrulandı + bitiş tarihi" görünür (belge yolu asla)
   if (o.eids) o = Object.assign({}, o, { eids: o.eids.verified ? { verified: true, expires: o.eids.expires } : undefined });
   return o;
@@ -487,7 +498,15 @@ const currentUser = (req) => userFromToken(req.headers["x-user-token"] || "");
 const isAdminReq = (req) => checkToken(req) || ((currentUser(req) || {}).role === "admin");
 const publicUser = (u) => ({ uid: u.uid, name: u.name, email: u.email, phone: u.phone || "", role: u.role || "user",
   privacy: { hideName: !!(u.privacy || {}).hideName, hidePhone: !!(u.privacy || {}).hidePhone, showEmail: !!(u.privacy || {}).showEmail, showAvatar: !!(u.privacy || {}).showAvatar },
-  alias: u.alias || "", avatar: u.avatar || "", userType: u.userType || "bireysel" });
+  alias: u.alias || "", avatar: u.avatar || "", userType: u.userType || "bireysel",
+  // Doğrulamalar: telefon (SMS-OTP), hesap türü, EİDS kimlik. VKN yalnız maskeli; kullanıcı kodu ASLA dönmez.
+  phoneVerified: !!u.phoneVerified, accountKind: u.accountKind === "tuzel" ? "tuzel" : "gercek",
+  vknMasked: u.vergiNo ? "•••••••" + String(u.vergiNo).slice(-3) : "",
+  eids: { verified: !!u.eidsKullaniciKodu, at: u.eidsKullaniciKodu ? (u.eidsVerifiedAt || null) : null } });
+const phone10 = (u) => (u && u.phone && u.phone.wa ? String(u.phone.wa).slice(-10) : null);
+function resetEidsIdentity(u) { delete u.eidsKullaniciKodu; delete u.eidsVerifiedAt; delete u.eidsVia; }
+// Canlıya geçişte mock modda alınmış (sahte) kullanıcı kodları geçersizdir: kullanıcı e-Devlet ile yeniden doğrular.
+if (EIDS_LIVE) { let nMock = 0; USERS.forEach((u) => { if (u.eidsKullaniciKodu && u.eidsVia !== "live") { resetEidsIdentity(u); nMock++; } }); if (nMock) { saveUsers(USERS); console.log("Mock EİDS kimliği temizlenen üye:", nMock); } }
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@.]+(\.[^\s@.]+)+$/;
 const normEmail = (v) => String(v || "").trim().toLowerCase().slice(0, 120);
 // Telefonu normalize eder: "05XX XXX XX XX" → {display, intl, wa} (yoksa null)
@@ -622,17 +641,26 @@ const AUCTIONS = require("./auctions.js").create({
 // ── EİDS Taşınmaz API V2.3 (mock/live) + arka plan servisi: eids/ ──────────
 // Varsayılan EIDS_MODE=mock: canlı EİDS'e istek ATILMAZ. Canlı için EIDS_MODE=live + EIDS_FIRMA_KODU
 // EIDS_BASIC_USER EIDS_BASIC_PASS (EIDS_API_URL isteğe bağlı) — hepsi yalnız ENV.
-const EIDS_CLIENT = (() => {
-  try { return require("./eids/client.js").createClient(process.env); }
-  catch (e) {
-    console.error("EİDS canlı mod kurulamadı: " + (e && e.message ? e.message : "yapılandırma eksik"));
-    return { mode: "live-yapilandirma-eksik", check: async () => ({ outcome: "ADMIN_ALARM", code: "CONFIG", httpStatus: null, errCodes: [], data: null, retry: "none", alarm: "EİDS canlı mod yapılandırması eksik/hatalı (EIDS_* ENV).", notifyUser: false }) };
-  }
-})();
+const EIDS_LIB = require("./eids/client.js");
+const ARAC = require("./eids/arac.js");
+const IDENTITY = require("./eids/identity.js");
+const SMS = require("./sms/index.js");
+const brokenClient = (what) => ({ mode: "live-yapilandirma-eksik", check: async () => ({ outcome: "ADMIN_ALARM", code: "CONFIG", httpStatus: null, errCodes: [], data: null, retry: "none", alarm: "EİDS canlı mod yapılandırması eksik/hatalı (" + what + "; EIDS_* ENV).", notifyUser: true, userMessage: EIDS_LIB.GENERIC_MESSAGE }) });
+const safeCreate = (fn, what) => { try { return fn(); } catch (e) { console.error("EİDS canlı mod kurulamadı (" + what + "): " + (e && e.message ? e.message : "yapılandırma eksik")); return null; } };
+const EIDS_CLIENT = safeCreate(() => EIDS_LIB.createClient(process.env), "taşınmaz") || brokenClient("taşınmaz");
+const ARAC_CLIENT = safeCreate(() => ARAC.createAracClient(process.env), "araç") || brokenClient("araç");
+const IDENTITY_CLIENT = safeCreate(() => IDENTITY.createIdentityClient(process.env), "kimlik") ||
+  { mode: "live-yapilandirma-eksik", getKullaniciKodu: async () => ({ ok: false, code: "CONFIG", httpStatus: null, userMessage: CONF.eids.identityGeneric, retryable: false, alarm: "EİDS kimlik istemcisi yapılandırması eksik (EIDS_* ENV)." }) };
+const EIDS_DIAG = EIDS_LIB.createDiagnostics(process.env);
+const EIDS_STATE = IDENTITY.createStateStore({ ttlMs: 10 * 60 * 1000 });
+const SMS_PROVIDER = SMS.createSmsProvider(process.env);
+const OTP = SMS.createOtp({ provider: SMS_PROVIDER, secret: SESSION_SECRET, config: { brand: CONF.brand.name } });
+const GSM_FORMAT = [10, 11, 12].indexOf(Number(process.env.EIDS_GSM_FORMAT)) >= 0 ? Number(process.env.EIDS_GSM_FORMAT) : 10;
 const NOTIFS_FILE = path.join(DATA_DIR, "notifications.json");
 let NOTIFS = [];
 try { NOTIFS = JSON.parse(fs.readFileSync(NOTIFS_FILE, "utf8")) || []; } catch (e) { NOTIFS = []; }
 function pushNotification(uid, n) {
+  if (!uid) return;
   const list = NOTIFS.filter((x) => x.uid === uid);
   if (list.length >= 100) NOTIFS = NOTIFS.filter((x) => x !== list[0]);
   NOTIFS.push({ id: "N" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), uid, at: new Date().toISOString(), type: String(n.type || ""), title: String(n.title || "").slice(0, 120), text: String(n.text || "").slice(0, 400), ilanId: n.ilanId || null, read: false });
@@ -640,12 +668,100 @@ function pushNotification(uid, n) {
 }
 const EIDS_SVC = require("./eids/service.js");
 const EIDS = EIDS_SVC.create({
-  dataDir: DATA_DIR, client: EIDS_CLIENT, config: CONF.eids,
+  dataDir: DATA_DIR, client: EIDS_CLIENT, aracClient: ARAC_CLIENT, normalizePlaka: ARAC.normalizePlaka, config: CONF.eids,
+  onApproved: (l, data, api) => { applyEidsData(l, data, api); return publishIfEligible(l); },
+  onReauth: (uid) => { const u = USERS.find((x) => x.uid === uid); if (u) { resetEidsIdentity(u); saveUsers(USERS); } },
   getListing: (id) => LISTINGS.find((x) => x.id === id),
   getUser: (uid) => USERS.find((x) => x.uid === uid),
   saveListings: () => saveListings(LISTINGS),
   notify: pushNotification,
 });
+
+// ── YAYIN KURALI — TEK KAPI ─────────────────────────────────────────────────────────
+// Bir ilan YALNIZ şu koşulların tümüyle yayında olabilir: ana anahtar açık + EİDS olumlu yanıtı (ONAYLI) +
+// publish_until geçmemiş + kategori EİDS kapsamında (emlak/vasıta). `status = "active"` ataması YALNIZ buradadır.
+const eidsApiOf = (l) => (l.segment === "emlak" ? "tasinmaz" : l.segment === "vasita" ? "arac" : null);   // "diger": yayın şimdilik kapalı
+const eidsKeyOf = (l) => (l.segment === "vasita" ? (ARAC.normalizePlaka((l.details || {}).plaka) || "") : String((l.details || {}).tasinmazNo || ""));
+function eligibleForPublish(l) {
+  return PUBLISH_ENABLED && !!eidsApiOf(l) && !!l.eidsCheck && l.eidsCheck.state === "ONAYLI" &&
+    (!EIDS_LIVE || l.eidsCheck.mode === "live") &&            // mock modda alınmış onay canlıda geçmez
+    typeof l.publishUntil === "string" && Date.parse(l.publishUntil) > Date.now();
+}
+function publishIfEligible(l) {
+  if (!eligibleForPublish(l)) return false;
+  const owner = l.ownerId ? USERS.find((x) => x.uid === l.ownerId) : null;
+  if (!owner || owner.banned || l.reported) return false;
+  l.status = "active";
+  return true;
+}
+const trEq = (a, b) => String(a || "").toLocaleLowerCase("tr-TR").trim() === String(b || "").toLocaleLowerCase("tr-TR").trim();
+const trTitle = (v) => String(v || "").toLocaleLowerCase("tr-TR").replace(/(^|[\s\-\/.(])(\p{L})/gu, (m, a, b) => a + b.toLocaleUpperCase("tr-TR")).trim();
+/** EİDS'den dönen bilgiler ilana yazılır ve KİLİTLENİR (kullanıcı/yönetici düzenlemesi değiştiremez). */
+function applyEidsData(l, data, api) {
+  const lock = [];
+  if (api === "arac") {
+    if (data.markaAdi) { l.brand = trTitle(data.markaAdi); lock.push("brand"); }
+    if (data.ticariAdi) { l.model = trTitle(data.ticariAdi); lock.push("model"); }
+    if (Number(data.modelYili) > 1900) { l.year = Number(data.modelYili); lock.push("year"); }
+  } else {
+    const cities = (CONF.market && CONF.market.cities) || {};
+    if (data.il) { const key = Object.keys(cities).find((c) => trEq(c, data.il)); l.city = key || trTitle(data.il); lock.push("city"); }
+    if (data.ilce) {
+      const dmap = (cities[l.city] && (cities[l.city].districts || cities[l.city])) || {};
+      const dk = Object.keys(dmap).find((d) => trEq(d, data.ilce));
+      l.district = dk || trTitle(data.ilce); lock.push("district");
+    }
+    if (data.mahalle) { l.locality = trTitle(data.mahalle); lock.push("locality"); }
+    l.details = Object.assign({}, l.details);
+    if (data.ada != null && data.ada !== "") { l.details.adaNo = String(data.ada).slice(0, 20); lock.push("details.adaNo"); }
+    if (data.parsel != null && data.parsel !== "") { l.details.parselNo = String(data.parsel).slice(0, 20); lock.push("details.parselNo"); }
+  }
+  l.eidsLock = lock;
+  l.publishUntil = l.eidsCheck.publishUntil;
+  l.eidsVerifiedAt = l.eidsCheck.checkedAt;
+}
+/** Düzenlemede kilitli alanlar eski (EİDS) değerinde kalır. */
+function keepLocked(prev, merged) {
+  if (!merged || !Array.isArray(prev.eidsLock)) return merged;
+  prev.eidsLock.forEach((f) => {
+    if (f.indexOf("details.") === 0) { const k = f.slice(8); merged.details = Object.assign({}, merged.details); merged.details[k] = (prev.details || {})[k]; }
+    else merged[f] = prev[f];
+  });
+  return merged;
+}
+/** İlan için EİDS yetki sorgusu açar (arka plan). Kilit kapalıysa / kategori kapsam dışıysa null. */
+function requestPublish(l, opts) {
+  if (!PUBLISH_ENABLED || !eidsApiOf(l)) return null;
+  const u = l.ownerId ? USERS.find((x) => x.uid === l.ownerId) : null;
+  if (!u) return null;                                // sahipsiz (yönetici şifresiyle girilen) ilan yayına giremez
+  return EIDS.submit(l.id, { vergiNo: u.accountKind === "tuzel" ? (u.vergiNo || null) : null, silent: !!(opts && opts.silent) });
+}
+/** Günlük iş (saatlik çalışır): publish_until geçen ilan yayından kalkar (silinmez); sahibi "İlanı yenile" ile yeni sorgu açar. */
+function expirePublished() {
+  let n = 0;
+  const now = Date.now();
+  LISTINGS.forEach((l) => {
+    if (l.status === "active" && typeof l.publishUntil === "string" && Date.parse(l.publishUntil) <= now && !(l.eidsCheck && l.eidsCheck.state === "EIDS_BEKLIYOR")) {
+      l.status = "rejected";
+      l.eidsCheck = Object.assign({}, l.eidsCheck, { state: "SURESI_DOLDU", message: "İlan süresi doldu. Yeniden yayınlamak için ilanı yenileyin (yeni EİDS yetki sorgusu yapılır)." });
+      pushNotification(l.ownerId, { type: "eids_sure", title: "İlan süreniz doldu", text: "“" + l.title + "” yayından kaldırıldı. Hesabım › İlanlarım'dan yenileyebilirsiniz.", ilanId: l.id });
+      n++;
+    }
+  });
+  if (n) { saveListings(LISTINGS); console.log("Süresi dolan ilan yayından kaldırıldı:", n); }
+  return n;
+}
+/** Bakanlık iptal bildirimi: yönetici tek tıkla "yetki düştü" yapar. */
+function revokeListing(l, note) {
+  EIDS.cancel(l.id);
+  l.status = "rejected";
+  l.eidsCheck = Object.assign({}, l.eidsCheck, { state: "YETKI_DUSTU", message: "Bu ilan için EİDS yetkisi sona erdiği bildirildi; ilan yayından kaldırıldı.", revokedAt: new Date().toISOString() });
+  delete l.publishUntil;
+  EIDS.audit({ type: "note", ilanNo: l.id, tasinmazId: l.segment === "emlak" ? Number((l.details || {}).tasinmazNo) || null : null, plaka: l.segment === "vasita" ? ARAC.normalizePlaka((l.details || {}).plaka) : null, note: "Yetki düştü (yönetici)" + (note ? ": " + String(note).slice(0, 120) : "") });
+  pushNotification(l.ownerId, { type: "eids_yetki", title: "İlan yayından kaldırıldı", text: "“" + l.title + "” için EİDS yetkisinin sona erdiği bildirildi. Yetki yeniden verilirse Hesabım › İlanlarım'dan yeniden deneyebilirsiniz.", ilanId: l.id });
+  saveListings(LISTINGS);
+}
+const cookieOf = (req, name) => { const m = new RegExp("(?:^|;\\s*)" + name + "=([^;]*)").exec(String(req.headers.cookie || "")); return m ? m[1] : ""; };
 
 async function handleApi(req, res, urlPath) {
   if (/^\/api\/(auctions?|my\/auctions|admin\/auctions?)(\/|$)/.test(urlPath)) {
@@ -753,7 +869,19 @@ async function handleApi(req, res, urlPath) {
     if (b.phone != null) {
       const ph = normPhoneSrv(b.phone);
       if (!ph) return sendJson(res, 400, { error: "Geçerli bir telefon girin." });
+      if (!u.phone || u.phone.intl !== ph.intl) {     // numara değişti: SMS doğrulaması ve EİDS kimliği (o numarayla alındı) düşer
+        u.phoneVerified = false; delete u.phoneVerifiedAt; resetEidsIdentity(u);
+      }
       u.phone = ph;
+    }
+    if (b.accountKind != null || b.vergiNo != null) {
+      const kind = b.accountKind != null ? (b.accountKind === "tuzel" ? "tuzel" : "gercek") : (u.accountKind || "gercek");
+      let vkn = kind === "tuzel" ? (b.vergiNo != null ? String(b.vergiNo).replace(/\D/g, "") : (u.vergiNo || "")) : "";
+      if (b.vergiNo != null && /•/.test(String(b.vergiNo))) vkn = u.vergiNo || "";          // maskeli değer geri gelirse eskisi korunur
+      if (kind === "tuzel" && !/^\d{10}$/.test(vkn)) return sendJson(res, 400, { error: "Tüzel kişi hesabında 10 haneli vergi kimlik numarası zorunludur." });
+      if ((u.accountKind || "gercek") !== kind || (u.vergiNo || "") !== vkn) resetEidsIdentity(u);   // kimlik bu bilgilerle doğrulanır
+      u.accountKind = kind;
+      if (vkn) u.vergiNo = vkn; else delete u.vergiNo;
     }
     if (b.privacy && typeof b.privacy === "object") {
       u.privacy = { hideName: b.privacy.hideName === true, hidePhone: b.privacy.hidePhone === true,
@@ -864,19 +992,16 @@ async function handleApi(req, res, urlPath) {
       if (l.seller.type === "ofis" && rawSeller.license) l.seller.license = String(rawSeller.license).replace(/\D/g, "").slice(0, 12);
       if (!l.phone && user.phone) l.phone = user.phone;
     }
-    delete l.eids;                                    // istemci "doğrulandı" gönderemez
-    if (!isAdmin && isOfisEmlak(l)) {
-      const er = eidsFrom(b.eids, null, l.id);
-      if (er.error) return sendJson(res, 400, { error: er.error });
-      l.eids = er.eids;
-    }
+    delete l.eids; delete l.eidsCheck; delete l.eidsLock; delete l.publishUntil; delete l.eidsVerifiedAt; delete l.legacy;   // istemci doğrulama durumu gönderemez
+    // (Elle "EİDS izin belgesi" akışı yeni ilanlarda KALDIRILDI: yetki, EİDS API sorgusuyla doğrulanır.)
     const ph = persistPhotos(l.id, b.photos, { ownerId: l.ownerId }); // base64 → DATA_DIR/uploads dosyaları
     l.photos = ph.photos;
     if (!isAdmin) l.featured = false; // öne çıkarma yalnızca admin kararıyla
     LISTINGS.unshift(l);
     saveListings(LISTINGS);
+    const eq = requestPublish(l, { silent: true });   // arka planda EİDS sorgusu (kullanıcı beklemez)
     return sendJson(res, 200, Object.assign(
-      { ok: true, id: l.id, status: l.status, photosSaved: l.photos.length },
+      { ok: true, id: l.id, status: l.status, photosSaved: l.photos.length, eids: eq ? { state: eq.state } : null, publishEnabled: PUBLISH_ENABLED },
       photoWarning(ph)));
   }
 
@@ -969,6 +1094,59 @@ async function handleApi(req, res, urlPath) {
   }
 
   // ── Üyenin kendi ilanları ve mesajları ────────────────────────────────
+  // ── Telefon doğrulama (SMS-OTP) ──
+  if (urlPath === "/api/my/phone/otp" && req.method === "POST") {
+    const me = currentUser(req);
+    if (!me) return sendJson(res, 401, { error: "Giriş gerekli." });
+    const p10 = phone10(me);
+    if (!p10) return sendJson(res, 400, { error: "Önce hesabınıza geçerli bir cep telefonu ekleyin." });
+    if (me.phoneVerified) return sendJson(res, 400, { error: "Telefonunuz zaten doğrulanmış." });
+    if (!rateLimit(req, "otp", 10, 60 * 60 * 1000)) return sendJson(res, 429, { error: "Çok fazla deneme. Biraz sonra tekrar deneyin." });
+    const q = await OTP.request(me.uid, p10);
+    if (!q.ok) return sendJson(res, q.retryAfterSec ? 429 : 400, { error: q.error, retryAfterSec: q.retryAfterSec });
+    const out = { ok: true, cooldownSec: q.cooldownSec };
+    // Yalnız test: mock sağlayıcıda kod yanıtta döner (canlı sağlayıcıda ASLA)
+    if (SMS_PROVIDER.echo === true && SMS_PROVIDER.mode === "mock" && SMS_PROVIDER.outbox && SMS_PROVIDER.outbox.length) {
+      const m = /(\d{6})/.exec(String(SMS_PROVIDER.outbox[SMS_PROVIDER.outbox.length - 1].text || ""));
+      if (m) out.devCode = m[1];
+    }
+    return sendJson(res, 200, out);
+  }
+  if (urlPath === "/api/my/phone/verify" && req.method === "POST") {
+    const me = currentUser(req);
+    if (!me) return sendJson(res, 401, { error: "Giriş gerekli." });
+    const b = await readBody(req, 512);
+    const p10 = phone10(me);
+    if (!p10) return sendJson(res, 400, { error: "Hesabınızda telefon yok." });
+    if (!rateLimit(req, "otpv", 30, 60 * 60 * 1000)) return sendJson(res, 429, { error: "Çok fazla deneme. Biraz sonra tekrar deneyin." });
+    const v = await OTP.verify(me.uid, p10, String(b.code || "").replace(/\D/g, "").slice(0, 6));
+    if (!v.ok) return sendJson(res, 400, { error: v.error, left: v.left });
+    me.phoneVerified = true; me.phoneVerifiedAt = new Date().toISOString();
+    saveUsers(USERS);
+    return sendJson(res, 200, { ok: true, user: publicUser(me) });
+  }
+  // ── EİDS kimlik (Faz 1): e-Devlet'e yönlendirme. Dönüş: GET /eids/callback ──
+  if (urlPath === "/api/eids/start" && req.method === "POST") {
+    const me = currentUser(req);
+    if (!me) return sendJson(res, 401, { error: "Giriş gerekli." });
+    if (!me.phoneVerified || !phone10(me)) return sendJson(res, 400, { error: "Önce telefonunuzu SMS ile doğrulayın.", need: "phone" });
+    if (me.accountKind === "tuzel" && !/^\d{10}$/.test(me.vergiNo || "")) return sendJson(res, 400, { error: "Tüzel kişi hesabında önce vergi kimlik numaranızı girin.", need: "vkn" });
+    if (!rateLimit(req, "eidsstart", 10, 60 * 60 * 1000)) return sendJson(res, 429, { error: "Çok fazla deneme. Biraz sonra tekrar deneyin." });
+    let url;
+    if (EIDS_LIVE) {
+      try { url = IDENTITY.buildLoginUrl({ firmaKodu: process.env.EIDS_FIRMA_KODU, vergiNo: me.accountKind === "tuzel" ? me.vergiNo : null, baseUrl: process.env.EIDS_OTURUM_URL || undefined }); }
+      catch (e) { EIDS.alarm("CONFIG", "EIDS_FIRMA_KODU tanımsız/hatalı: e-Devlet yönlendirmesi yapılamıyor."); return sendJson(res, 400, { error: "e-Devlet doğrulaması şu anda kullanılamıyor.", need: "config" }); }
+    } else {
+      // MOCK: e-Devlet'e gidilmez; dönüş adresi sahte bir yetki koduyla doğrudan açılır
+      url = "/eids/callback?durum=Basarili&yetkiKodu=mock-" + crypto.randomBytes(12).toString("hex");
+    }
+    // Dönüşte kimin geldiğini bilmek için tek kullanımlık state: sitenin TEK çerezi (zorunlu, 10 dk, HttpOnly)
+    const state = EIDS_STATE.issue(me.uid);
+    const secure = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
+    res.setHeader("Set-Cookie", "eids_state=" + state + "; Path=/eids; Max-Age=600; HttpOnly; SameSite=Lax" + secure);
+    return sendJson(res, 200, { ok: true, url });
+  }
+
   // GET/POST /api/my/notifications — site içi bildirimler (EİDS sonucu vb.); e-posta için SMTP yok
   if (urlPath === "/api/my/notifications") {
     const me = currentUser(req);
@@ -1138,10 +1316,20 @@ async function handleApi(req, res, urlPath) {
       saveListings(LISTINGS);
       return sendJson(res, 200, { ok: true });
     }
+    if (b.action === "eids-submit") {                // "yeniden dene" ve "ilanı yenile": her ikisi de YENİ EİDS sorgusudur
+      if (!PUBLISH_ENABLED) return sendJson(res, 403, { error: PUBLISH_LOCK_MSG, locked: true });
+      if (!eidsApiOf(l)) return sendJson(res, 400, { error: "Bu kategoride ilan yayını şimdilik kapalıdır." });
+      if (l.eidsCheck && l.eidsCheck.state === "EIDS_BEKLIYOR" && !l.eidsCheck.hold) return sendJson(res, 200, { ok: true, state: "EIDS_BEKLIYOR" });
+      if (!rateLimit(req, "eidsq", 20, 60 * 60 * 1000)) return sendJson(res, 429, { error: "Çok fazla deneme. Biraz sonra tekrar deneyin." });
+      if (!u.eidsKullaniciKodu) return sendJson(res, 400, { error: "Önce Hesabım sayfasından e-Devlet (EİDS) ile kimlik doğrulaması yapın.", need: "eids" });
+      const q = requestPublish(l, {});
+      if (!q || !q.ok) return sendJson(res, 400, { error: (q && q.error) || "EİDS sorgusu başlatılamadı.", state: q && q.state });
+      return sendJson(res, 200, { ok: true, state: q.state });
+    }
     if (b.action !== "edit") return sendJson(res, 400, { error: "Bilinmeyen eylem." });
     const patch = b.value && typeof b.value === "object" ? b.value : null;
     if (!patch) return sendJson(res, 400, { error: "Geçersiz düzenleme verisi." });
-    const merged = NORMALIZE(Object.assign({}, l, cleanTapuIn(patch)));
+    const merged = keepLocked(l, NORMALIZE(Object.assign({}, l, cleanTapuIn(patch))));
     if (!merged || !merged.title || !merged.price || !merged.district) {
       return sendJson(res, 400, { error: "Başlık, fiyat ve ilçe zorunludur." });
     }
@@ -1156,12 +1344,8 @@ async function handleApi(req, res, urlPath) {
       return sendJson(res, 400, { error: "Emlak ofisi ilanlarında Yetki Belgesi Numarası zorunludur." });
     }
     delete merged.eids;                                // istemci "doğrulandı" gönderemez
-    let newEids;
-    if (isOfisEmlak(merged)) {
-      const er = eidsFrom(patch.eids || (l.eids ? { confirmed: true, expires: l.eids.expires } : null), l.eids, l.id);
-      if (er.error) return sendJson(res, 400, { error: er.error });
-      newEids = er.eids;
-    }
+    const newEids = l.eids;                            // eski elle belge kaydı SAKLANIR (yeni akışta kullanılmaz)
+    const keyChanged = eidsKeyOf(merged) !== eidsKeyOf(l);   // taşınmaz no / plaka değişti → önceki yetki bu ilan için geçersiz
     const ph = Array.isArray(patch.photos) ? persistPhotos(l.id, patch.photos, { ownerId: l.ownerId }) : null;
     const keptPhotos = ph ? ph.photos : l.photos;
     if (ph) dropPhotos((l.photos || []).filter((x) => keptPhotos.indexOf(x) < 0));
@@ -1172,14 +1356,17 @@ async function handleApi(req, res, urlPath) {
       dupOf: merged.dupOf,
       id: l.id, date: l.date, ownerId: l.ownerId, views: l.views || 0,
       favCount: l.favCount || 0, photos: keptPhotos, priceHistory: hist,
-      // Düzenlenen ilan yeniden yönetici onayından geçer (yalnız fiyat
-      // indirimi anında yayında kalır — alıcı için önemli olan bilgi).
-      status: onlyPriceDrop(l, merged, patch) ? l.status : "pending",
+      // Yönetici ön incelemesi yok: düzenleme ilanın durumunu DEĞİŞTİRMEZ. Tek istisna taşınmaz no / plaka
+      // değişimidir: yetki o numara için verildiğinden ilan yayından çekilir ve YENİ EİDS sorgusu açılır.
+      status: keyChanged ? "pending" : l.status,
+      eidsCheck: l.eidsCheck, eidsLock: l.eidsLock, publishUntil: l.publishUntil, eidsVerifiedAt: l.eidsVerifiedAt, legacy: l.legacy,
       featured: l.featured, updated: new Date().toISOString(),
     });
+    let eq = null;
+    if (keyChanged) { delete l.eidsLock; delete l.publishUntil; delete l.eidsVerifiedAt; delete l.eidsCheck; EIDS.cancel(l.id); eq = requestPublish(l, { silent: true }); }
     saveListings(LISTINGS);
     return sendJson(res, 200, Object.assign(
-      { ok: true, status: l.status, photosSaved: l.photos.length },
+      { ok: true, status: l.status, photosSaved: l.photos.length, eids: eq ? { state: eq.state } : null },
       ph ? photoWarning(ph) : null));
   }
 
@@ -1188,7 +1375,49 @@ async function handleApi(req, res, urlPath) {
 
   // ── EİDS (mock/live) yönetimi ──
   if (urlPath === "/api/admin/eids/status" && req.method === "GET") {
-    return sendJson(res, 200, Object.assign({ configured: { firmaKod: !!process.env.EIDS_FIRMA_KODU, basicAuth: !!(process.env.EIDS_BASIC_USER && process.env.EIDS_BASIC_PASS) } }, EIDS.status()));
+    const st = EIDS.status();
+    const hasAuth = !!((process.env.EIDS_API_USER || process.env.EIDS_BASIC_USER) && (process.env.EIDS_API_PASS || process.env.EIDS_BASIC_PASS));
+    return sendJson(res, 200, Object.assign(st, {
+      mode: EIDS_LIVE ? (EIDS_CLIENT.mode === "live" ? "live" : EIDS_CLIENT.mode) : "mock",
+      publishEnabled: PUBLISH_ENABLED, gsmFormat: GSM_FORMAT,
+      configured: { firmaKod: EIDS_LIB.UUID.test(String(process.env.EIDS_FIRMA_KODU || "")), apiAuth: hasAuth, basicAuth: hasAuth,
+        sms: !!(process.env.SMS_API_USER && process.env.SMS_API_PASS && process.env.SMS_SENDER) },
+      modes: { tasinmaz: EIDS_CLIENT.mode, arac: ARAC_CLIENT.mode, kimlik: IDENTITY_CLIENT.mode, sms: SMS_PROVIDER.mode },
+    }));
+  }
+  if (urlPath === "/api/admin/eids/health" && req.method === "POST") {
+    return sendJson(res, 200, await EIDS_DIAG.health());
+  }
+  if (urlPath === "/api/admin/eids/conntest" && req.method === "POST") {
+    const t = await EIDS_DIAG.connTest();
+    EIDS.audit({ type: "note", ilanNo: "BAGLANTI-TESTI", httpStatus: t.httpStatus, err: t.code, note: "Bağlantı testi: " + t.label, mode: t.mode });
+    return sendJson(res, 200, t);
+  }
+  if (urlPath === "/api/admin/eids/egress-ip" && req.method === "GET") {
+    // Bakanlığa bildirilecek çıkış IP'si. Dış servise yalnız boş bir GET gider (kişisel veri yok).
+    const ipr = await EIDS_LIB.requestJson(process.env.EIDS_IP_ECHO_URL || "https://api.ipify.org?format=json", { method: "GET", timeoutMs: 10000 });
+    const ip = ipr && ipr.body && typeof ipr.body.ip === "string" && /^[0-9a-fA-F:.]{3,45}$/.test(ipr.body.ip) ? ipr.body.ip : null;
+    return sendJson(res, 200, ip ? { ip } : { error: "Çıkış IP'si öğrenilemedi." });
+  }
+  if (urlPath === "/api/admin/eids/find" && req.method === "GET") {
+    const q = String(req.__query.get("q") || "").trim().slice(0, 40);
+    if (q.length < 3) return sendJson(res, 200, { listings: [] });
+    const qd = q.replace(/\D/g, ""), qp = ARAC.normalizePlaka(q), qi = q.toUpperCase();
+    const hit = LISTINGS.filter((l) => l.id.toUpperCase() === qi || l.id.toUpperCase().indexOf(qi) >= 0 ||
+      (qd.length >= 5 && String((l.details || {}).tasinmazNo || "") === qd) ||
+      (qp && ARAC.normalizePlaka((l.details || {}).plaka) === qp)).slice(0, 20);
+    return sendJson(res, 200, { listings: hit.map((l) => {
+      const o = l.ownerId ? USERS.find((x) => x.uid === l.ownerId) : null;
+      return { id: l.id, title: l.title, status: l.status, segment: l.segment, tasinmazNo: (l.details || {}).tasinmazNo || "", plaka: ARAC.normalizePlaka((l.details || {}).plaka) || "",
+        eidsState: (l.eidsCheck || {}).state || "", owner: o ? o.name : "" };
+    }) });
+  }
+  if (urlPath === "/api/admin/eids/revoke" && req.method === "POST") {
+    const b = await readBody(req, 2048);
+    const l = LISTINGS.find((x) => x.id === String(b.id || ""));
+    if (!l) return sendJson(res, 404, { error: "İlan bulunamadı." });
+    revokeListing(l, str(b.note, 200));
+    return sendJson(res, 200, { ok: true });
   }
   if (urlPath === "/api/admin/eids/retry" && req.method === "POST") {
     const b = await readBody(req, 2048);
@@ -1232,15 +1461,10 @@ async function handleApi(req, res, urlPath) {
     const l = LISTINGS[i];
     switch (b.action) {
       case "approve":
-        if (!PUBLISH_ENABLED) return sendJson(res, 403, { error: PUBLISH_LOCK_MSG, locked: true });
-        if (isOfisEmlak(l)) {
-          if (!l.eids || !l.eids.doc) return sendJson(res, 400, { error: "Emlak ofisi ilanı: taşınmaz sahibinin EİDS izin belgesi yok, yayınlanamaz." });
-          if (eidsExpired(l.eids)) return sendJson(res, 400, { error: "EİDS izin süresi dolmuş; ofisten izni e-Devlet'ten uzatıp ilanı güncellemesini isteyin." });
-          l.eids.verified = true; delete l.eids.expired;
-        }
-        l.status = "active"; break;
-      case "reject": l.status = "rejected"; break;
-      case "remove": dropPhotos(l.photos); LISTINGS.splice(i, 1); break;
+        // YAYIN KURALI: ilan yalnız EİDS olumlu yanıtıyla yayına girer (publishIfEligible). Yönetici dahil kimse elle yayına alamaz.
+        return sendJson(res, 403, { error: "İlanlar yalnız EİDS olumlu yanıtıyla yayına girer; elle yayına alma kapalıdır.", eidsOnly: true, locked: !PUBLISH_ENABLED });
+      case "reject": l.status = "rejected"; EIDS.cancel(l.id); break;
+      case "remove": dropPhotos(l.photos); EIDS.cancel(l.id); LISTINGS.splice(i, 1); break;
       case "feature": l.featured = true; break;
       case "unfeature": l.featured = false; break;
       case "price": {
@@ -1254,7 +1478,7 @@ async function handleApi(req, res, urlPath) {
         if (!patch) return sendJson(res, 400, { error: "Geçersiz düzenleme verisi." });
         // Düzenlenebilir alanlar birleştirilip normalize edilir; kimlik ve
         // sayaç alanları ilanın kendisinden korunur.
-        const merged = NORMALIZE(Object.assign({}, l, cleanTapuIn(patch)));
+        const merged = keepLocked(l, NORMALIZE(Object.assign({}, l, cleanTapuIn(patch))));
         if (!merged || !merged.title || !merged.price || !merged.district) {
           return sendJson(res, 400, { error: "Başlık, fiyat ve ilçe zorunludur." });
         }
@@ -1268,6 +1492,7 @@ async function handleApi(req, res, urlPath) {
         const hist = l.priceHistory;
         Object.assign(l, merged, {
           eids: l.eids,                                  // belge yolu ve doğrulama normalize ile ezilmesin
+          eidsCheck: l.eidsCheck, eidsLock: l.eidsLock, publishUntil: l.publishUntil, eidsVerifiedAt: l.eidsVerifiedAt, legacy: l.legacy,
           dupOf: merged.dupOf,
           id: l.id, date: l.date, status: l.status, ownerId: l.ownerId, views: l.views || 0,
           favCount: l.favCount || 0, photos: keptPhotos, priceHistory: hist,
@@ -1320,8 +1545,8 @@ async function handleApi(req, res, urlPath) {
     if (b.action === "dismiss") {
       r.status = "closed";
       const stillOpen = REPORTS.some((x) => x.listingId === r.listingId && x.status === "open");
-      // Kilit açıkken ilan geri yayına döner; kilitliyken Onay Bekliyor'da kalır (yayın yolu yok)
-      if (PUBLISH_ENABLED && l && l.reported && !stillOpen && l.status === "pending") { l.status = "active"; delete l.reported; saveListings(LISTINGS); }
+      // İlan yalnız GEÇERLİ bir EİDS onayı varsa geri yayına döner (publishIfEligible); yoksa beklemede kalır
+      if (l && l.reported && !stillOpen && l.status === "pending") { delete l.reported; publishIfEligible(l); saveListings(LISTINGS); }
     } else if (b.action === "reject") {
       REPORTS.forEach((x) => { if (x.listingId === r.listingId) x.status = "closed"; });
       if (l) { l.status = "rejected"; delete l.reported; saveListings(LISTINGS); }
@@ -1388,10 +1613,12 @@ async function handleApi(req, res, urlPath) {
       const l = NORMALIZE(raw);
       if (!l || !l.id || !l.title) return;
       l.status = ["active", "pending", "rejected"].includes(raw.status) ? raw.status : "pending";
-      if (l.status === "active" && !PUBLISH_ENABLED) l.status = "pending";   // kilitliyken yedekten de yayına alınamaz
+      if (raw.eidsLock && Array.isArray(raw.eidsLock)) l.eidsLock = raw.eidsLock.filter((x) => typeof x === "string").slice(0, 8);
+      if (typeof raw.publishUntil === "string") l.publishUntil = raw.publishUntil;
+      if (raw.eidsCheck && typeof raw.eidsCheck === "object" && EIDS_SVC.STATES.indexOf(raw.eidsCheck.state) >= 0) l.eidsCheck = raw.eidsCheck;
+      if (l.status === "active" && !eligibleForPublish(l)) l.status = "pending";   // yedekten de EİDS onayı olmadan yayına alınamaz
       l.photos = persistPhotos(l.id, raw.photos, { ownerId: l.ownerId }).photos;
       if (Array.isArray(raw.priceHistory)) l.priceHistory = raw.priceHistory.slice(0, 10);
-      if (raw.eidsCheck && typeof raw.eidsCheck === "object" && EIDS_SVC.STATES.indexOf(raw.eidsCheck.state) >= 0) l.eidsCheck = raw.eidsCheck;
       fresh.push(l);
     });
     if (!fresh.length) return sendJson(res, 400, { error: "Yedekte geçerli ilan yok." });
@@ -2197,9 +2424,6 @@ const maskEidsCode = (v) => {
 // TODO(EİDS): yetkiKodu ile kullanıcı kodunu al (GetKullaniciKodu). Uç adresi ve istek/yanıt biçimi
 // Bakanlık dokümanıyla gelecek; adres ve kimlik bilgisi ENV'den okunacak. Başarılı yanıtta kullanıcı kodu,
 // oturumdaki üyeye (state ile eşleştirilerek) kaydedilecek. Şimdilik çağrı YAPILMAZ.
-async function eidsGetKullaniciKodu(/* yetkiKodu */) {
-  return { ok: false, pending: true };
-}
 function eidsCallbackPage(ok) {
   const title = ok ? "Doğrulama işleminiz alındı" : "Geçersiz istek";
   const text = ok
@@ -2225,10 +2449,36 @@ function handleEidsCallback(req, res) {
     res.writeHead(400, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": CSP, "X-Frame-Options": "DENY" });
     return res.end(req.method === "HEAD" ? undefined : html);
   }
-  eidsGetKullaniciKodu(code).catch((e) => console.error("EİDS kullanıcı kodu alınamadı:", e && e.message));   // TODO: şimdilik yer tutucu
-  const html = eidsCallbackPage(true);
-  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": CSP, "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" });
-  return res.end(req.method === "HEAD" ? undefined : html);
+  // Kimin döndüğü: /api/eids/start'ın koyduğu tek kullanımlık state çerezi (yol Bakanlıkta kayıtlı; URL'ye state eklenemez)
+  const done = (kod) => {
+    res.writeHead(302, { Location: "/hesabim?eids=" + (kod ? "hata&kod=" + encodeURIComponent(kod) : "ok"), "Cache-Control": "no-store",
+      "Set-Cookie": "eids_state=; Path=/eids; Max-Age=0; HttpOnly; SameSite=Lax" });
+    res.end();
+  };
+  const uid = EIDS_STATE.consume(cookieOf(req, "eids_state"));
+  const u = uid ? USERS.find((x) => x.uid === uid && !x.banned) : null;
+  if (!u) return done("OTURUM");
+  if (durum.toLocaleLowerCase("tr-TR") !== "basarili") return done("DURUM");
+  const p10 = phone10(u);
+  if (!u.phoneVerified || !p10) return done("TELEFON");
+  // yetkiKodu 2 dk geçerli → HEMEN sunucudan GetKullaniciKodu; otomatik tekrar yok
+  Promise.resolve().then(() => IDENTITY_CLIENT.getKullaniciKodu({ yetkiKodu: code, vergiNo: u.accountKind === "tuzel" ? (u.vergiNo || null) : null, gsmNo: p10 }))
+    .then((r) => {
+      EIDS.audit({ type: "kimlik", api: "kimlik", ilanNo: null, kullaniciKodu: r.ok ? EIDS.mask(r.kullaniciKodu) : null, httpStatus: r.httpStatus == null ? (r.ok ? 200 : null) : r.httpStatus, err: r.ok ? null : r.code, outcome: r.ok ? "OK" : "HATA", mode: IDENTITY_CLIENT.mode });
+      if (!r.ok) {
+        if (r.alarm) EIDS.alarm(r.code || "KIMLIK", r.alarm);
+        return done(/^[A-Z0-9-]{2,24}$/.test(String(r.code || "")) ? r.code : "GENEL");
+      }
+      u.eidsKullaniciKodu = r.kullaniciKodu;            // ad/soyad ve T.C. kimlik no SAKLANMAZ
+      u.eidsVerifiedAt = new Date().toISOString();
+      u.eidsVia = EIDS_LIVE ? "live" : "mock";
+      saveUsers(USERS);
+      // e-Devlet doğrulamasını bekleyen ilanları için sorgu kendiliğinden açılır
+      LISTINGS.filter((l) => l.ownerId === u.uid && l.status !== "active" && (!l.eidsCheck || l.eidsCheck.state === "KULLANICI_KODU_GEREKLI"))
+        .slice(0, 20).forEach((l) => { try { requestPublish(l, { silent: true }); } catch (e) { /* tek ilan hatası akışı durdurmaz */ } });
+      return done(null);
+    })
+    .catch(() => done("GENEL"));
 }
 
 const server = http.createServer((req, res) => {
@@ -2252,6 +2502,10 @@ const server = http.createServer((req, res) => {
 
     // EİDS dönüş adresi (Bakanlığa bildirildi): SEO/statik/404 yönlendirmesinden ÖNCE
     if (urlPath === "/eids/callback" || urlPath === "/eids/callback/") return handleEidsCallback(req, res);
+    if (urlPath === "/hesabim" || urlPath === "/hesabim/") {   // e-Devlet dönüşü buraya yönlenir; sorgu korunur
+      const qs = req.url.indexOf("?") >= 0 ? req.url.slice(req.url.indexOf("?")) : "";
+      res.writeHead(302, { Location: "/hesap.html" + qs, "Cache-Control": "no-store" }); return res.end();
+    }
 
     // Dinamik sitemap: yayındaki ilanları da içerir (statik dosyayı ezer)
     // AEO: yapay zekâ motorları için ayrıntılı, düz metin site özeti.
@@ -2507,6 +2761,8 @@ sweepOrphanPhotos(); // boyut defterini kur + yetim fotoğrafları temizle
 
 expireEids();
 setInterval(expireEids, 60 * 60 * 1000).unref();
+setInterval(expirePublished, 60 * 60 * 1000).unref();
+expirePublished();
 EIDS.resume();   // yeniden başlatmadan önce EIDS_BEKLIYOR'da kalan sorgular sürdürülür
 server.listen(PORT, () => {
   console.log("İlan AI sunucusu çalışıyor: http://localhost:" + PORT);

@@ -47,7 +47,7 @@ const daire = (over) => Object.assign({
 
 (async () => {
   const srv = spawn("node", ["server.js"], {
-    cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(PORT), DATA_DIR: DATA, ADMIN_PASS, FX_AUTO: "0", AUCTION_EXT_MIN: "1", AUCTION_MIN_HOURS: "0.01", LISTINGS_PUBLISH_ENABLED: "true" }),
+    cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(PORT), DATA_DIR: DATA, ADMIN_PASS, FX_AUTO: "0", EIDS_ALLOW_MOCK_PUBLISH: "1", SMS_TEST_ECHO: "1", EIDS_MODE: "mock", AUCTION_EXT_MIN: "1", AUCTION_MIN_HOURS: "0.01", LISTINGS_PUBLISH_ENABLED: "true" }),
     stdio: ["ignore", "pipe", "pipe"],
   });
   let log = "";
@@ -65,7 +65,7 @@ const daire = (over) => Object.assign({
     const r = await call("sitemap.xml"); assert.ok(r.text.includes("kvkk.html") && r.text.includes("kullanim-kosullari.html"));
   });
   await t("hassas dosyalar kapalı (404)", async () => {
-    for (const p of ["server.js", "package.json", ".git/config", "data/session.key", "CLAUDE.md", "tests/smoke.js", "node_modules/.package-lock.json", "eids/client.js", "eids/service.js", "tests/eids.test.js", "data/eids-audit.jsonl", "data/eids-jobs.json"]) {
+    for (const p of ["server.js", "package.json", ".git/config", "data/session.key", "CLAUDE.md", "tests/smoke.js", "node_modules/.package-lock.json", "eids/client.js", "eids/service.js", "tests/eids.test.js", "data/eids-audit.jsonl", "data/eids-jobs.json", "eids/identity.js", "eids/arac.js", "sms/index.js", "tools/eids-migrate.js", "docs/eids-sozlesme.md"]) {
       const r = await call(p); assert.strictEqual(r.s, 404, p + " → " + r.s);
     }
   });
@@ -76,7 +76,8 @@ const daire = (over) => Object.assign({
   });
 
   const stamp = Date.now();
-  const mk = async (tag) => (await post("api/auth/register", { name: "Üye " + tag, email: `${tag}${stamp}@ex.com`, phone: "05321112233", password: "Sifre12345!", consent: true })).j;
+  let mkN = 0;   // kayıt hız sınırı IP başına: her test üyesi ayrı IP'den gelir
+  const mk = async (tag) => (await post("api/auth/register", { name: "Üye " + tag, email: `${tag}${stamp}@ex.com`, phone: "05321112233", password: "Sifre12345!", consent: true }, { "X-Forwarded-For": "7.7.7." + (++mkN) })).j;
   await t("kayıt: onay olmadan 400, onayla 200 ve onay kaydı", async () => {
     assert.strictEqual((await post("api/auth/register", { name: "Onaysız", email: `x${stamp}@ex.com`, phone: "05321112233", password: "Sifre12345!" })).s, 400);
     const u = await mk("kayit");
@@ -90,6 +91,31 @@ const daire = (over) => Object.assign({
   const adm = (await post("api/login", { pass: ADMIN_PASS })).j.token;
   const hAdm = { "X-Admin-Token": adm };
   let id1;
+  // ── EİDS yardımcıları (mock): telefon OTP → e-Devlet (mock dönüş) → kullanıcı kodu; ilan EİDS olumlu yanıtıyla yayına girer
+  const raw = (p, opts) => fetch(BASE + p, Object.assign({ redirect: "manual" }, opts || {}));
+  async function kimlik(h, base) {
+    const P = (p, b) => fetch((base || BASE) + p, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, h), body: JSON.stringify(b || {}) });
+    const me = await (await fetch((base || BASE) + "api/auth/me", { headers: h })).json();
+    if (!(me.user || me).phoneVerified) {
+      const o = await (await P("api/my/phone/otp")).json(); assert.ok(o.devCode, "test kodu dönmedi: " + JSON.stringify(o));
+      assert.strictEqual((await P("api/my/phone/verify", { code: o.devCode })).status, 200);
+    }
+    const st = await P("api/eids/start"); const sj = await st.json(); assert.ok(sj.ok && /^\/eids\/callback\?/.test(sj.url), JSON.stringify(sj));
+    const ck = String(st.headers.get("set-cookie") || "").split(";")[0];
+    const cb = await fetch((base || BASE) + sj.url.slice(1), { redirect: "manual", headers: { Cookie: ck } });
+    assert.strictEqual(cb.status, 302); assert.strictEqual(cb.headers.get("location"), "/hesabim?eids=ok");
+    return { cookie: ck, url: sj.url };
+  }
+  const adminListing = async (id) => (await call("api/admin/listings", null, hAdm)).j.listings.find((x) => x.id === id);
+  async function yayinla(id, h) {       // eski "approve"un karşılığı: sahibin EİDS kimliği + olumlu yetki yanıtı
+    const me = await call("api/auth/me", null, h);
+    if (!((me.j.user || me.j).eids || {}).verified) await kimlik(h);
+    let l = await adminListing(id);
+    if (l.status !== "active" && !(l.eidsCheck && l.eidsCheck.state === "EIDS_BEKLIYOR")) await post("api/my/action", { id, action: "eids-submit" }, h);
+    for (let i = 0; i < 50 && l.status !== "active"; i++) { await new Promise((r) => setTimeout(r, 60)); l = await adminListing(id); }
+    assert.strictEqual(l.status, "active", "ilan yayına girmedi: " + JSON.stringify(l.eidsCheck));
+    return l;
+  }
 
   await t("TAŞINMAZ NO ZORUNLU: yoksa 400, kısa/harfli 400", async () => {
     assert.strictEqual((await post("api/listings", daire(), hS)).s, 400);
@@ -118,7 +144,8 @@ const daire = (over) => Object.assign({
     assert.strictEqual((await post("api/listings", car, hO)).s, 200);
   });
   await t("yayında taşınmaz no HERKESE MASKELİ; sahibine ve yöneticiye tam", async () => {
-    await post("api/admin/action", { id: id1, action: "approve" }, hAdm);
+    assert.strictEqual((await post("api/admin/action", { id: id1, action: "approve" }, hAdm)).s, 403, "yönetici elle yayına alabildi");
+    await yayinla(id1, hS);
     const pub = await call("api/listings");
     assert.ok(!pub.text.includes("103555719"), "tam numara herkese açık listede!");
     assert.ok(pub.text.includes("719"), "maskeli son hane yok");
@@ -233,51 +260,124 @@ const daire = (over) => Object.assign({
     assert.strictEqual((await call(l.seller.avatar)).s, 200, "avatar dosyası açılmıyor");
     assert.strictEqual((await call("a/..%2Fusers.json")).s, 404, "avatar rotasından kaçış");
   });
-  await t("EİDS: emlak ofisi ilanı izin beyanı + tarih + belge ister; yönetici onayıyla doğrulanır; belge herkese kapalı", async () => {
-    const hE = Object.assign({ "X-Forwarded-For": "8.8.4.4" }, hO);
-    const png = "data:image/png;base64," + Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]).toString("base64");
-    const future = new Date(Date.now() + 200 * 86400000).toISOString().slice(0, 10);
-    const ofis = (e) => daire({ details: { tasinmazNo: "310000" + String(Math.floor(Math.random() * 90000 + 10000)) }, seller: { name: "Ofis", type: "ofis", license: "0700123" }, eids: e });
-    assert.strictEqual((await post("api/listings", ofis(undefined), hE)).s, 400, "eids yok");
-    assert.ok(/EİDS/.test((await post("api/listings", ofis(undefined), hE)).j.error));
-    assert.strictEqual((await post("api/listings", ofis({ confirmed: true, expires: "2020-01-01", docData: png }), hE)).s, 400, "geçmiş tarih");
-    assert.strictEqual((await post("api/listings", ofis({ confirmed: true, expires: future }), hE)).s, 400, "belgesiz");
-    assert.strictEqual((await post("api/listings", ofis({ confirmed: true, expires: future, docData: "data:image/png;base64," + Buffer.from("MZ....").toString("base64") }), hE)).s, 400, "sahte içerik");
-    const ok = await post("api/listings", ofis({ confirmed: true, expires: future, docData: png, docName: "izin.png", verified: true }), hE);
-    assert.strictEqual(ok.s, 200, JSON.stringify(ok.j));
-    const lid = ok.j.id;
-    const raw = (await call("api/my/listings", {}, hO)).j.listings.find((x) => x.id === lid);
-    assert.strictEqual(raw.eids.verified, false, "istemci doğrulandı gönderebildi");
-    assert.ok(raw.eids.doc.file);
-    assert.strictEqual((await call("api/listing/eids-doc?id=" + lid, {}, hA)).s, 403, "belgeyi başkası açtı");
-    assert.strictEqual((await call("api/listing/eids-doc?id=" + lid, {}, hO)).s, 200);
-    assert.strictEqual((await call("api/listing/eids-doc?id=" + lid, {}, hAdm)).s, 200);
-    assert.strictEqual((await post("api/admin/action", { id: lid, action: "approve" }, hAdm)).s, 200);
-    const pubL = (await call("api/listings")).j.listings.find((x) => x.id === lid);
-    assert.ok(pubL.eids && pubL.eids.verified && pubL.eids.expires === future, "doğrulanmış eids herkese görünmeli");
-    assert.ok(!JSON.stringify(pubL.eids).includes("file"), "belge yolu sızdı");
+  await t("EİDS kimlik: telefon doğrulanmadan e-Devlet başlatılamaz; OTP yanlış kod reddedilir; tüzelde VKN şart; dönüşte kullanıcı kodu kaydedilir, ad/soyad ve kod API'de görünmez", async () => {
+    const E = await mk("eidsuye"); const hE = { "X-User-Token": E.token, "X-Forwarded-For": "9.9.9.1" };
+    let st = await post("api/eids/start", {}, hE); assert.strictEqual(st.s, 400); assert.strictEqual(st.j.need, "phone");
+    const o = await post("api/my/phone/otp", {}, hE); assert.strictEqual(o.s, 200); assert.ok(/^\d{6}$/.test(o.j.devCode));
+    const wrong = o.j.devCode === "000000" ? "111111" : "000000";
+    assert.strictEqual((await post("api/my/phone/verify", { code: wrong }, hE)).s, 400);
+    const v = await post("api/my/phone/verify", { code: o.j.devCode }, hE); assert.strictEqual(v.s, 200); assert.strictEqual(v.j.user.phoneVerified, true);
+    assert.strictEqual((await post("api/my/phone/verify", { code: o.j.devCode }, hE)).s, 400, "kod ikinci kez kullanıldı");
+    assert.strictEqual((await post("api/auth/update", { accountKind: "tuzel" }, hE)).s, 400, "VKN'siz tüzel hesap");
+    assert.strictEqual((await post("api/auth/update", { accountKind: "tuzel", vergiNo: "1234567890" }, hE)).s, 200);
+    const k = await kimlik(hE);
+    const me = (await call("api/auth/me", null, hE)).j; const u = me.user || me;
+    assert.ok(u.eids.verified && u.eids.at); assert.strictEqual(u.accountKind, "tuzel"); assert.strictEqual(u.vknMasked, "•••••••890");
+    assert.ok(!JSON.stringify(me).includes("1234567890") && !/kullaniciKodu|eidsKullanici/i.test(JSON.stringify(me)), "VKN/kullanıcı kodu API'de");
+    const rec = JSON.parse(fs.readFileSync(path.join(DATA, "users.json"), "utf8")).find((x) => x.uid === u.uid);
+    assert.ok(/^[0-9a-f-]{36}$/.test(rec.eidsKullaniciKodu)); assert.ok(!("ad" in rec) && !("soyad" in rec) && !/tckn|tcKimlik/i.test(JSON.stringify(rec)));
+    // state tek kullanımlık: aynı çerezle ikinci dönüş oturum bulamaz
+    const again = await raw(k.url.slice(1), { headers: { Cookie: k.cookie } });
+    assert.strictEqual(again.headers.get("location"), "/hesabim?eids=hata&kod=OTURUM");
+    // telefon değişince doğrulamalar düşer
+    const ch = await post("api/auth/update", { phone: "05329998877" }, hE);
+    assert.ok(!ch.j.user.phoneVerified && !ch.j.user.eids.verified, "telefon değişti ama doğrulama kaldı");
+    const hes = await raw("hesabim?eids=ok"); assert.strictEqual(hes.status, 302); assert.strictEqual(hes.headers.get("location"), "/hesap.html?eids=ok");
   });
-  await t("EİDS dönüş adresi /eids/callback: yetkiKodu varsa 200 bilgi sayfası, yoksa/bozuksa 400 geçersiz istek; kod günlükte maskeli", async () => {
-    const ok = await call("eids/callback?yetkiKodu=test-kod-123456789&durum=ok");
-    assert.strictEqual(ok.s, 200); assert.ok(ok.text.includes("Doğrulama işleminiz alındı"));
-    assert.strictEqual((await call("eids/callback/?yetkiKodu=abc&durum=ok")).s, 200, "sondaki / ile de çalışmalı");
+  await t("EİDS kimlik hataları: TB kodu dönüş adresine taşınır (TB-0002), durum başarısızsa DURUM; denetim kaydında yetkiKodu yok", async () => {
+    const E = await mk("eidshata"); const hE = { "X-User-Token": E.token, "X-Forwarded-For": "9.9.9.2" };
+    const o = await post("api/my/phone/otp", {}, hE); await post("api/my/phone/verify", { code: o.j.devCode }, hE);
+    const go = async (qs) => { const st = await fetch(BASE + "api/eids/start", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, hE), body: "{}" }); const ck = String(st.headers.get("set-cookie")).split(";")[0];
+      assert.ok(/HttpOnly/i.test(st.headers.get("set-cookie")) && /SameSite=Lax/i.test(st.headers.get("set-cookie")) && /Max-Age=600/.test(st.headers.get("set-cookie")));
+      return (await raw("eids/callback?" + qs, { headers: { Cookie: ck } })).headers.get("location"); };
+    assert.strictEqual(await go("durum=Basarili&yetkiKodu=TB0002-gizli-kod-987654"), "/hesabim?eids=hata&kod=TB-0002");
+    assert.strictEqual(await go("durum=Basarisiz&yetkiKodu=abc123"), "/hesabim?eids=hata&kod=DURUM");
+    assert.strictEqual(await go("durum=Basarili&yetkiKodu=HTTP401-x"), "/hesabim?eids=hata&kod=HTTP-401");
+    const u = (await call("api/auth/me", null, hE)).j; assert.ok(!(u.user || u).eids.verified);
+    const log = fs.readFileSync(path.join(DATA, "eids-audit.jsonl"), "utf8");
+    assert.ok(log.includes('"type":"kimlik"') && log.includes("TB-0002") && !log.includes("gizli-kod"), "denetim kaydı eksik ya da yetkiKodu sızdı");
+  });
+  await t("YAYIN KURALI: ilan yalnız EİDS olumlu yanıtıyla yayına girer; konum EİDS'den yazılır ve kilitlenir; rozet herkese görünür; red/yetki düştü/süre dolumu yayından kaldırır; yenileme yeni sorgudur", async () => {
+    const Y = await mk("yayinci"); const hY = { "X-User-Token": Y.token, "X-Forwarded-For": "9.9.9.3" };
+    const mkL = async (no, over) => (await post("api/listings", daire(Object.assign({ title: "Yayın Kuralı " + no, city: "İzmir", district: "Konak", details: { tasinmazNo: no } }, over || {})), hY)).j;
+    const a = await mkL("4455667788");
+    assert.strictEqual(a.status, "pending"); assert.strictEqual(a.eids.state, "KULLANICI_KODU_GEREKLI", "kimliksiz üyenin ilanı sorguya girdi");
+    assert.strictEqual((await post("api/my/action", { id: a.id, action: "eids-submit" }, hY)).j.need, "eids");
+    await kimlik(hY);                                   // doğrulama gelince bekleyen ilan kendiliğinden sorgulanır
+    let l = await yayinla(a.id, hY);
+    assert.deepStrictEqual([l.city, l.district], ["Antalya", "Manavgat"], "EİDS konumu ilana yazılmadı");
+    assert.deepStrictEqual(l.eidsLock, ["city", "district", "locality", "details.adaNo", "details.parselNo"]);
+    assert.ok(l.publishUntil && Date.parse(l.publishUntil) <= Date.now() + 30 * 86400000 + 5000);
+    const pubL = (await call("api/listings")).j.listings.find((x) => x.id === a.id);
+    assert.strictEqual(pubL.eidsVerified, true); assert.ok(pubL.publishUntil && !("eidsCheck" in pubL) && !("eidsLock" in pubL));
+    // kilitli alan düzenlemeyle değişmez; ilan yayında kalır
+    const ed = await post("api/my/action", { id: a.id, action: "edit", value: { city: "İzmir", district: "Konak", title: "Yeni başlık", details: { tasinmazNo: "4455667788", adaNo: "999" } } }, hY);
+    assert.strictEqual(ed.s, 200, JSON.stringify(ed.j)); l = await adminListing(a.id);
+    assert.deepStrictEqual([l.city, l.district, l.details.adaNo, l.title, l.status], ["Antalya", "Manavgat", "1453", "Yeni başlık", "active"]);
+    // taşınmaz no değişirse yayından çekilir ve yeni sorgu açılır (mock: 9990004 = ERR-004 → red)
+    await post("api/my/action", { id: a.id, action: "edit", value: { details: { tasinmazNo: "9990004" } } }, hY);
+    for (let i = 0; i < 40 && (l = await adminListing(a.id)).eidsCheck.state !== "REDDEDILDI"; i++) await new Promise((r) => setTimeout(r, 50));
+    assert.deepStrictEqual([l.status, l.eidsCheck.state], ["rejected", "REDDEDILDI"]); assert.ok(/ERR-004/.test(l.eidsCheck.message) && /malik/i.test(l.eidsCheck.message));
+    assert.ok(!(await call("api/listings")).text.includes(a.id), "reddedilen ilan yayında");
+    // yetki düştü: yönetici ilan no / taşınmaz no ile bulur, tek tıkla kaldırır
+    const b = await mkL("5566778899"); await yayinla(b.id, hY);
+    assert.strictEqual((await call("api/admin/eids/find?q=5566778899")).s, 401);
+    const f = (await call("api/admin/eids/find?q=5566778899", null, hAdm)).j.listings; assert.ok(f.length === 1 && f[0].id === b.id && f[0].eidsState === "ONAYLI");
+    assert.strictEqual((await call("api/admin/eids/find?q=" + b.id.toLowerCase(), null, hAdm)).j.listings[0].id, b.id);
+    assert.strictEqual((await post("api/admin/eids/revoke", { id: b.id, note: "Bakanlık iptal e-postası" }, hAdm)).s, 200);
+    l = await adminListing(b.id); assert.deepStrictEqual([l.status, l.eidsCheck.state], ["rejected", "YETKI_DUSTU"]);
+    assert.ok(!(await call("api/listings")).text.includes(b.id));
+    // yenileme = yeni sorgu → yeniden yayın
+    assert.strictEqual((await post("api/my/action", { id: b.id, action: "eids-submit" }, hY)).j.state, "EIDS_BEKLIYOR");
+    l = await yayinla(b.id, hY); assert.strictEqual(l.eidsCheck.state, "ONAYLI");
+    // "diğer" kategorisi: yayın kapalı, sorgu açılmaz
+    const d = await post("api/listings", { segment: "diger", category: "satilik", kind: "ikinciel", kindLabel: "İkinci El", city: "Antalya", district: "Manavgat", price: 500, title: "Diğer ilan", photos: [] }, hY);
+    assert.strictEqual(d.s, 200, JSON.stringify(d.j)); assert.strictEqual(d.j.eids, null);
+    assert.strictEqual((await post("api/my/action", { id: d.j.id, action: "eids-submit" }, hY)).s, 400);
+    // araç: plaka ile sorgu, marka/model/yıl EİDS'den yazılır ve kilitlenir; plaka herkese maskeli
+    const car = await post("api/listings", { segment: "vasita", category: "satilik", kind: "otomobil", kindLabel: "Otomobil", city: "Antalya", district: "Muratpaşa", price: 900000, brand: "Fiat", model: "Egea", year: 2018, km: 90000, fuel: "Benzin", gear: "Manuel", title: "Araç EİDS", photos: [], details: { plaka: "07 abc 123" } }, hY);
+    l = await yayinla(car.j.id, hY);
+    assert.deepStrictEqual(l.eidsLock, ["brand", "model", "year"]); assert.deepStrictEqual([l.brand, l.model, l.year], ["Mock Marka", "Mock Model", 2020]);
+    const pc = (await call("api/listings")).j.listings.find((x) => x.id === car.j.id);
+    assert.ok(pc.eidsVerified); assert.ok(!/07\s?ABC\s?123/i.test(JSON.stringify(pc)), "tam plaka herkese açık");
+    const log = fs.readFileSync(path.join(DATA, "eids-audit.jsonl"), "utf8"); assert.ok(log.includes('"plaka":"07ABC123"') && log.includes('"api":"arac"'));
+  });
+  await t("EİDS yönetici kartı: mod, health ve bağlantı testi mock'ta canlıya gitmez; uçlar yetkisize kapalı", async () => {
+    for (const p of ["api/admin/eids/health", "api/admin/eids/conntest", "api/admin/eids/revoke"]) assert.strictEqual((await post(p, {})).s, 401, p);
+    const st = (await call("api/admin/eids/status", null, hAdm)).j;
+    assert.deepStrictEqual(st.modes, { tasinmaz: "mock", arac: "mock", kimlik: "mock", sms: "mock" }); assert.strictEqual(st.gsmFormat, 10); assert.strictEqual(st.publishEnabled, true);
+    const h = (await post("api/admin/eids/health", {}, hAdm)).j; assert.ok(h.mode === "mock" && h.ok && /MOCK/.test(h.note));
+    const c = (await post("api/admin/eids/conntest", {}, hAdm)).j; assert.ok(c.mode === "mock" && c.result === "ok" && /MOCK/.test(c.label));
+  });
+  await t("EİDS dönüş adresi /eids/callback: yol sabit; yetkiKodu yoksa/bozuksa 400, POST 405; oturum (state çerezi) yoksa kimlik çağrısı yapılmaz, OTURUM hatasıyla Hesabım'a döner", async () => {
+    const r1 = await raw("eids/callback?yetkiKodu=test-kod-123456789&durum=Basarili");
+    assert.strictEqual(r1.status, 302); assert.strictEqual(r1.headers.get("location"), "/hesabim?eids=hata&kod=OTURUM");
+    assert.strictEqual((await raw("eids/callback/?yetkiKodu=abc&durum=Basarili")).status, 302, "sondaki / ile de çalışmalı");
+    assert.strictEqual((await raw("eids/callback?yetkiKodu=abc&durum=Basarili", { headers: { Cookie: "eids_state=" + "a".repeat(64) } })).headers.get("location"), "/hesabim?eids=hata&kod=OTURUM", "uydurma state kabul edildi");
     for (const q of ["eids/callback", "eids/callback?durum=ok", "eids/callback?yetkiKodu=", "eids/callback?yetkiKodu=%3Cscript%3E"]) {
-      const r = await call(q); assert.strictEqual(r.s, 400, q); assert.ok(r.text.includes("Geçersiz istek"), q);
+      const r = await call(q); assert.strictEqual(r.s, 400, q); assert.ok(r.text.includes("Geçersiz istek"));
     }
     assert.strictEqual((await call("eids/callback?yetkiKodu=abc", { method: "POST" })).s, 405);
-    assert.ok(!/test-kod-123456789/.test(log), "yetkiKodu günlüğe açık yazıldı");
-    assert.ok(/EİDS callback/.test(log) && /te\*+89/.test(log), "maskeli günlük yok");
+    assert.ok(!log.includes("test-kod-123456789"), "yetki kodu günlüğe açık yazıldı");
   });
   await t("YAYIN KİLİDİ (LISTINGS_PUBLISH_ENABLED=false): yönetici dahil ilan Onay Bekliyor'a düşer, Yayınla 403, public yalnız yayındakini gösterir, ilan silinmez", async () => {
     const port2 = PORT + 100, data2 = fs.mkdtempSync(path.join(os.tmpdir(), "emlak-lock-"));
     const env2 = Object.assign({}, process.env, { PORT: String(port2), DATA_DIR: data2, ADMIN_PASS, FX_AUTO: "0" });
-    delete env2.LISTINGS_PUBLISH_ENABLED;                       // ENV yok → varsayılan KİLİTLİ olmalı
+    // Anahtar "true" olsa bile EİDS mock moddayken (sahte onay) yayın KİLİTLİ kalmalı; ENV hiç yokken de kilitlidir.
+    env2.LISTINGS_PUBLISH_ENABLED = "true"; delete env2.EIDS_ALLOW_MOCK_PUBLISH; delete env2.EIDS_MODE;
+    // Günlük iş: publish_until geçmiş yayındaki ilan açılışta yayından kalkar (silinmez)
+    const eski = daire({ id: "EAESKI0001", title: "Süresi dolmuş ilan", status: "active", date: new Date().toISOString(), ownerId: "U-yok", details: { tasinmazNo: "7788990011" },
+      publishUntil: new Date(Date.now() - 86400000).toISOString(), eidsCheck: { state: "ONAYLI", publishUntil: new Date(Date.now() - 86400000).toISOString() } });
+    fs.writeFileSync(path.join(data2, "listings.json"), JSON.stringify([eski]));
     const srv2 = spawn("node", ["server.js"], { cwd: ROOT, env: env2, stdio: "ignore" });
     try {
       const B2 = `http://localhost:${port2}/`;
       for (let i = 0; i < 60; i++) { try { if ((await fetch(B2 + "api/ai/status")).ok) break; } catch (e) { /* bekle */ } await new Promise((r) => setTimeout(r, 250)); }
       const c2 = async (p, body, h) => { const r = await fetch(B2 + p, { method: body ? "POST" : "GET", headers: Object.assign({ "Content-Type": "application/json" }, h || {}), body: body ? JSON.stringify(body) : undefined }); let j = null, text = await r.text(); try { j = JSON.parse(text); } catch (e) { /* düz metin */ } return { s: r.status, j, text }; };
       const adm2 = (await c2("api/login", { pass: ADMIN_PASS })).j.token, hAd2 = { "X-Admin-Token": adm2 };
+      const exp = (await c2("api/admin/listings", null, hAd2)).j.listings.find((x) => x.id === "EAESKI0001");
+      assert.ok(exp, "süresi dolan ilan silinmiş"); assert.deepStrictEqual([exp.status, exp.eidsCheck.state], ["rejected", "SURESI_DOLDU"]);
+      assert.ok(!(await c2("api/listings")).text.includes("EAESKI0001"), "süresi dolan ilan yayında");
       const made = await c2("api/listings", daire({ title: "Kilit Testi Dairesi", details: { tasinmazNo: "9900112233" } }), hAd2);
       assert.strictEqual(made.s, 200, JSON.stringify(made.j));
       assert.strictEqual(made.j.status, "pending", "yönetici ilanı doğrudan yayına girdi");
@@ -307,7 +407,9 @@ const daire = (over) => Object.assign({
       // kilit açık sunucuda (ana test sunucusu) aynı onay çalışır: bayrak gerçekten kilidi yönetiyor
       const made1 = await post("api/listings", daire({ title: "Kilit Açık Dairesi", details: { tasinmazNo: "9900112244" } }), hAdm);
       assert.strictEqual(made1.j.status, "pending", "kilit açıkken de yönetici ilanı doğrudan yayına girmemeli");
-      assert.strictEqual((await post("api/admin/action", { id: made1.j.id, action: "approve" }, hAdm)).s, 200, "kilit açıkken Yayınla çalışmalı");
+      const ap1 = await post("api/admin/action", { id: made1.j.id, action: "approve" }, hAdm);
+      assert.strictEqual(ap1.s, 403, "kilit açıkken de yönetici elle yayına alamamalı"); assert.ok(ap1.j.eidsOnly);
+      assert.strictEqual((await adminListing(made1.j.id)).status, "pending", "sahipsiz yönetici ilanı yayına girdi");
     } finally { try { srv2.kill(); } catch (e) { /* kapalı */ } try { fs.rmSync(data2, { recursive: true, force: true }); } catch (e) { /* temizlik */ } }
   });
   await t("YEDEKTEN YÜKLEME: mevcut ilanlar önce backups/ klasörüne yedeklenir, sayı bildirilir", async () => {
@@ -337,12 +439,11 @@ const daire = (over) => Object.assign({
     let l = null;
     for (let i = 0; i < 40 && !(l && l.eidsCheck && l.eidsCheck.state === "ONAYLI"); i++) { await new Promise((r) => setTimeout(r, 100)); l = (await call("api/admin/listings", null, hAdm)).j.listings.find((x) => x.id === mk.j.id); }
     assert.strictEqual(l.eidsCheck.state, "ONAYLI", JSON.stringify(l.eidsCheck));
-    assert.strictEqual(l.status, "pending", "EİDS doğrulaması ilanı yayına aldı");
-    assert.ok(l.eidsCheck.publishUntil);
+    assert.strictEqual(l.status, "active", "EİDS olumlu yanıtı ilanı yayına almadı");
+    assert.ok(l.eidsCheck.publishUntil && l.publishUntil);
     const nt = (await call("api/my/notifications", null, hO)).j;
     assert.ok(nt.notifications.some((n) => n.type === "eids_onay") && nt.unread >= 1, "sahibe bildirim gitmedi");
     assert.strictEqual((await call("api/my/notifications")).s, 401);
-    assert.strictEqual((await post("api/admin/action", { id: mk.j.id, action: "approve" }, hAdm)).s, 200);
     assert.ok(!(await call("api/listings")).text.includes("eidsCheck"), "eidsCheck herkese açık listede");
     assert.ok(!(await call("api/listing?id=" + mk.j.id)).text.includes("eidsCheck"));
     const st2 = (await call("api/admin/eids/status", null, hAdm)).j;
