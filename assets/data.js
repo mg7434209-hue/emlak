@@ -159,6 +159,11 @@
         .map((h) => ({ price: +h.price, date: str(h.date, 40) })).slice(-10),
       views: num(l.views) || 0, favCount: num(l.favCount) || 0,
       featured: !!l.featured,
+      // EİDS (sunucudan gelir; istemci üretemez — sunucu ilan oluştururken bu alanları siler)
+      eidsVerified: l.eidsVerified === true,
+      publishUntil: typeof l.publishUntil === "string" ? l.publishUntil.slice(0, 30) : undefined,
+      eidsCheck: l.eidsCheck && typeof l.eidsCheck === "object" ? l.eidsCheck : undefined,
+      eidsLock: Array.isArray(l.eidsLock) ? l.eidsLock.filter((x) => typeof x === "string").slice(0, 8) : undefined,
     };
   }
   function userListings() {

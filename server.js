@@ -126,6 +126,7 @@ function pub(l) {
   }
   if (o === l) o = Object.assign({}, l);
   // EİDS: herkese yalnız "yetki doğrulaması yapıldı" + bitiş; sorgu durumu/sonucu sahibe ve yöneticiye
+  delete o.eidsVerified; delete o.publishUntil;        // rozet yalnız burada, sunucudaki gerçek durumdan üretilir
   if (l.status === "active" && l.eidsCheck && l.eidsCheck.state === "ONAYLI") { o.eidsVerified = true; if (l.publishUntil) o.publishUntil = l.publishUntil; }
   delete o.eidsCheck; delete o.eidsLock; delete o.legacy;
   if (o.details && o.details.plaka) o.details = Object.assign({}, o.details, { plaka: ARAC.maskPlaka(ARAC.normalizePlaka(o.details.plaka) || "") || "•••" });

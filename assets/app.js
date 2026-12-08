@@ -3169,7 +3169,8 @@
         otpUntil = Date.now() + (Number(j.cooldownSec) > 0 ? Number(j.cooldownSec) : 60) * 1000;
         otpMsg = { text: "Kod gönderildi. Telefonunuza gelen 6 haneli kodu girin." };
       } else {
-        if (j && Number(j.retryAfterSec) > 0) otpUntil = Date.now() + Number(j.retryAfterSec) * 1000;
+        // Bekleme süresi dönüyorsa az önce bir kod gönderilmiştir (ör. sayfa yenilendi): kod girişi açık kalsın
+        if (j && Number(j.retryAfterSec) > 0) { otpUntil = Date.now() + Number(j.retryAfterSec) * 1000; otpOpen = true; }
         otpMsg = { text: (j && j.error) || "Kod gönderilemedi.", bad: true };
       }
       renderVerify();
@@ -3186,7 +3187,7 @@
         renderVerify();
         return;
       }
-      otpMsg = { text: ((j && j.error) || "Kod doğrulanamadı.") + (j && j.left != null ? " Kalan deneme: " + Number(j.left) + "." : ""), bad: true };
+      otpMsg = { text: ((j && j.error) || "Kod doğrulanamadı.") + (j && j.left != null && !/kalan/i.test(j.error || "") ? " Kalan deneme: " + Number(j.left) + "." : ""), bad: true };
       renderVerify();
     }
     $("#uKind").addEventListener("change", syncVkn);
