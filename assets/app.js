@@ -99,6 +99,70 @@
   }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 
+  // ── EİDS ortak yardımcıları (hesabım, ilan ver, ilan detayı, yönetim) ──
+  // Güvenli JSON isteği: uç henüz yoksa (404) ya da yanıt JSON değilse HATA FIRLATMAZ.
+  async function safeJson(url, opts) {
+    try {
+      const r = await fetch(url, opts);
+      let j = null;
+      try { j = await r.json(); } catch (e) { j = null; }
+      if (!j || typeof j !== "object") j = { error: r.status === 404 ? "Bu işlem şu an kullanılamıyor." : "Sunucu yanıtı okunamadı." };
+      else if (!r.ok && !j.error) j.error = r.status === 404 ? "Bu işlem şu an kullanılamıyor." : "İşlem tamamlanamadı.";
+      return { status: r.status, ok: r.ok, j };
+    } catch (e) {
+      return { status: 0, ok: false, j: { error: "Sunucuya ulaşılamadı, lütfen tekrar deneyin." } };
+    }
+  }
+  const userPost = (url, body) => safeJson(url, { method: "POST",
+    headers: { "Content-Type": "application/json", "X-User-Token": A.token() }, body: JSON.stringify(body || {}) });
+  const EIDS_BADGE_TEXT = "EİDS'den yetki doğrulaması yapıldı";
+  const fmtDay = (v) => { const d = new Date(v); return v && !isNaN(d) ? d.toLocaleDateString("tr-TR") : ""; };
+  // eidsCheck.state → { text, cls }  (cls: ok | wait | bad)
+  function eidsStateInfo(l) {
+    const ec = l && l.eidsCheck;
+    if (!ec || !ec.state) return null;
+    const until = fmtDay(ec.publishUntil);
+    switch (ec.state) {
+      case "EIDS_BEKLIYOR": return { text: "EİDS doğrulaması bekleniyor", cls: "wait" };
+      case "ONAYLI": return l.status === "active"
+        ? { text: "Yayında" + (until ? " (bitiş: " + until + ")" : ""), cls: "ok" }
+        : { text: "EİDS doğrulandı" + (until ? " (bitiş: " + until + ")" : "") + " · yayın bekleniyor", cls: "ok" };
+      case "REDDEDILDI": return { text: "Reddedildi", cls: "bad" };
+      case "KULLANICI_KODU_GEREKLI": return { text: "e-Devlet doğrulaması gerekli", cls: "wait" };
+      case "HATALI_ALAN": return { text: "Bilgileri düzeltin", cls: "bad" };
+      case "SURESI_DOLDU": return { text: "Süresi doldu", cls: "bad" };
+      case "YETKI_DUSTU": return { text: "Yetki düştü", cls: "bad" };
+      case "DOGRULAMA_GEREKLI": return { text: "Yeniden doğrulama gerekli", cls: "wait" };
+      default: return { text: String(ec.state), cls: "wait" };
+    }
+  }
+  function eidsStateHTML(l) {
+    const i = eidsStateInfo(l);
+    if (!i) return "";
+    const msg = l.eidsCheck.message;
+    return `<span class="eids-state es-${i.cls}">${EMLAK.icon(i.cls === "ok" ? "shield" : i.cls === "bad" ? "warn" : "info")} ${esc(i.text)}</span>` +
+      (msg ? `<small class="eids-msg">${esc(msg)}</small>` : "");
+  }
+  // e-Devlet (EİDS) kimlik doğrulamasını başlatır; başarıda tarayıcı e-Devlet'e gider.
+  // out: mesajın yazılacağı öğe (isteğe bağlı). Dönüş: hata nesnesi ya da null.
+  async function eidsStart(out, btn) {
+    if (btn) btn.disabled = true;
+    const { j } = await userPost("api/eids/start", {});
+    if (j && j.ok && typeof j.url === "string" && /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)[:/]|\/(?!\/))/.test(j.url)) {
+      location.href = j.url;
+      return null;
+    }
+    if (btn) btn.disabled = false;
+    const NEED = {
+      phone: "Önce telefonunuzu doğrulayın (Hesabım › Hesap Bilgileri › Doğrulamalar).",
+      vkn: "Tüzel kişi hesabında önce vergi kimlik numaranızı girip kaydedin (Hesabım › Hesap Bilgileri › Doğrulamalar).",
+      config: "e-Devlet doğrulaması şu an kullanılamıyor. Lütfen daha sonra tekrar deneyin.",
+    };
+    const msg = (j && NEED[j.need]) || (j && j.error) || "e-Devlet doğrulaması başlatılamadı.";
+    if (out) { out.hidden = false; out.innerHTML = `<span class="eids-err">${EMLAK.icon("warn")} ${esc(msg)}</span>`; }
+    return j || { error: msg };
+  }
+
   // Telefon normalizasyonu: "05XX XXX XX XX" → {display, intl, wa}
   function normPhone(raw) {
     let d = String(raw || "").replace(/\D/g, "");
@@ -323,6 +387,38 @@
     return errors;
   }
 
+  // ── Onay penceresi (prompt/confirm yerine): #editModal içinde .modal-back kullanır ──
+  // opts: { title, text, noteLabel, okText, onOk(note) → hata metni | null }
+  function openConfirmModal(opts) {
+    const modal = $("#editModal");
+    if (!modal) return;
+    modal.innerHTML = `<div class="modal-back" id="cfBack">
+      <div class="modal-card modal-sm" role="dialog" aria-modal="true" aria-label="${esc(opts.title)}">
+        <div class="modal-head"><b>${esc(opts.title)}</b>
+          <button class="icon-btn" id="cfClose" type="button" aria-label="Kapat">${EMLAK.icon("close")}</button></div>
+        <p class="cf-text">${esc(opts.text || "")}</p>
+        ${opts.noteLabel ? `<label for="cfNote">${esc(opts.noteLabel)}</label><textarea id="cfNote" rows="3" maxlength="300"></textarea>` : ""}
+        <div class="cf-actions">
+          <button class="btn" id="cfOk" type="button">${esc(opts.okText || "Onayla")}</button>
+          <button class="btn ghost" id="cfCancel" type="button">Vazgeç</button>
+        </div>
+        <p class="notice" id="cfOut" role="alert" hidden></p>
+      </div></div>`;
+    const close = () => { modal.innerHTML = ""; };
+    $("#cfClose").addEventListener("click", close);
+    $("#cfCancel").addEventListener("click", close);
+    $("#cfBack").addEventListener("click", (e) => { if (e.target.id === "cfBack") close(); });
+    $("#cfOk").addEventListener("click", async () => {
+      const ok = $("#cfOk"); ok.disabled = true;
+      let err = null;
+      try { err = await opts.onOk($("#cfNote") ? $("#cfNote").value.trim() : ""); } catch (e) { err = "İşlem tamamlanamadı."; }
+      if (!err) { close(); return; }
+      ok.disabled = false;
+      const out = $("#cfOut"); out.hidden = false; out.innerHTML = `<span class="eids-err">${esc(err)}</span>`;
+    });
+    $("#cfCancel").focus();
+  }
+
   // ── İlan düzenleme penceresi (yönetim paneli + hesabım sayfası) ───────
   // save(patch) → sunucuya yazan söz (promise); {error} dönerse pencere açık kalır.
   function openListingEditor(l, save) {
@@ -457,8 +553,24 @@
       const kind = kindEl ? kindEl.value : l.kind;
       const defs = renderKindFields($("#eKindFields"), kind, kind === l.kind ? (l.details || {}) : {});
       wrap.style.display = defs.length ? "" : "none";
+      applyEidsLock();
+    }
+    // EİDS'den doğrulanan alanlar (l.eidsLock) değiştirilemez: alan pasifleşir, altına not düşer.
+    // Pasif alanın değeri yine okunur; kayıtta aynı değer gider (sunucu da ayrıca korur).
+    function applyEidsLock() {
+      const LOCK_ID = { city: "eCity", district: "eDistrict", locality: "eLocality", brand: "eBrand", model: "eModel", year: "eYear" };
+      (Array.isArray(l.eidsLock) ? l.eidsLock : []).forEach((k) => {
+        const key = String(k);
+        const id = key.indexOf("details.") === 0 ? "kf_" + key.slice(8).replace(/[^\w]/g, "") : LOCK_ID[key];
+        const el = id ? modal.querySelector("#" + id) : null;
+        if (!el || el.dataset.eidsLocked) return;
+        el.disabled = true;
+        el.dataset.eidsLocked = "1";
+        el.insertAdjacentHTML("afterend", `<small class="lock-note">${EMLAK.icon("shield")} EİDS'den doğrulandı, değiştirilemez</small>`);
+      });
     }
     eSyncKindFields();
+    applyEidsLock();
     if ($("#eKind")) $("#eKind").addEventListener("change", eSyncKindFields);
 
     const close = () => { modal.innerHTML = ""; };
@@ -547,7 +659,7 @@
         <button class="fav-btn" data-fav="${esc(l.id)}" aria-label="Favorilere ekle" aria-pressed="${isFav}" style="z-index:3">${EMLAK.icon("heart", isFav ? "on" : "")}</button>
       </div>
       <div class="body">
-        <div class="price">${fmtPrice(l)}</div>
+        <div class="price">${fmtPrice(l)}${l.eidsVerified === true ? ` <span class="eids-mark" role="img" title="${esc(EIDS_BADGE_TEXT)}" aria-label="${esc(EIDS_BADGE_TEXT)}">${EMLAK.icon("shield")}</span>` : ""}</div>
         <h3>${esc(l.title)}</h3>
         <div class="meta">${meta.map(esc).join(" · ")}</div>
         <div class="loc">${EMLAK.icon("pin")} ${esc(l.city)} / ${esc(l.district)}</div>
@@ -1492,6 +1604,7 @@
         </div>
         <aside class="side-card">
           <div class="price">${fmtPrice(l)}</div>
+          <div class="eids-badge" id="eidsVerifiedBadge"${l.eidsVerified === true ? "" : " hidden"}>${EMLAK.icon("shield")} ${esc(EIDS_BADGE_TEXT)}</div>
           ${priceDrop ? `<div class="price-drop">↓ Fiyat düştü — eski fiyat <s>${fmt(priceDrop.old)} ₺</s> (%${priceDrop.pct} indirim)</div>` : ""}
           <div class="stat-line" id="statLine">${statHTML()}</div>
           ${l.featured ? `<span class="chip" style="border-color:var(--accent);color:var(--accent);font-weight:700">${C.featured.label} İlan</span>` : ""}
@@ -1507,7 +1620,6 @@
             <div class="avatar">${l.seller.avatar ? `<img src="${esc(l.seller.avatar)}" alt="" width="40" height="40">` : esc(l.seller.name[0])}</div>
             <div><b>${esc(l.seller.name)}</b><br><small style="color:var(--muted)">${l.seller.type === "sahibinden" ? "Bireysel Satıcı" : l.segment === "vasita" ? "Galeri" : "Emlak Ofisi"}</small>
               ${l.seller.type === "ofis" && l.seller.license ? `<br><small class="license-line">${EMLAK.icon("idcard")} Yetki Belge No: <b>${esc(l.seller.license)}</b></small>` : ""}
-              ${l.eids && l.eids.verified ? `<br><small class="license-line eids-ok">✓ Taşınmaz sahibi e-Devlet (EİDS) ile izin verdi · bitiş ${esc(new Date(l.eids.expires + "T12:00:00").toLocaleDateString("tr-TR"))}</small>` : ""}
               ${l.ownerId ? `<br><a href="magaza.html?u=${encodeURIComponent(l.ownerId)}" style="font-size:0.85rem">Mağazasındaki tüm ilanlar →</a>` : ""}</div>
           </div>
           ${contact ? `<a class="btn" id="callBtn" href="#" data-tel="${esc(contact.intl)}" data-tel-label="${esc(contact.display)}">${EMLAK.icon("phone")} Telefonu Göster</a>` : ""}
@@ -1551,6 +1663,14 @@
       D.countView(l.id).then((v) => {
         if (v != null) { totalViews = v; $("#statLine").innerHTML = statHTML(); }
       });
+      // EİDS rozeti: ilan nesnesinde alan yoksa (istemci normalize süzgeci) sunucudaki ham kayda bakılır
+      if (l.eidsVerified !== true) {
+        D.statusOf(l.id).then((j) => {
+          const v = j && (j.eidsVerified === true || (j.listing && j.listing.eidsVerified === true));
+          const el = $("#eidsVerifiedBadge");
+          if (v && el) el.hidden = false;
+        }).catch(() => {});
+      }
       const msgCard = $("#msgCard", root);
       msgCard.style.display = "";
       const meU = A.user();
@@ -1753,8 +1873,33 @@
       const on = $("#pSeg").value === "emlak" && $("#pSellerType").value === "ofis";
       $("#pLicenseWrap").hidden = !on;
       $("#licenseHint").hidden = !on;
-      $("#eidsBox").hidden = !on;
+      syncEidsInfo();
       if (on && !$("#pLicense").value) { try { $("#pLicense").value = localStorage.getItem("emlakai.license") || ""; } catch (e) { /* depolama kapalı */ } }
+    }
+    // EİDS bilgi notu (emlak + araç) ve "diğer" kategorisinde yayın kapalı notu; kullanıcı e-Devlet doğrulaması yapmadıysa uyarı
+    const EIDS_NOTE = {
+      emlak: "İlanınız, e-Devlet (EİDS) yetki doğrulaması olumlu sonuçlandığında yayınlanır. Konum (il, ilçe, mahalle, ada, parsel) bilgileri EİDS'den gelen bilgiyle güncellenir ve değiştirilemez.",
+      vasita: "İlanınız, e-Devlet (EİDS) yetki doğrulaması olumlu sonuçlandığında yayınlanır. Araç (marka, model, yıl) bilgileri EİDS'den gelen bilgiyle güncellenir ve değiştirilemez.",
+      diger: "Bu kategoride ilan yayını şimdilik kapalıdır; ilanınız taslak olarak kaydedilir.",
+    };
+    function syncEidsInfo() {
+      const seg = $("#pSeg").value;
+      const info = $("#eidsInfo");
+      if (info) {
+        info.hidden = !D.hasServer() || !EIDS_NOTE[seg];
+        info.innerHTML = EIDS_NOTE[seg] ? EMLAK.icon(seg === "diger" ? "info" : "shield") + " " + esc(EIDS_NOTE[seg]) +
+          (seg === "diger" ? "" : ' <a href="eids.html" target="_blank" rel="noopener">Nasıl çalışır?</a>') : "";
+      }
+      const pn = $("#ivPrevNote");
+      if (pn && D.hasServer()) pn.textContent = seg === "diger" ? EIDS_NOTE.diger
+        : "İlanınız kaydedilir ve e-Devlet (EİDS) yetki doğrulaması olumlu sonuçlandığında yayınlanır. Durumunu Hesabım › İlanlarım'dan izleyebilirsiniz.";
+      const warn = $("#eidsUserWarn");
+      if (warn) {
+        const u = A.user();
+        const need = D.hasServer() && u && u.eids && u.eids.verified !== true && (seg === "emlak" || seg === "vasita");
+        warn.hidden = !need;
+        warn.innerHTML = need ? `${EMLAK.icon("warn")} <b>e-Devlet (EİDS) kimlik doğrulamanız henüz yapılmadı.</b> İlanınızı yine doldurup taslak olarak kaydedebilirsiniz; yayınlanabilmesi için önce doğrulamayı tamamlayın. <a href="hesap.html#profil">Hesabım › Doğrulamalar</a>` : "";
+      }
     }
     $("#pSellerType").addEventListener("change", syncLicense);
     $("#pSeg").addEventListener("change", syncLicense);
@@ -1943,16 +2088,6 @@
       if (d.tasinmazNo != null) { const c = D.cleanTapuNo(d.tasinmazNo); if (c) d.tasinmazNo = c; else delete d.tasinmazNo; }
       return d;
     }
-    // EİDS izin belgesi (emlak ofisi): tarayıcıda okunur, ilanla birlikte gönderilir
-    let eidsDoc = null;
-    $("#pEidsDoc").addEventListener("change", (e) => {
-      const f = e.target.files && e.target.files[0]; eidsDoc = null; $("#eidsDocName").textContent = "";
-      if (!f) return;
-      if (f.size > 3 * 1048576) { $("#eidsDocName").textContent = "Dosya 3 MB sınırını aşıyor."; e.target.value = ""; return; }
-      const r = new FileReader();
-      r.onload = () => { eidsDoc = { data: r.result, name: f.name }; $("#eidsDocName").textContent = "✓ " + f.name; };
-      r.readAsDataURL(f);
-    });
     function collect() {
       const seg = $("#pSeg").value;
       const sellerType = $("#pSellerType").value;
@@ -1972,9 +2107,6 @@
           license: sellerType === "ofis" ? ($("#pLicense").value || "").replace(/\D/g, "") || undefined : undefined },
         phone: normPhone($("#pPhone").value),
         locality: ($("#pLocality").value || "").trim().slice(0, 120) || undefined,
-        eids: seg === "emlak" && sellerType === "ofis"
-          ? { confirmed: $("#pEidsOk").checked, expires: $("#pEidsExp").value, docData: eidsDoc ? eidsDoc.data : undefined, docName: eidsDoc ? eidsDoc.name : undefined }
-          : undefined,
       };
       if (seg === "vasita") {
         // Seçilen araç türü korunur (eskiden her araç "Otomobil" kaydediliyordu:
@@ -2051,11 +2183,6 @@
         // Taşınmaz Ticareti Hakkında Yönetmelik: emlak işletmesi ilanında yetki belgesi no zorunlu
         if (l.seller.type === "ofis" && !/^\d{5,12}$/.test(l.seller.license || "")) {
           return fail("Emlak ofisi ilanlarında Yetki Belgesi Numarası zorunludur (yalnız rakam).", "#pLicense");
-        }
-        if (l.seller.type === "ofis") {
-          if (!$("#pEidsOk").checked) return fail("Emlak ofisi ilanı için taşınmaz sahibinin e-Devlet’ten (EİDS) ilan yayınlama izni verdiğini onaylayın.", "#pEidsOk");
-          if (!$("#pEidsExp").value) return fail("EİDS izin bitiş tarihini girin (e-Devlet izin ekranında yazar).", "#pEidsExp");
-          if (!eidsDoc) return fail("EİDS izin belgesini (e-Devlet izin ekranı görüntüsü ya da PDF) yükleyin.", "#pEidsDoc");
         }
       }
       if (soft) return null;
@@ -2205,19 +2332,45 @@
             if (r.status === "active" && !r.photoWarning) { location.href = "ilan.html?id=" + encodeURIComponent(r.id); return; }
             // Sunucu bazı fotoğrafları kaydedemediyse SESSİZ kalma, söyle
             const warn = r.photoWarning ? `<p class="iv-error">${EMLAK.icon("warn")} ${esc(r.photoWarning)}</p>` : "";
+            // Sonuç ekranı sunucunun EİDS durumuna göre yazılır (r.eids.state); kilit kapalıysa "taslak" metni
+            const locked = (r.publishEnabled === false) || (r.publishEnabled == null && window.EMLAK_STATUS && window.EMLAK_STATUS.publishEnabled === false);
+            const est = r.eids && r.eids.state;
+            const live = r.status === "active";
+            let head = "İlanınız alındı", body = "";
+            if (live) head = "İlanınız yayında";
+            else if (l.segment === "diger") {
+              head = "İlanınız taslak olarak kaydedildi";
+              body = `<p>${esc(EIDS_NOTE.diger)} Hesabım › İlanlarım'dan önizleyebilir, düzenleyebilirsiniz.</p>`;
+            } else if (locked) {
+              head = "İlanınız taslak olarak alındı";
+              body = "<p><b>İlanınız taslak olarak kaydedildi.</b> İlan yayınlama, EİDS entegrasyonu tamamlanana kadar kapalıdır; yayına alınabilir hâle gelince size ulaşılacaktır (yayın garantisi değildir). Hesabım › İlanlarım'dan önizleyebilir, düzenleyebilirsiniz.</p>" +
+                (est === "KULLANICI_KODU_GEREKLI" ? '<p>Hazırlık için e-Devlet (EİDS) kimlik doğrulamanızı <a href="hesap.html#profil">Hesabım › Doğrulamalar</a> bölümünden şimdiden yapabilirsiniz.</p>' : "");
+            } else if (est === "KULLANICI_KODU_GEREKLI") {
+              head = "e-Devlet doğrulaması gerekli";
+              body = `<p>İlanınız kaydedildi; yayınlanabilmesi için e-Devlet (EİDS) kimlik doğrulamanızı tamamlamanız gerekiyor. Doğrulamadan sonra Hesabım › İlanlarım'dan yetki sorgusunu başlatabilirsiniz.</p>
+                <p><button class="btn" id="ivDoneEids" type="button">${EMLAK.icon("shield")} e-Devlet ile doğrula</button></p>
+                <p class="notice" id="ivDoneOut" role="status" hidden></p>`;
+            } else if (est === "EIDS_BEKLIYOR") {
+              head = "İlanınız alındı — EİDS doğrulaması bekleniyor";
+              body = "<p>e-Devlet (EİDS) yetki sorgusu arka planda yapılıyor. Olumlu sonuçlanırsa ilanınız yayınlanır; sonucu Hesabım › İlanlarım'dan ve bildirimlerinizden izleyebilirsiniz.</p>";
+            } else if (est) {
+              const inf = eidsStateInfo({ status: r.status, eidsCheck: { state: est } });
+              body = `<p>EİDS durumu: <b>${esc(inf ? inf.text : est)}</b>. Ayrıntıyı ve yapmanız gerekeni Hesabım › İlanlarım'da görebilirsiniz.</p>`;
+            } else {
+              body = "<p>İlanınız, e-Devlet (EİDS) yetki doğrulaması olumlu sonuçlandığında yayına girer. Durumunu Hesabım › İlanlarım'dan izleyebilir, ilanı önizleyip düzenleyebilirsiniz.</p>";
+            }
             $("#ivDoneBody").innerHTML = `
-              <div class="ivd-check" aria-hidden="true">✓</div>
-              <h2>${r.status === "active" ? "İlanınız yayında" : (window.EMLAK_STATUS && window.EMLAK_STATUS.publishEnabled === false ? "İlanınız taslak olarak alındı" : "İlanınız alındı")}</h2>
-              <p>İlan numaranız <b>${esc(r.id)}</b>${r.photosSaved ? ` · ${r.photosSaved} fotoğraf yüklendi` : ""}.</p>
-              ${r.status === "active" ? "" : (window.EMLAK_STATUS && window.EMLAK_STATUS.publishEnabled === false
-                ? "<p><b>İlanınız taslak olarak kaydedildi.</b> İlan yayınlama, EİDS entegrasyonu tamamlanana kadar kapalıdır; yayına alınabilir hâle gelince size ulaşılacaktır (yayın garantisi değildir). Hesabım › İlanlarım'dan önizleyebilir, düzenleyebilirsiniz.</p>"
-                : "<p>Yönetici onayından sonra yayına girecek. Onay sürecinde Hesabım › İlanlarım'dan önizleyebilir, düzenleyebilirsiniz.</p>")}
+              <div class="ivd-check" aria-hidden="true">${EMLAK.icon("check")}</div>
+              <h2>${esc(head)}</h2>
+              <p>İlan numaranız <b>${esc(r.id)}</b>${r.photosSaved ? ` · ${esc(r.photosSaved)} fotoğraf yüklendi` : ""}.</p>
+              ${body}
               ${warn}
               <div class="iv-actions" style="justify-content:center">
                 <a class="btn" href="hesap.html">İlanlarım</a>
-                <a class="btn ghost" href="ilan.html?id=${encodeURIComponent(r.id)}">İlanı ${r.status === "active" ? "gör" : "önizle"}</a>
+                <a class="btn ghost" href="ilan.html?id=${encodeURIComponent(r.id)}">İlanı ${live ? "gör" : "önizle"}</a>
                 <a class="btn ghost" href="ilan-ver.html">Yeni ilan ver</a>
               </div>`;
+            { const eb = $("#ivDoneEids"); if (eb) eb.addEventListener("click", () => eidsStart($("#ivDoneOut"), eb)); }
             setStep(4);
             window.scrollTo({ top: $("#ivSteps").offsetTop - 20, behavior: "smooth" });
             return;
@@ -2226,7 +2379,6 @@
           // Sunucu doğrulaması (ör. taşınmaz numarası, yetki belgesi) → formda ilgili alanı göster
           if (r && r.error && /taşınmaz numarası/i.test(r.error)) { bad = "#kf_tasinmazNo"; setStep(2); showError(r.error); }
           else if (r && r.error && /yetki belgesi/i.test(r.error)) { bad = "#pLicense"; setStep(2); showError(r.error); }
-          else if (r && r.error && /EİDS/.test(r.error)) { bad = "#pEidsOk"; setStep(2); showError(r.error); }
           else e2((r && r.error) || "İlan gönderilemedi, lütfen tekrar deneyin.");
         } catch (e) {
           e2("Sunucuya ulaşılamadı, lütfen tekrar deneyin.");
@@ -2887,6 +3039,31 @@
 
   // ── Hesabım: ilanlarım, mesajlarım, hesap bilgileri ─────────────────────
   function pageHesap() {
+    // e-Devlet (EİDS) dönüşü: /hesabim?eids=ok | ?eids=hata&kod=TB-0002 (kod yalnız harf/rakam/tire olarak okunur)
+    const qs = new URLSearchParams(location.search);
+    const eidsRet = qs.get("eids");
+    (() => {
+      const box = $("#eidsReturn");
+      if (!box || (eidsRet !== "ok" && eidsRet !== "hata")) return;
+      box.hidden = false;
+      if (eidsRet === "ok") {
+        box.innerHTML = `<div class="notice eids-return ok" role="status">${EMLAK.icon("shield")} <b>e-Devlet (EİDS) kimlik doğrulamanız tamamlandı.</b> Artık taşınmaz ve araç ilanlarınız için yetki sorgusu yapılabilir.</div>`;
+        return;
+      }
+      const kod = String(qs.get("kod") || "").replace(/[^A-Za-z0-9-]/g, "").slice(0, 20);
+      const E = (C.eids || {});
+      const oturum = kod === "OTURUM";
+      const text = oturum ? "Oturum bulunamadı ya da süresi doldu; giriş yapıp yeniden deneyin."
+        : ((E.identityErrors || {})[kod] || E.identityGeneric || "e-Devlet doğrulaması tamamlanamadı. Lütfen tekrar deneyin.");
+      const canRetry = D.hasServer() && !!A.user();
+      box.innerHTML = `<div class="notice eids-return bad" role="alert">${EMLAK.icon("warn")} <b>${esc(text)}</b>${kod && !oturum ? " (" + esc(kod) + ")" : ""}
+        <div class="eids-return-act">${canRetry
+          ? '<button class="btn sm" id="eidsRetryBtn" type="button">Tekrar dene</button>'
+          : '<a class="btn sm" href="giris.html?next=hesap.html%23profil">Giriş yap</a>'}</div>
+        <p id="eidsRetryOut" role="status" hidden></p></div>`;
+      const rb = $("#eidsRetryBtn");
+      if (rb) rb.addEventListener("click", () => eidsStart($("#eidsRetryOut"), rb));
+    })();
     if (!D.hasServer() || !A.user()) {
       $("#hesapGate").style.display = "";
       return;
@@ -2904,10 +3081,131 @@
       } catch (e) { /* bildirimler alınamadı: sayfa çalışır */ }
     })();
     const STATUS = {
-      active: ["Yayında", "var(--deal)"], pending: ["Onay Bekliyor", "var(--accent)"],
+      active: ["Yayında", "var(--deal)"], pending: ["Beklemede", "var(--accent)"],
       rejected: ["Yayınlanmadı", "var(--over)"],
     };
     let listings = [], messages = [], searches = [];
+    // İlanlarım altındaki durum satırı (alert yerine)
+    function myNote(msg, bad) {
+      const el = $("#myOut"); if (!el) return;
+      el.hidden = !msg;
+      el.innerHTML = msg ? `<span class="${bad ? "eids-err" : ""}">${bad ? EMLAK.icon("warn") + " " : ""}${esc(msg)}</span>` : "";
+      if (msg) el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    // ── Doğrulamalar: telefon (SMS kodu) → hesap türü / VKN → e-Devlet (EİDS)
+    let otpTimer = null, otpOpen = false, otpDev = "", otpMsg = null;
+    function renderVerify() {
+      const u = A.user() || {};
+      if (!$("#verifyBox")) return;
+      const phone = (u.phone && u.phone.display) || "";
+      const pv = u.phoneVerified === true;
+      const tuzel = u.accountKind === "tuzel";
+      const hasVkn = !!u.vknMasked;
+      const ev = !!(u.eids && u.eids.verified === true);
+      const state = (ok, text) => `<span class="verify-state ${ok ? "ok" : "no"}">${EMLAK.icon(ok ? "check" : "info")} ${esc(text)}</span>`;
+      // 1) Telefon
+      $("#vfPhone").innerHTML = `<div class="verify-top"><b>1. Telefon</b>${phone ? state(pv, pv ? "Doğrulandı" : "Doğrulanmadı") : ""}</div>
+        ${phone ? `<p class="verify-val">${EMLAK.icon("phone")} ${esc(phone)}</p>` : '<p class="muted">Hesabınızda telefon yok. Aşağıdaki Telefon alanına numaranızı yazıp “Bilgileri Kaydet” deyin.</p>'}
+        ${phone && !pv ? `<div class="verify-act">
+            <button class="btn sm" id="otpSend" type="button">${otpOpen ? "Kodu yeniden gönder" : "Kod gönder"}</button>
+            <span class="otp-row" id="otpRow"${otpOpen ? "" : " hidden"}>
+              <label class="sr-only" for="otpCode">6 haneli doğrulama kodu</label>
+              <input id="otpCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 haneli kod">
+              <button class="btn sm ghost" id="otpVerify" type="button">Doğrula</button>
+            </span></div>
+          <p class="kf-hint">Numaranıza SMS ile tek kullanımlık bir kod gönderilir.</p>
+          ${otpDev ? `<p class="kf-hint" id="otpDev">Test modu kodu: <b>${esc(otpDev)}</b></p>` : ""}
+          <p class="notice" id="otpOut" role="status"${otpMsg ? "" : " hidden"}>${otpMsg ? `<span class="${otpMsg.bad ? "eids-err" : ""}">${esc(otpMsg.text)}</span>` : ""}</p>` : ""}`;
+      const sendBtn = $("#otpSend");
+      if (sendBtn) {
+        sendBtn.addEventListener("click", sendOtp);
+        if (otpLeft() > 0) tickOtp();
+        $("#otpVerify").addEventListener("click", verifyOtp);
+        $("#otpCode").addEventListener("keydown", (e) => { if (e.key === "Enter") verifyOtp(); });
+      }
+      // 2) Hesap türü + VKN
+      $("#uKind").value = tuzel ? "tuzel" : "gercek";
+      syncVkn();
+      // 3) e-Devlet
+      const why = !phone ? "Önce hesabınıza telefon ekleyin ve doğrulayın."
+        : !pv ? "Önce telefonunuzu doğrulayın (1. adım)."
+        : (tuzel && !hasVkn) ? "Tüzel kişi hesabında önce vergi kimlik numaranızı girip kaydedin (2. adım)." : "";
+      const at = ev && u.eids.at ? new Date(u.eids.at) : null;
+      $("#vfEids").innerHTML = `<div class="verify-top"><b>3. e-Devlet (EİDS)</b>${ev ? "" : state(false, "Doğrulanmadı")}</div>
+        ${ev ? `<p class="eids-badge">${EMLAK.icon("shield")} EİDS kimlik doğrulaması yapıldı${at && !isNaN(at) ? " · " + esc(at.toLocaleDateString("tr-TR")) : ""}</p>` : '<p class="muted">Ticaret Bakanlığı EİDS üzerinden e-Devlet ile kimliğinizi doğrularsınız. T.C. kimlik numaranız ve e-Devlet şifreniz İlan AI ile paylaşılmaz.</p>'}
+        <div class="verify-act"><button class="btn sm${ev ? " ghost" : ""}" id="eidsGo" type="button"${why ? " disabled" : ""}>${EMLAK.icon("shield")} ${ev ? "Yeniden doğrula" : "e-Devlet ile doğrula"}</button>
+          <a href="eids.html" target="_blank" rel="noopener">Nasıl çalışır?</a></div>
+        ${why ? `<p class="kf-hint verify-why">${EMLAK.icon("info")} ${esc(why)}</p>` : ""}
+        <p class="notice" id="eidsGoOut" role="status" hidden></p>`;
+      $("#eidsGo").addEventListener("click", () => eidsStart($("#eidsGoOut"), $("#eidsGo")));
+    }
+    function syncVkn() {
+      const u = A.user() || {};
+      const tuzel = $("#uKind").value === "tuzel";
+      $("#uVknWrap").hidden = !tuzel;
+      $("#uVknHint").textContent = u.vknMasked ? "Kayıtlı: " + u.vknMasked + " — değiştirmek için yeni numarayı yazın." : "Yalnız rakam, 10 hane.";
+    }
+    let otpUntil = 0;
+    const otpLeft = () => Math.max(0, Math.ceil((otpUntil - Date.now()) / 1000));
+    function tickOtp() {
+      clearInterval(otpTimer);
+      const paint = () => {
+        const b = $("#otpSend"); if (!b) { clearInterval(otpTimer); return; }
+        const n = otpLeft();
+        b.disabled = n > 0;
+        b.textContent = n > 0 ? "Yeniden gönder (" + n + " sn)" : (otpOpen ? "Kodu yeniden gönder" : "Kod gönder");
+        if (n <= 0) clearInterval(otpTimer);
+      };
+      paint();
+      otpTimer = setInterval(paint, 1000);
+    }
+    async function sendOtp() {
+      const b = $("#otpSend"); if (b) b.disabled = true;
+      const { j } = await userPost("api/my/phone/otp", {});
+      if (j && j.ok) {
+        otpOpen = true;
+        otpDev = j.devCode ? String(j.devCode).slice(0, 12) : "";
+        otpUntil = Date.now() + (Number(j.cooldownSec) > 0 ? Number(j.cooldownSec) : 60) * 1000;
+        otpMsg = { text: "Kod gönderildi. Telefonunuza gelen 6 haneli kodu girin." };
+      } else {
+        // Bekleme süresi dönüyorsa az önce bir kod gönderilmiştir (ör. sayfa yenilendi): kod girişi açık kalsın
+        if (j && Number(j.retryAfterSec) > 0) { otpUntil = Date.now() + Number(j.retryAfterSec) * 1000; otpOpen = true; }
+        otpMsg = { text: (j && j.error) || "Kod gönderilemedi.", bad: true };
+      }
+      renderVerify();
+      const c = $("#otpCode"); if (c && otpOpen) c.focus();
+    }
+    async function verifyOtp() {
+      const code = ($("#otpCode").value || "").replace(/\D/g, "");
+      if (code.length !== 6) { otpMsg = { text: "6 haneli kodu girin.", bad: true }; const o = $("#otpOut"); o.hidden = false; o.innerHTML = '<span class="eids-err">6 haneli kodu girin.</span>'; return; }
+      const vb = $("#otpVerify"); vb.disabled = true;
+      const { j } = await userPost("api/my/phone/verify", { code });
+      if (j && j.ok) {
+        otpOpen = false; otpDev = ""; otpMsg = null; otpUntil = 0; clearInterval(otpTimer);
+        await A.refresh();   // oturumdaki kullanıcı nesnesini tazeler (phoneVerified)
+        renderVerify();
+        return;
+      }
+      otpMsg = { text: ((j && j.error) || "Kod doğrulanamadı.") + (j && j.left != null && !/kalan/i.test(j.error || "") ? " Kalan deneme: " + Number(j.left) + "." : ""), bad: true };
+      renderVerify();
+    }
+    $("#uKind").addEventListener("change", syncVkn);
+    $("#uKindSave").addEventListener("click", async () => {
+      const out = $("#uKindOut");
+      const kind = $("#uKind").value === "tuzel" ? "tuzel" : "gercek";
+      const vkn = ($("#uVkn").value || "").replace(/\D/g, "");
+      const u = A.user() || {};
+      const say = (msg, bad) => { out.hidden = false; out.innerHTML = `<span class="${bad ? "eids-err" : "eids-okmsg"}">${esc(msg)}</span>`; };
+      const payload = { accountKind: kind };
+      if (kind === "tuzel") {
+        if (vkn) { if (vkn.length !== 10) return say("Vergi kimlik numarası 10 haneli olmalıdır.", true); payload.vergiNo = vkn; }
+        else if (!u.vknMasked) return say("Tüzel kişi hesabında vergi kimlik numarası zorunludur.", true);
+      }
+      const r = await A.update(payload);
+      if (r && r.ok) { $("#uVkn").value = ""; say("Hesap türü kaydedildi."); renderVerify(); }
+      else say((r && r.error) || "Kaydedilemedi.", true);
+    });
 
     async function refresh() {
       const [a, b, sr] = await Promise.all([A.myListings(), A.myMessages(), A.mySearches()]);
@@ -2924,7 +3222,7 @@
       $("#hesapWelcome").textContent = (u.name || "") + " · " + (u.email || "");
       $("#myStats").innerHTML = [
         ["Yayında", listings.filter((l) => l.status === "active").length],
-        ["Onay Bekleyen", listings.filter((l) => l.status === "pending").length],
+        ["Bekleyen", listings.filter((l) => l.status === "pending").length],
         ["Toplam Görüntülenme", listings.reduce((t, l) => t + (l.views || 0), 0)],
         ["Mesaj", messages.length + sent.length],
         ["Kayıtlı Arama", searches.length],
@@ -2949,6 +3247,7 @@
       $("#uShowEmail").checked = !!pv.showEmail; $("#uShowAvatar").checked = !!pv.showAvatar;
       $("#uAvatarImg").innerHTML = u.avatar ? `<img src="${esc(u.avatar)}" alt="" width="64" height="64">` : EMLAK.icon("user");
       $("#uEmail").value = u.email || "";
+      renderVerify();
     }
 
     function renderListings() {
@@ -2956,34 +3255,36 @@
       $("#myTable").innerHTML = '<tr><th>İlan</th><th>Fiyat</th><th>Durum</th><th style="text-align:right">İşlem</th></tr>' +
         (listings.length ? listings.map((l) => {
           const [sl, sc] = STATUS[l.status] || ["—", "var(--muted)"];
+          const es = l.eidsCheck || null;
+          // EİDS durumuna göre tek eylem: e-Devlet doğrulaması / yeniden dene / ilanı yenile (hepsi "eids-submit")
+          const renewDays = Number((C.eids || {}).renewBeforeDays) || 0;
+          const until = es && es.publishUntil ? new Date(es.publishUntil).getTime() : NaN;
+          const nearEnd = es && es.state === "ONAYLI" && !isNaN(until) && renewDays > 0 && until - Date.now() <= renewDays * 86400000;
+          const eidsAct = !es ? null
+            : es.state === "KULLANICI_KODU_GEREKLI" ? ["verify", "e-Devlet ile doğrula"]
+            : ["HATALI_ALAN", "DOGRULAMA_GEREKLI", "REDDEDILDI"].indexOf(es.state) >= 0 ? ["submit", "Yeniden dene"]
+            : (es.state === "SURESI_DOLDU" || nearEnd) ? ["submit", "İlanı yenile"] : null;
           return `<tr>
             <td>${l.status === "active"
               ? `<a href="ilan.html?id=${encodeURIComponent(l.id)}"><b>${esc(l.title)}</b></a>`
               : `<b>${esc(l.title)}</b> <a href="ilan.html?id=${encodeURIComponent(l.id)}" style="font-size:0.85rem">(önizle)</a>`}<br>
               <small style="color:var(--muted)">${esc(l.id)} · ${esc(l.city)}/${esc(l.district)} · ${new Date(l.date).toLocaleDateString("tr-TR")} · ${EMLAK.icon("eye")} ${fmt(l.views || 0)}${(l.photos || []).length ? " · " + EMLAK.icon("camera") + " " + l.photos.length : " · fotoğrafsız"}${l.featured ? " · " + EMLAK.icon("star") : ""}</small></td>
             <td><b>${fmt(l.price)} ₺${priceSuffix(l)}</b></td>
-            <td><span style="color:${sc};font-weight:700">${sl}</span></td>
-            <td style="text-align:right;white-space:nowrap">
-              ${l.seller && l.seller.type === "ofis" && (l.segment || "emlak") === "emlak" ? `<button class="btn ghost sm" data-my="eids" data-id="${esc(l.id)}">EİDS izni${l.eids && l.eids.expired ? " (süresi doldu) " : ""}yenile</button>` : ""}
+            <td class="my-state">${es && es.state === "ONAYLI" && l.status === "active" ? "" : `<span style="color:${sc};font-weight:700">${sl}</span>`}${eidsStateHTML(l)}</td>
+            <td style="text-align:right" class="my-acts">
+              ${eidsAct ? `<button class="btn sm" data-eids-act="${eidsAct[0]}" data-id="${esc(l.id)}" type="button">${esc(eidsAct[1])}</button>` : ""}
               <button class="btn ghost sm" data-my="edit" data-id="${esc(l.id)}">Düzenle</button>
               <button class="btn ghost sm" data-my="remove" data-id="${esc(l.id)}" style="color:var(--over);border-color:var(--over)">Sil</button>
             </td></tr>`;
         }).join("") : '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:24px">Henüz ilanınız yok. <a href="ilan-ver.html">İlk ilanınızı verin →</a></td></tr>');
-      $$("#myTable [data-my=eids]").forEach((b) => b.addEventListener("click", () => {
-        const inp = document.createElement("input"); inp.type = "file"; inp.accept = "application/pdf,image/jpeg,image/png,image/webp";
-        inp.onchange = async () => {
-          const f = inp.files && inp.files[0]; if (!f) return;
-          if (f.size > 3 * 1048576) { alert("Dosya 3 MB sınırını aşıyor."); return; }
-          const expires = prompt("e-Devlet izin ekranındaki yeni İZİN BİTİŞ TARİHİ (YYYY-AA-GG, örn. 2027-02-13):", "");
-          if (!expires) return;
-          const data = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(f); });
-          const res = await fetch("api/my/action", { method: "POST", headers: { "Content-Type": "application/json", "X-User-Token": A.token() },
-            body: JSON.stringify({ id: b.dataset.id, action: "edit", value: { eids: { confirmed: true, expires: expires.trim(), docData: data, docName: f.name } } }) });
-          const j = await res.json().catch(() => ({}));
-          alert(res.ok ? "İzin bilgisi gönderildi; yönetici onayından sonra ilan yeniden yayınlanır." : (j.error || "Gönderilemedi."));
-          refresh();
-        };
-        inp.click();
+      $$("#myTable [data-eids-act]").forEach((b) => b.addEventListener("click", async () => {
+        if (b.dataset.eidsAct === "verify") { myNote(""); const e = await eidsStart($("#myOut"), b); if (e) $("#myOut").scrollIntoView({ behavior: "smooth", block: "nearest" }); return; }
+        b.disabled = true;
+        const r = await A.myAction(b.dataset.id, "eids-submit");
+        if (r && r.ok) { await refresh(); myNote("EİDS yetki sorgusu başlatıldı. Sonuç bu tabloda ve bildirimlerinizde görünecek."); return; }
+        b.disabled = false;
+        const NEED = { phone: "Önce telefonunuzu doğrulayın (Hesap Bilgileri › Doğrulamalar).", vkn: "Önce vergi kimlik numaranızı kaydedin (Hesap Bilgileri › Doğrulamalar).", eids: "Önce e-Devlet (EİDS) kimlik doğrulamasını tamamlayın (Hesap Bilgileri › Doğrulamalar).", config: "EİDS sorgusu şu an kullanılamıyor. Lütfen daha sonra tekrar deneyin." };
+        myNote((r && (NEED[r.need] || r.error)) || "İşlem tamamlanamadı.", true);
       }));
       $$("#myTable [data-my]").forEach((btn) => btn.addEventListener("click", async () => {
         const l = listings.find((x) => x.id === btn.dataset.id);
@@ -2998,9 +3299,7 @@
         openListingEditor(l, (patch) => A.myAction(l.id, "edit", patch).then((r) => {
           if (!r || !r.error) {
             refresh();
-            if (r && r.status === "pending") {
-              alert("İlan güncellendi. Değişiklik yönetici onayından sonra yayına girecek.");
-            }
+            if (r && r.status === "pending") myNote("İlan güncellendi. Değişiklik, yeniden doğrulama tamamlandığında yayına girer.");
           }
           return r;
         }));
@@ -3079,7 +3378,7 @@
       $("#mySearchesTab").style.display = b.dataset.tab === "searches" ? "" : "none";
       $("#myProfileTab").style.display = b.dataset.tab === "profile" ? "" : "none";
     }));
-    { const tabOf = { "#mesajlar": "messages", "#profil": "profile", "#aramalar": "searches" }[location.hash];
+    { const tabOf = { "#mesajlar": "messages", "#profil": "profile", "#aramalar": "searches" }[location.hash] || (eidsRet ? "profile" : "");
       if (tabOf) { const t = $('#myTabs [data-tab="' + tabOf + '"]'); if (t) t.click(); } }
 
 
@@ -3113,6 +3412,7 @@
         ? '<b style="color:var(--deal)">Bilgileriniz güncellendi ✓</b>'
         : `<span style="color:var(--over)">${esc((r && r.error) || "Güncellenemedi.")}</span>`;
       if (r && r.ok) { const a = $("#authLink"); if (a) a.innerHTML = EMLAK.icon("user") + " " + esc((r.user.name || "").split(" ")[0]); }
+      if (r && r.ok) { otpOpen = false; otpDev = ""; otpMsg = null; renderVerify(); }   // telefon değiştiyse doğrulama sıfırlanır
     });
     // Profil fotoğrafı: tarayıcıda 256 px'e küçültülüp yüklenir
     $("#uAvatarFile").addEventListener("change", async (e) => {
@@ -3377,15 +3677,17 @@
       $("#loginWrap").style.display = logged ? "none" : "";
       $("#panelWrap").style.display = logged ? "" : "none";
     };
-    // Yayın kilidi (sunucu LISTINGS_PUBLISH_ENABLED): kilitliyken "✓ Yayınla" pasif, sunucu da 403 döner
-    let publishLocked = true;
-    const NOTE_LOCKED = `<b>İlan yayınlama şu an kilitli:</b> EİDS entegrasyonu tamamlanana kadar hiçbir ilan yayına alınamaz.
-      Yönetici girişiyle verilenler dahil <b>tüm yeni ilanlar Onay Bekliyor</b> durumuna düşer ve beklemede kalır.
-      Mevcut ilanlar silinmez; yayındaki bir ilanı <b>Yayından Kaldır</b> ile geri çekebilir, <b>Düzenle</b> ile güncelleyebilirsiniz.
-      Entegrasyon bitince sunucuda <code>LISTINGS_PUBLISH_ENABLED=true</code> yapılınca <b>✓ Yayınla</b> açılır.`;
-    const NOTE_OPEN = `Hiçbir ilan sizin onayınız olmadan yayına girmez: tüm ilanlar (yönetici girişiyle verilenler dahil)
-      <b>Onay Bekliyor</b> durumuna düşer, <b>✓ Yayınla</b> dediğinizde herkese görünür.
-      Yayındaki bir ilanı <b>Yayından Kaldır</b> ile geri çekebilir, <b>Düzenle</b> ile güncelleyebilirsiniz.`;
+    // İlanlar yalnız EİDS olumlu yanıtıyla yayına girer; panelde elle "Yayınla" yoktur.
+    const NOTE_EIDS = `İlanlar yalnız EİDS olumlu yanıtıyla yayına girer; yönetici dahil kimse elle yayına alamaz.
+      Yayından kaldırma, şikayet ve 'yetki düştü' işlemleri sizdedir.`;
+    // Hata fırlatmayan sürüm (uç henüz yoksa / JSON değilse {error} döner); 401 → giriş ekranı
+    async function apiS(pathname, opts) {
+      const r = await safeJson(pathname, Object.assign({
+        headers: { "Content-Type": "application/json", "X-Admin-Token": adminToken(), "X-User-Token": A.token() },
+      }, opts));
+      if (r.status === 401) { sessionStorage.removeItem(adminTokKey); show(false); }
+      return r.j;
+    }
     async function api(pathname, opts) {
       // Yetki iki kaynaktan gelebilir: admin şifre jetonu ya da yönetici üye oturumu
       const r = await fetch(pathname, Object.assign({
@@ -3402,7 +3704,7 @@
     let rows = [], msgs = [], users = [];
     const STATUS = {
       active: ["Yayında", "var(--deal)"],
-      pending: ["Onay Bekliyor", "var(--accent)"],
+      pending: ["Beklemede", "var(--accent)"],
       rejected: ["Yayında Değil", "var(--over)"],
     };
 
@@ -3436,8 +3738,7 @@
     async function refresh() {
       const j = await api("api/admin/listings", { method: "GET" });
       rows = j.listings || [];
-      publishLocked = j.publishEnabled !== true;
-      { const note = $("#adminNote"); if (note) note.innerHTML = publishLocked ? NOTE_LOCKED : NOTE_OPEN; }
+      { const note = $("#adminNote"); if (note) note.textContent = NOTE_EIDS; }
       // Kalıcılık uyarısı: Railway'de Volume + DATA_DIR yoksa her dağıtımda
       // ilanlar/mesajlar sıfırlanır — yedek almak şart.
       const warn = $("#persistWarn");
@@ -3466,7 +3767,7 @@
       const unread = msgs.filter((m) => !m.read).length;
       const stats = [
         ["Yayında", rows.filter((l) => l.status === "active").length],
-        ["Onay Bekleyen", rows.filter((l) => l.status === "pending").length],
+        ["Bekleyen", rows.filter((l) => l.status === "pending").length],
         ["Öne Çıkan", rows.filter((l) => l.featured && l.status === "active").length],
         ["Toplam Görüntülenme", rows.reduce((a, l) => a + (l.views || 0), 0)],
         ["Okunmamış Mesaj", unread],
@@ -3502,15 +3803,10 @@
               ${(l.details || {}).tasinmazNo ? `<br><small>${EMLAK.icon("idcard")} Taşınmaz No: <b>${esc(l.details.tasinmazNo)}</b>${(l.seller || {}).license ? " · Yetki No: <b>" + esc(l.seller.license) + "</b>" : ""}</small>` : (l.segment || "emlak") === "emlak" ? '<br><small style="color:var(--over)">' + EMLAK.icon("warn") + ' Taşınmaz numarası yok</small>' : ""}
               ${(l.dupOf || []).length ? `<br><small style="color:var(--over);font-weight:700">${EMLAK.icon("warn")} Aynı taşınmaz numarası başka ilanda: ${esc(l.dupOf.join(", "))} — onaylamadan önce kontrol edin</small>` : ""}
               ${l.reported ? '<br><small style="color:var(--over);font-weight:700">' + EMLAK.icon("flag") + ' Şikayetler nedeniyle incelemede</small>' : ""}
-              ${l.seller && l.seller.type === "ofis" && (l.segment || "emlak") === "emlak" ? (l.eids
-                ? `<br><small>${EMLAK.icon("shield")} EİDS izni: bitiş <b>${esc(new Date(l.eids.expires + "T12:00:00").toLocaleDateString("tr-TR"))}</b>${l.eids.verified ? " · ✓ doğrulandı" : ""}${l.eids.expired ? ' · <b style="color:var(--over)">süresi doldu</b>' : ""} · <a href="#" data-eids-open="${esc(l.id)}">İzin belgesini aç</a> <small class="muted">(taşınmaz no ve yetki no ile karşılaştırın)</small></small>`
-                : '<br><small style="color:var(--over);font-weight:700">' + EMLAK.icon("shield") + ' EİDS izin belgesi yok</small>') : ""}</td>
+              ${l.eids && l.eids.expires ? `<br><small class="muted">Eski (elle yüklenen) izin belgesi · bitiş ${esc(fmtDay(l.eids.expires + "T12:00:00"))} · <a href="#" data-eids-open="${esc(l.id)}">Belgeyi aç</a></small>` : ""}</td>
             <td><b>${fmt(l.price)} ₺${priceSuffix(l)}</b></td>
-            <td><span style="color:${sc};font-weight:700">${sl}</span></td>
+            <td class="my-state"><span style="color:${sc};font-weight:700">${sl}</span>${eidsStateHTML(l) || ((l.segment || "emlak") !== "diger" && l.status !== "active" ? '<small class="eids-msg">EİDS sorgusu yok</small>' : "")}</td>
             <td style="text-align:right;white-space:nowrap">
-              ${l.status !== "active" ? (publishLocked
-                ? `<button class="btn sm" disabled aria-disabled="true" title="EİDS entegrasyonu bekleniyor" style="opacity:.6;cursor:not-allowed">⏳ EİDS entegrasyonu bekleniyor</button>`
-                : `<button class="btn sm" data-act="approve" data-id="${esc(l.id)}">✓ Yayınla</button>`) : ""}
               ${l.status === "pending" ? `<button class="btn ghost sm" data-act="reject" data-id="${esc(l.id)}">Reddet</button>` : ""}
               ${l.status === "active" ? `<button class="btn ghost sm" data-act="reject" data-id="${esc(l.id)}">Yayından Kaldır</button>` : ""}
               ${l.status === "active" ? `<button class="btn ghost sm" data-act="${l.featured ? "unfeature" : "feature"}" data-id="${esc(l.id)}">${EMLAK.icon("star")} ${l.featured ? "Kaldır" : "Öne Çıkar"}</button>` : ""}
@@ -3621,25 +3917,125 @@
       if ($("#tabAuctions")) $("#tabAuctions").style.display = b.dataset.tab === "auctions" ? "" : "none";
       if ($("#tabEids")) { $("#tabEids").style.display = b.dataset.tab === "eids" ? "" : "none"; if (b.dataset.tab === "eids") loadEids().catch(() => {}); }
     }));
-    // ── EİDS (mock/live): durum, askıdaki sorgular, alarmlar, denetim kaydı, destek kaydı kopyala
+    // ── EİDS: durum kartı (mod, yapılandırma, health, bağlantı testi, çıkış IP'si), "yetki düştü",
+    //    askıdaki sorgular, alarmlar, denetim kaydı, destek kaydı kopyala
+    const E_MODE = { mock: "MOCK — canlı EİDS'e istek atılmıyor", live: "CANLI", "live-yapilandirma-eksik": "CANLI mod yapılandırması eksik (EIDS_* ENV)", unconfigured: "Yapılandırılmadı" };
+    const modeLabel = (m) => (m == null || m === "" ? "—" : (E_MODE[m] || String(m)));
     async function loadEids() {
       const box = $("#eidsAdmin");
-      const r = await api("api/admin/eids/status");
-      if (!r || r.error) { box.innerHTML = '<div class="home-empty">EİDS durumu alınamadı.</div>'; return; }
-      const MODE = { mock: "MOCK — canlı EİDS'e istek atılmıyor", live: "CANLI", "live-yapilandirma-eksik": "CANLI mod yapılandırması eksik (EIDS_* ENV)" };
-      const when = (s) => new Date(s).toLocaleString("tr-TR");
-      $("#eidsBadge").textContent = r.held.length ? "(" + r.held.length + ")" : "";
-      box.innerHTML = `<p><b>Mod:</b> ${esc(MODE[r.mode] || r.mode)} · bekleyen sorgu: ${r.pending} · zamanlanmış: ${r.queued}
-          · firma kodu ${r.configured.firmaKod ? "tanımlı" : "yok"} · Basic Auth ${r.configured.basicAuth ? "tanımlı" : "yok"}</p>
-        ${r.held.length ? `<h3 style="margin:14px 0 6px">${EMLAK.icon("warn")} Yönetici müdahalesi bekleyen ilanlar</h3><table class="admin-table"><tr><th>İlan</th><th>Neden</th><th></th></tr>${r.held.map((h) =>
-          `<tr><td>${esc(h.id)}</td><td>${esc(h.reason || "")}</td><td style="text-align:right"><button class="btn ghost sm" data-eids-retry="${esc(h.id)}" type="button">Yeniden dene</button></td></tr>`).join("")}</table>` : ""}
-        ${r.alarms.length ? `<h3 style="margin:14px 0 6px">${EMLAK.icon("bell")} Son alarmlar</h3><ul>${r.alarms.slice(0, 8).map((a) => `<li><small>${esc(when(a.at))}</small> · <b>${esc(a.err || "")}</b> · ${esc(a.ilanNo || "")} — ${esc(a.alarm || "")}</li>`).join("")}</ul>` : ""}
-        <h3 style="margin:14px 0 6px">Denetim kaydı (son ${r.recent.length})</h3>
-        <table class="admin-table"><tr><th>Zaman</th><th>İlan</th><th>Taşınmaz</th><th>HTTP</th><th>ERR</th><th>Sonuç</th><th></th></tr>${r.recent.length ? r.recent.map((e, i) =>
-          `<tr><td><small>${esc(when(e.at))}</small></td><td>${esc(e.ilanNo || "")}</td><td>${esc(e.tasinmazId == null ? "" : e.tasinmazId)}</td><td>${esc(e.httpStatus == null ? "" : e.httpStatus)}</td><td>${esc(e.err || "")}</td><td>${esc(e.outcome || e.type)}</td><td style="text-align:right"><button class="btn ghost sm" data-eids-copy="${i}" type="button">Destek kaydını kopyala</button></td></tr>`).join("") : '<tr><td colspan="7" style="color:var(--muted)">Henüz sorgu yok.</td></tr>'}</table>`;
-      $$("#eidsAdmin [data-eids-retry]").forEach((bt) => bt.addEventListener("click", async () => { const x = await api("api/admin/eids/retry", { method: "POST", body: JSON.stringify({ id: bt.dataset.eidsRetry }) }); if (x && x.error) alert(x.error); loadEids().catch(() => {}); }));
+      const r = await apiS("api/admin/eids/status");
+      if (!r || r.error) { box.innerHTML = `<div class="home-empty">EİDS durumu alınamadı.${r && r.error ? " " + esc(r.error) : ""}</div>`; return; }
+      const when = (s) => { const d = new Date(s); return isNaN(d) ? "" : d.toLocaleString("tr-TR"); };
+      const held = Array.isArray(r.held) ? r.held : [], alarms = Array.isArray(r.alarms) ? r.alarms : [], recent = Array.isArray(r.recent) ? r.recent : [];
+      const cf = r.configured || {}, md = r.modes || {};
+      const apiAuth = cf.apiAuth != null ? cf.apiAuth : cf.basicAuth;
+      const yn = (v, a, b) => (v == null ? "—" : v ? a : b);
+      const cell = (k, v, cls) => `<div class="es-cell"><span>${esc(k)}</span><b${cls ? ` class="${cls}"` : ""}>${esc(v)}</b></div>`;
+      $("#eidsBadge").textContent = held.length ? "(" + held.length + ")" : "";
+      box.innerHTML = `
+        <div class="detail-card eids-status" id="eidsStatusCard">
+          <h3>${EMLAK.icon("shield")} EİDS durumu</h3>
+          <div class="es-grid">
+            ${cell("Genel mod", modeLabel(r.mode))}
+            ${cell("İlan yayını", yn(r.publishEnabled, "Açık", "Kapalı (LISTINGS_PUBLISH_ENABLED)"), r.publishEnabled === false ? "es-bad" : "")}
+            ${cell("Taşınmaz API", modeLabel(md.tasinmaz))}
+            ${cell("Araç API", modeLabel(md.arac))}
+            ${cell("Kimlik (e-Devlet)", modeLabel(md.kimlik))}
+            ${cell("SMS", modeLabel(md.sms))}
+            ${cell("Firma kodu", yn(cf.firmaKod, "Tanımlı", "Yok"), cf.firmaKod === false ? "es-bad" : "")}
+            ${cell("API kimlik bilgisi", yn(apiAuth, "Tanımlı", "Yok"), apiAuth === false ? "es-bad" : "")}
+            ${cell("SMS yapılandırması", yn(cf.sms, "Tanımlı", "Yok"))}
+            ${cell("GSM biçimi", r.gsmFormat == null ? "—" : String(r.gsmFormat) + " hane")}
+            ${cell("Bekleyen sorgu", r.pending == null ? "—" : String(r.pending))}
+            ${cell("Zamanlanmış", r.queued == null ? "—" : String(r.queued))}
+          </div>
+          <div class="es-tools">
+            <button class="btn ghost sm" id="eidsHealthBtn" type="button">Health</button>
+            <button class="btn ghost sm" id="eidsConnBtn" type="button">Bağlantı testi</button>
+            <button class="btn ghost sm" id="eidsIpBtn" type="button">Çıkış IP'si</button>
+          </div>
+          <p class="notice" id="eidsToolOut" role="status" hidden></p>
+        </div>
+        <div class="detail-card eids-status" id="eidsRevokeCard">
+          <h3>${EMLAK.icon("ban")} Yetki düştü</h3>
+          <p class="muted">Taşınmaz sahibi ya da araç sahibi yetkiyi geri aldıysa ilanı bulun ve yayından düşürün. İlan silinmez.</p>
+          <div class="es-find"><label class="sr-only" for="eidsFindQ">İlan no, taşınmaz no ya da plaka</label>
+            <input id="eidsFindQ" type="search" maxlength="40" placeholder="İlan no / taşınmaz no / plaka" autocomplete="off">
+            <button class="btn sm" id="eidsFindBtn" type="button">${EMLAK.icon("search")} Ara</button></div>
+          <div id="eidsFindOut"></div>
+        </div>
+        ${held.length ? `<h3 class="es-h">${EMLAK.icon("warn")} Yönetici müdahalesi bekleyen ilanlar</h3><div class="es-scroll"><table class="admin-table"><tr><th>İlan</th><th>Neden</th><th></th></tr>${held.map((h) =>
+          `<tr><td>${esc(h.id)}</td><td>${esc(h.reason || "")}</td><td style="text-align:right"><button class="btn ghost sm" data-eids-retry="${esc(h.id)}" type="button">Yeniden dene</button></td></tr>`).join("")}</table></div>` : ""}
+        ${alarms.length ? `<h3 class="es-h">${EMLAK.icon("bell")} Son alarmlar</h3><ul>${alarms.slice(0, 8).map((a) => `<li><small>${esc(when(a.at))}</small> · <b>${esc(a.err || "")}</b> · ${esc(a.ilanNo || "")} — ${esc(a.alarm || "")}</li>`).join("")}</ul>` : ""}
+        <h3 class="es-h">Denetim kaydı (son ${recent.length})</h3>
+        <div class="es-scroll"><table class="admin-table"><tr><th>Zaman</th><th>İlan</th><th>Taşınmaz / plaka</th><th>HTTP</th><th>ERR</th><th>Sonuç</th><th></th></tr>${recent.length ? recent.map((e, i) =>
+          `<tr><td><small>${esc(when(e.at))}</small></td><td>${esc(e.ilanNo || "")}</td><td>${esc(e.tasinmazId == null ? (e.plaka || "") : e.tasinmazId)}</td><td>${esc(e.httpStatus == null ? "" : e.httpStatus)}</td><td>${esc(e.err || "")}</td><td>${esc(e.outcome || e.type || "")}</td><td style="text-align:right">${e.support ? `<button class="btn ghost sm" data-eids-copy="${i}" type="button">Destek kaydını kopyala</button>` : ""}</td></tr>`).join("") : '<tr><td colspan="7" style="color:var(--muted)">Henüz sorgu yok.</td></tr>'}</table></div>`;
+
+      const toolOut = (html) => { const o = $("#eidsToolOut"); o.hidden = false; o.innerHTML = html; };
+      const mockNote = (m) => (m === "mock" ? ' <span class="muted">MOCK — canlıya istek atılmadı</span>' : "");
+      const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } };
+      $("#eidsHealthBtn").addEventListener("click", (ev) => busy(ev.currentTarget, async () => {
+        const x = await apiS("api/admin/eids/health", { method: "POST", body: "{}" });
+        if (!x || x.error) return toolOut(`<span class="eids-err">${EMLAK.icon("warn")} Health: ${esc((x && x.error) || "yanıt alınamadı")}</span>`);
+        toolOut(`<b class="${x.ok ? "eids-okmsg" : "eids-err"}">${EMLAK.icon(x.ok ? "check" : "warn")} Health: ${x.ok ? "çalışıyor" : "yanıt vermedi"}</b>` +
+          ` · mod ${esc(modeLabel(x.mode))}${x.httpStatus != null ? " · HTTP " + esc(x.httpStatus) : ""}${x.ms != null ? " · " + esc(x.ms) + " ms" : ""}${x.note ? " · " + esc(x.note) : ""}${mockNote(x.mode)}`);
+      }));
+      $("#eidsConnBtn").addEventListener("click", (ev) => busy(ev.currentTarget, async () => {
+        const x = await apiS("api/admin/eids/conntest", { method: "POST", body: "{}" });
+        if (!x || x.error) return toolOut(`<span class="eids-err">${EMLAK.icon("warn")} Bağlantı testi: ${esc((x && x.error) || "yanıt alınamadı")}</span>`);
+        const ok = x.result === "ok";
+        const FALLBACK = { ok: "Bağlantı tamam", auth: "Şifre hatalı", ip: "IP yetkisi yok", other: "Beklenmeyen yanıt" };
+        toolOut(`<b class="${ok ? "eids-okmsg" : "eids-err"}">${EMLAK.icon(ok ? "check" : "warn")} ${esc(x.label || FALLBACK[x.result] || "Sonuç bilinmiyor")}</b>` +
+          `${x.httpStatus != null ? " · HTTP " + esc(x.httpStatus) : ""}${x.code ? " · " + esc(x.code) : ""}${mockNote(x.mode)}`);
+      }));
+      $("#eidsIpBtn").addEventListener("click", (ev) => busy(ev.currentTarget, async () => {
+        const x = await apiS("api/admin/eids/egress-ip", { method: "GET" });
+        if (!x || x.error || !x.ip) return toolOut(`<span class="eids-err">${EMLAK.icon("warn")} Çıkış IP'si alınamadı${x && x.error ? ": " + esc(x.error) : "."}</span>`);
+        toolOut(`Sunucunun çıkış IP'si: <b>${esc(x.ip)}</b> <span class="muted">(EİDS tarafında yetkilendirilen IP ile aynı olmalı)</span>`);
+      }));
+
+      // Yetki düştü: ara → satırda düğme → onay penceresi → revoke
+      async function findRun() {
+        const q = $("#eidsFindQ").value.trim();
+        const out = $("#eidsFindOut");
+        if (q.length < 2) { out.innerHTML = '<p class="kf-hint">En az 2 karakter yazın.</p>'; return; }
+        out.innerHTML = '<p class="kf-hint">Aranıyor…</p>';
+        const x = await apiS("api/admin/eids/find?q=" + encodeURIComponent(q), { method: "GET" });
+        if (!x || x.error) { out.innerHTML = `<p class="notice"><span class="eids-err">${EMLAK.icon("warn")} ${esc((x && x.error) || "Arama yapılamadı.")}</span></p>`; return; }
+        const list = Array.isArray(x.listings) ? x.listings : [];
+        const ST = { active: "Yayında", pending: "Beklemede", rejected: "Yayında değil" };
+        out.innerHTML = list.length ? `<div class="es-scroll"><table class="admin-table"><tr><th>İlan</th><th>Taşınmaz no / plaka</th><th>Durum</th><th></th></tr>${list.map((l) => `<tr>
+            <td><b>${esc(l.title || "")}</b><br><small class="muted">${esc(l.id)} · ${l.segment === "vasita" ? "Araç" : "Taşınmaz"}${l.owner ? " · " + esc(typeof l.owner === "object" ? (l.owner.name || l.owner.email || "") : l.owner) : ""}</small></td>
+            <td>${esc(l.tasinmazNo || l.plaka || "")}</td>
+            <td class="my-state">${esc(ST[l.status] || l.status || "")}${eidsStateHTML({ status: l.status, eidsCheck: l.eidsState ? { state: l.eidsState } : null })}</td>
+            <td style="text-align:right">${l.eidsState === "YETKI_DUSTU" ? "" : `<button class="btn ghost sm es-danger" data-eids-revoke="${esc(l.id)}" type="button">Yetki düştü</button>`}</td></tr>`).join("")}</table></div>`
+          : '<p class="kf-hint">Eşleşen ilan bulunamadı.</p>';
+        $$("#eidsFindOut [data-eids-revoke]").forEach((bt) => bt.addEventListener("click", () => {
+          const l = list.find((y) => y.id === bt.dataset.eidsRevoke) || { id: bt.dataset.eidsRevoke };
+          openConfirmModal({
+            title: "Yetki düştü — " + l.id,
+            text: `“${l.title || l.id}” ilanı 'yetki düştü' olarak işaretlenecek ve yayından düşecek. İlan silinmez; sahibi yeniden doğrulama yapabilir.`,
+            noteLabel: "Not (isteğe bağlı)", okText: "Yetki düştü olarak işaretle",
+            onOk: async (note) => {
+              const y = await apiS("api/admin/eids/revoke", { method: "POST", body: JSON.stringify({ id: l.id, note }) });
+              if (!y || !y.ok) return (y && y.error) || "İşlem tamamlanamadı.";
+              findRun(); refresh().catch(() => {});
+              return null;
+            },
+          });
+        }));
+      }
+      $("#eidsFindBtn").addEventListener("click", findRun);
+      $("#eidsFindQ").addEventListener("keydown", (e) => { if (e.key === "Enter") findRun(); });
+
+      $$("#eidsAdmin [data-eids-retry]").forEach((bt) => bt.addEventListener("click", async () => {
+        bt.disabled = true;
+        const x = await apiS("api/admin/eids/retry", { method: "POST", body: JSON.stringify({ id: bt.dataset.eidsRetry }) });
+        if (x && x.error) { bt.disabled = false; bt.insertAdjacentHTML("afterend", ` <small class="eids-err">${esc(x.error)}</small>`); return; }
+        loadEids().catch(() => {});
+      }));
       $$("#eidsAdmin [data-eids-copy]").forEach((bt) => bt.addEventListener("click", async () => {
-        const text = r.recent[Number(bt.dataset.eidsCopy)].support;
+        const text = String(recent[Number(bt.dataset.eidsCopy)].support || "");
         try { await navigator.clipboard.writeText(text); } catch (e) { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (e2) { /* kopyalanamadı */ } document.body.removeChild(ta); }
         const old = bt.textContent; bt.textContent = "Kopyalandı"; setTimeout(() => { bt.textContent = old; }, 1500);
       }));

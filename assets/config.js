@@ -181,6 +181,9 @@ EMLAK.config = {
     motorHacmi: { label: "Motor Hacmi (cc)", type: "text", max: 20 },
     motorGucu: { label: "Motor Gücü (HP)", type: "text", max: 20 },
     cekis: { label: "Çekiş", type: "select", options: ["Önden Çekiş", "Arkadan İtiş", "4x4"] },
+    // EİDS Araç API `plakaNo`. Herkese açık çıktıda MASKELİ (pub()); tam hâli sahibine ve yöneticiye.
+    plaka: { label: "Plaka", type: "text", max: 12, required: true, pattern: "^[0-9A-Za-zÇĞİÖŞÜçğıöşü •]{5,12}$", placeholder: "örn. 07 ABC 123",
+      hint: "Aracın ruhsatındaki plaka. EİDS yetki doğrulaması bu plakayla yapılır; alıcılara tam görünmez." },
     hasarKaydi: { label: "Ağır Hasar Kaydı", type: "select", options: ["Yok", "Var", "Bilinmiyor"] },
     garanti: { label: "Garanti", type: "bool" },
     // — Diğer segmenti —
@@ -241,7 +244,7 @@ EMLAK.config = {
       segment: "vasita", label: "Vasıta", short: "Araç", fields: "vasita",
       groups: [
         { label: "Otomobil & Arazi",
-          fields: ["renk", "kasaTipi", "motorHacmi", "motorGucu", "cekis", "hasarKaydi", "garanti", "takas"],
+          fields: ["plaka", "renk", "kasaTipi", "motorHacmi", "motorGucu", "cekis", "hasarKaydi", "garanti", "takas"],
           kinds: [
           { kind: "otomobil", label: "Otomobil" },
           { kind: "suv", label: "Arazi, SUV & Pickup" },
@@ -249,13 +252,13 @@ EMLAK.config = {
           { kind: "klasik", label: "Klasik Araç" },
         ] },
         { label: "Motosiklet",
-          fields: ["renk", "motorHacmi", "motorGucu", "hasarKaydi", "garanti", "takas"],
+          fields: ["plaka", "renk", "motorHacmi", "motorGucu", "hasarKaydi", "garanti", "takas"],
           kinds: [
           { kind: "motosiklet", label: "Motosiklet" },
           { kind: "atv", label: "ATV & UTV" },
         ] },
         { label: "Ticari Araçlar",
-          fields: ["renk", "kasaTipi", "motorHacmi", "motorGucu", "cekis", "hasarKaydi", "garanti", "takas"],
+          fields: ["plaka", "renk", "kasaTipi", "motorHacmi", "motorGucu", "cekis", "hasarKaydi", "garanti", "takas"],
           kinds: [
           { kind: "minivan", label: "Minivan & Panelvan" },
           { kind: "ticari", label: "Ticari Araç" },
@@ -263,7 +266,7 @@ EMLAK.config = {
           { kind: "otobus", label: "Otobüs & Midibüs" },
         ] },
         { label: "Diğer Araçlar",
-          fields: ["renk", "motorHacmi", "hasarKaydi", "garanti", "takas"],
+          fields: ["plaka", "renk", "motorHacmi", "hasarKaydi", "garanti", "takas"],
           kinds: [
           { kind: "karavan", label: "Karavan" },
           { kind: "deniz", label: "Deniz Aracı" },
@@ -1024,9 +1027,19 @@ EMLAK.config = {
   // Tarih SÖZÜ VERİLMEZ: EİDS onayı Bakanlığa bağlıdır. Kapatmak: enabled:false.
   // EİDS Taşınmaz API V2.3 — istemci/servis ayarları (kimlik bilgileri YALNIZ ENV: EIDS_*).
   eids: {
-    defaultListingDays: 30,            // EİDS ilanSuresi dönmezse platform varsayılan ilan süresi (gün) — işletme onayı bekliyor
+    defaultListingDays: 30,            // platform varsayılan ilan süresi (gün, işletme onaylı); publish_until = min(bu, EİDS ilanSuresi)
     retry500Sec: [60, 180, 420],       // HTTP 500: artan aralıkla en çok 3 tekrar
     uncertainMin: [3, 7, 15],          // 504 / zaman aşımı: sonuç belirsiz, 3., 7., 15. dakikada en çok 3 tekrar
+    renewBeforeDays: 7,                // ilan bitişine bu kadar gün kala "Yenile" açılır
+    // Faz 1 (GetKullaniciKodu) hata metinleri — Bakanlık dokümanından BİREBİR; değiştirme.
+    identityErrors: {
+      "TB-0001": "Beklenmeyen bir hata oluştu!",
+      "TB-0002": "Yetki kodu hatalı veya geçerlilik süresi dolmuş!",
+      "TB-0003": "Belirtilen firmayı temsil yetkisi bulunmamaktadır!",
+      "TB-0004": "Provizyon numarası oluşturulurken hata oluştu!",
+      "TB-0005": "Vergi kimlik numarası ve TC kimlik numarası eşleşmemektedir.",
+    },
+    identityGeneric: "e-Devlet doğrulaması tamamlanamadı. Lütfen tekrar deneyin.",
   },
   launch: {
     enabled: true,

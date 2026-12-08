@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Emlakçılar için e-Devlet (EİDS) ilan yayınlama izni | İlan AI</title>
-  <meta name="description" content="Emlak ofisi olarak ilan vermek için taşınmaz sahibinin e-Devlet'ten (EİDS) ilan yayınlama izni vermesi gerekir. Adım adım anlatım.">
+  <title>e-Devlet (EİDS) ile ilan doğrulaması | İlan AI</title>
+  <meta name="description" content="Taşınmaz ve araç ilanları e-Devlet (EİDS) yetki doğrulamasıyla yayınlanır: telefon doğrulama, e-Devlet ile doğrulama, yetki sorgusu ve emlakçılar için malik izni adımları.">
   <link rel="canonical" href="https://emlak-production.up.railway.app/eids.html">
-  <link rel="stylesheet" href="assets/style.css?v=ffe09479">
+  <link rel="stylesheet" href="assets/style.css?v=4ce926b9">
   <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
 </head>
 <body data-page="eids">
@@ -27,16 +27,29 @@
 
   <main>
     <div class="container page-head">
-      <h1>Emlakçılar için e-Devlet (EİDS) ilan yayınlama izni</h1>
-      <p>Taşınmazın sahibi siz değilseniz, ilanı yayınlayabilmeniz için taşınmaz sahibi e-Devlet üzerinden size izin vermelidir.</p>
+      <h1>e-Devlet (EİDS) ile ilan doğrulaması</h1>
+      <p>İlan AI’da taşınmaz ve araç ilanları, Ticaret Bakanlığı EİDS üzerinden yapılan yetki doğrulaması olumlu sonuçlandığında yayınlanır.</p>
     </div>
     <div class="container section">
       <article class="art" style="max-width:820px">
-        <h2>İzin nedir?</h2>
-        <p>Ticaret Bakanlığı’nın EİDS hizmeti, taşınmazın maliki ile emlak işletmesi arasındaki ilan yayınlama iznini e-Devlet’te tutar. Ekrandaki açıklamaya göre bu izin, <b>emlak işletmesinin yalnızca ilan platformlarında ilan verebilmesini</b> sağlar; işletmeye taşınmaz hakkında tapuda işlem yapma yetkisi vermez.</p>
-        <p>İlan AI’da <b>emlak ofisi</b> olarak taşınmaz ilanı veren herkesten bu izin istenir. Taşınmazın sahibi olarak (“Sahibinden”) ilan veriyorsanız bu izne gerek yoktur.</p>
+        <h2>Nasıl çalışır?</h2>
+        <ol>
+          <li><b>Telefonunuzu doğrulayın.</b> <a href="hesap.html#profil">Hesabım › Hesap Bilgileri › Doğrulamalar</a> bölümünde “Kod gönder”e basın; telefonunuza SMS ile gelen 6 haneli kodu girin.</li>
+          <li><b>Hesap türünüzü seçin.</b> Gerçek kişi ya da tüzel kişi (şirket). Tüzel kişi hesabında vergi kimlik numaranızı (10 hane) girip kaydedin.</li>
+          <li><b>e-Devlet ile doğrulayın.</b> “e-Devlet ile doğrula” düğmesi sizi Ticaret Bakanlığı EİDS giriş ekranına götürür. Girişi e-Devlet’te yaparsınız; işlem bitince Hesabım sayfasına dönersiniz. T.C. kimlik numaranız ve e-Devlet şifreniz İlan AI ile paylaşılmaz.</li>
+          <li><b>İlanınızı verin.</b> <a href="ilan-ver.html">İlan ver</a> sayfasında taşınmaz ilanında <b>Taşınmaz Numarası</b>nı, araç ilanında plakayı girin.</li>
+          <li><b>Yetki sorgusu kendiliğinden yapılır.</b> İlanı gönderdiğinizde platform, bu taşınmaz ya da araç için ilan yetkiniz olup olmadığını EİDS’e sorar. Sorgu arka planda yürür; sonucu <a href="hesap.html">Hesabım › İlanlarım</a> tablosunda ve bildirimlerinizde görürsünüz.</li>
+          <li><b>Yayın.</b> Sorgu olumlu sonuçlanırsa ilan yayınlanır ve ilanda “EİDS’den yetki doğrulaması yapıldı” rozeti görünür. Yönetici dahil kimse ilanı elle yayına alamaz.</li>
+        </ol>
 
-        <h2>Taşınmaz sahibi: izni nasıl verir?</h2>
+        <h2>EİDS’den gelen bilgiler</h2>
+        <p>Yetki sorgusu olumlu sonuçlandığında taşınmazın konum bilgileri (il, ilçe, mahalle, ada, parsel) ya da aracın bilgileri (marka, model, yıl) EİDS’den gelen bilgiyle güncellenir. Bu alanlar ilanı düzenlerken <b>değiştirilemez</b>.</p>
+
+        <h2>“İlan yetkiniz bulunamadı” (ERR-004) ne demek?</h2>
+        <p>EİDS, bu taşınmaz için adınıza kayıtlı bir ilan yetkisi bulamamıştır. En sık görülen durum, taşınmazın sahibi olmayan <b>emlak işletmesinin</b> henüz malik tarafından yetkilendirilmemiş olmasıdır. Bu durumda ilan yayınlanmaz, ancak silinmez; yetki verildikten sonra Hesabım › İlanlarım’dan “Yeniden dene” ile sorguyu yineleyebilirsiniz.</p>
+        <p>Ticaret Bakanlığı’nın EİDS hizmeti, taşınmazın maliki ile emlak işletmesi arasındaki ilan yayınlama iznini e-Devlet’te tutar. Ekrandaki açıklamaya göre bu izin, <b>emlak işletmesinin yalnızca ilan platformlarında ilan verebilmesini</b> sağlar; işletmeye taşınmaz hakkında tapuda işlem yapma yetkisi vermez.</p>
+
+        <h3>Taşınmaz sahibi: izni nasıl verir?</h3>
         <ol>
           <li>e-Devlet’e giriş yapar ve <b>Ticaret Bakanlığı › EİDS Taşınmaz İlanı Yayınlama İzni İşlemleri</b> hizmetini açar. (Hizmet, tüzel kişi ve çocuklar adına da kullanılabilir.)</li>
           <li><b>“İlan Yayınlama İzni Ver”</b> düğmesine basar.</li>
@@ -45,20 +58,29 @@
           <li>İzin Bilgileri tablosunda taşınmaz numarası, <b>izin bitiş tarihi</b> ve <b>izin durumu</b> görünür. Süresi dolan izin “Süresi Doldu” yazar; <b>“Süreyi Uzat”</b> ile yenilenir.</li>
         </ol>
 
-        <h2>Emlakçı: İlan AI’da ne yapar?</h2>
+        <h3>Emlakçı: ne yapar?</h3>
         <ol>
           <li>Yetki Belgesi Numaranızı bilmiyorsanız <b>ttbs.gtb.gov.tr/Home/BelgeSorgula</b> adresinde işletme unvanı ya da il ile sorgulayabilirsiniz.</li>
           <li>Taşınmaz sahibinden, yukarıdaki adımlarla <b>sizin yetki belge numaranıza</b> izin vermesini isteyin.</li>
-          <li><a href="ilan-ver.html">İlan ver</a> sayfasında <b>İlanı Veren: Emlak Ofisi</b>’ni seçin; Yetki Belgesi No ve <b>Taşınmaz Numarası</b>nı girin (izinde yazan taşınmaz numarasıyla <b>aynı</b> olmalı).</li>
-          <li>“Taşınmaz sahibi izin verdi” kutusunu işaretleyin, <b>izin bitiş tarihini</b> girin ve e-Devlet izin ekranının <b>görüntüsünü ya da PDF’ini</b> yükleyin.</li>
-          <li>Yönetici belgeyi inceler. Onaydan sonra ilanda “✓ Taşınmaz sahibi e-Devlet (EİDS) ile izin verdi · bitiş …” ibaresi görünür.</li>
-          <li><b>İzin süresi dolduğunda ilan kendiliğinden yayından kalkar.</b> İzni e-Devlet’ten uzattıktan sonra Hesabım › İlanlarım › “EİDS izni yenile” ile yeni tarihi ve belgeyi gönderin.</li>
+          <li>İlan verirken <b>İlanı Veren: Emlak Ofisi</b>’ni seçin; Yetki Belgesi No ve <b>Taşınmaz Numarası</b>nı girin (izinde yazan taşınmaz numarasıyla <b>aynı</b> olmalı).</li>
+          <li>Belge ya da ekran görüntüsü yüklemeniz gerekmez; yetki, EİDS’e yapılan sorguyla doğrulanır.</li>
         </ol>
+
+        <h2>İlan durumları</h2>
+        <ul>
+          <li><b>EİDS doğrulaması bekleniyor:</b> sorgu sürüyor; bir şey yapmanız gerekmez.</li>
+          <li><b>e-Devlet doğrulaması gerekli:</b> kimlik doğrulamanız yok ya da yenilenmesi gerekiyor; “e-Devlet ile doğrula”ya basın.</li>
+          <li><b>Bilgileri düzeltin:</b> ilandaki bir bilgi (ör. taşınmaz numarası, plaka, vergi kimlik numarası) EİDS tarafından kabul edilmedi; düzeltip “Yeniden dene”ye basın.</li>
+          <li><b>Reddedildi:</b> ilan yetkisi bulunamadı (yukarıdaki ERR-004 açıklamasına bakın).</li>
+          <li><b>Süresi doldu:</b> ilanın yayın süresi bitti; “İlanı yenile” ile sorgu yeniden yapılır.</li>
+          <li><b>Yetki düştü / Yeniden doğrulama gerekli:</b> ilan yayından alındı; yeniden yayın için yetki sorgusunun yinelenmesi gerekir.</li>
+        </ul>
 
         <h2>Önemli</h2>
         <ul>
-          <li>İlan AI, EİDS’e <b>doğrudan bağlı değildir</b>; izni kamu sisteminden otomatik sorgulayamaz. Kayıt, sizin beyanınıza ve yüklediğiniz belgeye dayanır; belgeyi yönetici inceler. İzin belgeniz yalnız sizin ve yöneticinin görebileceği biçimde saklanır, ilanda yayınlanmaz.</li>
-          <li>Gerçeğe aykırı beyan ya da belge, ilanın kaldırılmasına ve hesabın kapatılmasına yol açabilir.</li>
+          <li>EİDS doğrulaması yalnızca <b>ilan yetkisine</b> ilişkindir; ilan içeriğinin (fiyat, ölçü, fotoğraf) doğruluğunun güvencesi değildir.</li>
+          <li>Taşınmaz ve araç dışındaki (“Diğer”) kategorilerde ilan yayını şimdilik kapalıdır; bu ilanlar taslak olarak kaydedilir.</li>
+          <li>İşlenen kişisel veriler için <a href="kvkk.html">KVKK Aydınlatma Metni</a>’ne, doğrulama sırasında kullanılan çerez için <a href="cerez-politikasi.html">Çerez ve Cihaz Depolama</a> sayfasına bakın.</li>
           <li>Hukuki yükümlülükleriniz için resmî mevzuatı ve Ticaret Bakanlığı duyurularını esas alın.</li>
         </ul>
       </article>
@@ -80,9 +102,9 @@
     </div>
   </footer>
 
-  <script src="assets/config.js?v=ad94c353"></script>
-  <script src="assets/data.js?v=252e6d1a"></script>
+  <script src="assets/config.js?v=4ff71c16"></script>
+  <script src="assets/data.js?v=0c4a2570"></script>
   <script src="assets/ai.js?v=ff246f47"></script>
-  <script src="assets/app.js?v=f6f8d53b"></script>
+  <script src="assets/app.js?v=6fc0dcea"></script>
 </body>
 </html>

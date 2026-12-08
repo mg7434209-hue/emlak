@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Yönetim Paneli | İlan AI</title>
   <meta name="robots" content="noindex, nofollow">
-  <link rel="stylesheet" href="assets/style.css?v=ffe09479">
+  <link rel="stylesheet" href="assets/style.css?v=4ce926b9">
   <link rel="stylesheet" href="assets/ihale.css?v=a0577032">
   <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
 </head>
@@ -27,7 +27,7 @@
   <main>
     <div class="container page-head">
       <h1>Yönetim Paneli</h1>
-      <p>İlan onayı, öne çıkarma, fiyat güncelleme ve yayından kaldırma buradan yapılır. <a href="ihale-yonetim.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m13.500 5.500 5 5M10.500 8.500l5 5M8 11l5 5M4 20.500l6.500-6.500M9.500 4.500l5 5-2.500 2.500-5-5z"/></svg> İhale yönetimi →</a></p>
+      <p>İlanların EİDS durumu, öne çıkarma, fiyat güncelleme ve yayından kaldırma buradan yapılır. <a href="ihale-yonetim.html"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m13.500 5.500 5 5M10.500 8.500l5 5M8 11l5 5M4 20.500l6.500-6.500M9.500 4.500l5 5-2.500 2.500-5-5z"/></svg> İhale yönetimi →</a></p>
     </div>
 
     <!-- Giriş: iki yol — yönetici şifresi ya da yönetici yetkili üye hesabı -->
@@ -100,7 +100,7 @@
             <input id="adminSearch" type="search" placeholder="Başlık / ilan no ara" style="width:auto">
             <select id="adminFilter">
               <option value="">Tüm Durumlar</option>
-              <option value="pending">Onay Bekleyen</option>
+              <option value="pending">Bekleyen</option>
               <option value="active">Yayında</option>
               <option value="rejected">Yayında Değil</option>
             </select>
@@ -115,9 +115,8 @@
         <div class="detail-card" style="margin-top:12px">
           <table class="spec-table admin-table" id="adminTable"></table>
         </div>
-        <p class="notice" id="adminNote" style="margin-top:14px"><b>İlan yayınlama şu an kilitli:</b> EİDS entegrasyonu tamamlanana kadar hiçbir ilan yayına alınamaz.
-        Yönetici girişiyle verilenler dahil <b>tüm yeni ilanlar Onay Bekliyor</b> durumuna düşer ve beklemede kalır.
-        Mevcut ilanlar silinmez; yayındaki bir ilanı <b>Yayından Kaldır</b> ile geri çekebilir, <b>Düzenle</b> ile güncelleyebilirsiniz.</p>
+        <p class="notice" id="adminNote" style="margin-top:14px">İlanlar yalnız EİDS olumlu yanıtıyla yayına girer; yönetici dahil kimse elle yayına alamaz.
+        Yayından kaldırma, şikayet ve 'yetki düştü' işlemleri sizdedir.</p>
       </div>
 
       <!-- Mesajlar sekmesi -->
@@ -153,7 +152,7 @@
           <table class="spec-table admin-table" id="repTable"></table>
         </div>
         <p class="notice" style="margin-top:14px">Farklı kişilerden gelen açık şikayet sayısı eşiğe ulaşınca ilan
-        kendiliğinden yayından çekilip <b>Onay Bekliyor</b>a düşer. <b>Asılsız</b> şikayeti kapatır (ilan başka açık
+        kendiliğinden yayından çekilip <b>Beklemede</b> durumuna düşer. <b>Asılsız</b> şikayeti kapatır (ilan başka açık
         şikayet yoksa yeniden yayına girer); <b>Yayından Kaldır</b> ilanı kaldırır ve ilana ait tüm şikayetleri kapatır.</p>
       </div>
 
@@ -166,7 +165,7 @@
         kalan bedeli ödeyince <b>Kalan bedel ödendi</b> deyin.</p>
       </div>
 
-      <!-- EİDS sekmesi (assets/app.js loadEids doldurur): mod, bekleyen/askıdaki sorgular, alarmlar, denetim kaydı -->
+      <!-- EİDS sekmesi (assets/app.js loadEids doldurur): durum kartı (mod, yapılandırma, health, bağlantı testi, çıkış IP), yetki düştü, askıdaki sorgular, alarmlar, denetim kaydı -->
       <div id="tabEids" style="display:none">
         <div id="eidsAdmin" style="margin-top:12px"><div class="home-empty">Yükleniyor…</div></div>
         <p class="notice" style="margin-top:14px">Sorgular arka planda yürür. Kimlik/IP hatası (401/403), firma kodu (ERR-001) ya da uç nokta (ERR-101/404)
@@ -196,10 +195,10 @@
     </div>
   </footer>
 
-  <script src="assets/config.js?v=ad94c353"></script>
-  <script src="assets/data.js?v=252e6d1a"></script>
+  <script src="assets/config.js?v=4ff71c16"></script>
+  <script src="assets/data.js?v=0c4a2570"></script>
   <script src="assets/ai.js?v=ff246f47"></script>
-  <script src="assets/app.js?v=f6f8d53b"></script>
+  <script src="assets/app.js?v=6fc0dcea"></script>
   <script src="assets/ihale.js?v=afb3b506"></script>
 </body>
 </html>

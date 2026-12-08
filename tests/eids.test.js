@@ -71,14 +71,14 @@ const withId = (w, id) => { w.listing.details.tasinmazNo = String(id); };
     row({ httpStatus: 200, body: { statusCode: 200, data: null } }, "UNKNOWN", "none", { alarm: true });
     row({ httpStatus: 200, body: { statusCode: 400, data: { il: "A" } } }, "UNKNOWN", "none");
     row(e(400, "ERR-004: x"), "REJECTED", "none", { notifyUser: true, alarm: false });
-    assert.strictEqual(C.classify(e(400, "ERR-004")).userMessage, "Bu taşınmaz için e-Devlet'te ilan yetkiniz bulunamadı.");
+    const m4 = C.classify(e(400, "ERR-004")).userMessage;
+    assert.ok(m4.startsWith("Bu taşınmaz için ilan yetkiniz bulunamadı") && m4.includes("ERR-004") && /malik/i.test(m4), m4);
     row(e(400, "ERR-002"), "REAUTH", "none", { notifyUser: true });
     row(e(400, "ERR-100"), "FIELD_ERROR", "none", { notifyUser: true });
     row(e(400, "ERR-001"), "ADMIN_ALARM", "none", { notifyUser: false, alarm: true });
-    row(e(404, "ERR-101"), "ADMIN_ALARM", "none", { notifyUser: false, alarm: true });
-    row({ httpStatus: 404, body: null }, "ADMIN_ALARM", "none", { alarm: true });
-    row({ httpStatus: 401, body: null }, "ADMIN_ALARM", "none", { notifyUser: false, alarm: true });
-    row({ httpStatus: 403, body: null }, "ADMIN_ALARM", "none", { notifyUser: false, alarm: true });
+    row(e(404, "ERR-101"), "ADMIN_ALARM", "none", { notifyUser: true, alarm: true });
+    // 401/403/404: yöneticiye alarm + kullanıcıya yalnız GENEL mesaj (ayrıntı sızmaz)
+    for (const st of [401, 403, 404]) { const g = row({ httpStatus: st, body: null }, "ADMIN_ALARM", "none", { notifyUser: true, alarm: true }); assert.strictEqual(g.userMessage, C.GENERIC_MESSAGE); assert.ok(!/401|403|404|şifre|IP/i.test(g.userMessage)); }
     row({ httpStatus: 500, body: null }, "TRANSIENT", "backoff");
     row({ httpStatus: 504, body: null }, "UNCERTAIN", "uncertain");
     row({ httpStatus: 200, body: { errors: ["ERR-TIMEOUT"] } }, "UNCERTAIN", "uncertain");
@@ -149,7 +149,7 @@ const withId = (w, id) => { w.listing.details.tasinmazNo = String(id); };
     const live = mkLive();
     assert.strictEqual((await call(live, 202)).outcome, "TRANSIENT");
     assert.strictEqual((await call(live, 203)).outcome, "UNCERTAIN");
-    const a = await call(live, 204); assert.ok(a.outcome === "ADMIN_ALARM" && !a.notifyUser);
+    const a = await call(live, 204); assert.ok(a.outcome === "ADMIN_ALARM" && a.alarm && a.userMessage === C.GENERIC_MESSAGE);
     assert.strictEqual((await call(live, 205)).outcome, "REJECTED");
   });
 
@@ -173,8 +173,10 @@ const withId = (w, id) => { w.listing.details.tasinmazNo = String(id); };
     await w.ck.advance(0);
     assert.strictEqual(w.client.requests.length, 1);
     assert.strictEqual(w.listing.eidsCheck.state, "ONAYLI");
-    assert.strictEqual(w.listing.status, "pending", "EİDS modülü ilanı yayına aldı");
-    assert.strictEqual(w.listing.eidsCheck.publishUntilSource, "eids");
+    assert.strictEqual(w.listing.status, "pending", "EİDS modülü ilanı kendi başına yayına aldı (karar onApproved kancasında olmalı)");
+    // mock 45 gün döndürür; platform süresi 30 gün → publish_until = min(platform, ilanSuresi) = platform
+    assert.strictEqual(w.listing.eidsCheck.publishUntil, new Date(w.ck.now() + 30 * 86400000).toISOString());
+    assert.strictEqual(w.listing.eidsCheck.publishUntilSource, "default");
     assert.strictEqual(w.notes.length, 1); assert.strictEqual(w.notes[0].type, "eids_onay");
     assert.ok(!w.svc._jobs()["EA1"], "iş kaydı (VKN) silinmedi");
     assert.ok(!w.jobsFile().includes(VKN), "VKN diskte kaldı");
@@ -187,11 +189,54 @@ const withId = (w, id) => { w.listing.details.tasinmazNo = String(id); };
     assert.strictEqual(w.listing.eidsCheck.publishUntil, new Date(w.ck.now() + 10 * 86400000).toISOString());
   });
 
+  await t("servis: publish_until = min(platform süresi, EİDS ilanSuresi); onApproved kancası veriyi alır ve yayın kararını verir", async () => {
+    const got = [];
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eids-test-")); const ck = clock(); const notes = [];
+    const listing = { id: "EA1", segment: "emlak", status: "pending", ownerId: "U1", details: { tasinmazNo: "9990013" } };
+    const client = new C.MockEidsClient({ scenarios: { 9990013: "ok-kisa" } });
+    const svc = S.create({ dataDir: dir, client, now: ck.now, setTimer: ck.setTimer, clearTimer: ck.clearTimer, log: silent, getListing: () => listing, getUser: () => ({ uid: "U1", eidsKullaniciKodu: UID }), saveListings() {}, notify: (uid, x) => notes.push(x),
+      onApproved: (l, data, api) => { got.push([api, data.ilce]); l.status = "active"; return true; } });
+    svc.submit("EA1", {}); await ck.advance(0);
+    assert.deepStrictEqual(got, [["tasinmaz", "Manavgat"]]);
+    assert.strictEqual(listing.status, "active");
+    assert.strictEqual(listing.eidsCheck.publishUntilSource, "eids");
+    assert.ok(Date.parse(listing.eidsCheck.publishUntil) < ck.now() + 30 * 86400000, "EİDS süresi platform süresinden kısayken o geçerli olmalı");
+    assert.strictEqual(notes[0].title, "İlanınız yayında");
+  });
+
+  await t("servis: yayındaki ilanın yenilemesinde ERR-004 gelirse ilan yayından kalkar (rejected), silinmez", async () => {
+    const w = world(); withId(w, 9990004); w.listing.status = "active";
+    w.svc.submit("EA1", {}); assert.strictEqual(w.listing.status, "active", "sorgu sürerken yayında kalmalı");
+    await w.ck.advance(0);
+    assert.strictEqual(w.listing.status, "rejected"); assert.strictEqual(w.listing.eidsCheck.state, "REDDEDILDI");
+  });
+
+  await t("servis (araç): plaka ile sorgu, kilitlenecek alanlar onApproved'a gider; ERR-200 → e-Devlet'e geri (onReauth); kategori dışı ilan reddedilir", async () => {
+    const calls = []; const re = [];
+    const arac = { mode: "mock", check: async (inp) => { calls.push(inp); return inp.plakaNo === "07REAUTH1" ? { outcome: "REAUTH", code: "ERR-200", httpStatus: 400, userMessage: "Kullanıcı kodu hatalı (ERR-200)." } : { outcome: "OK", code: "OK", httpStatus: 200, data: { markaAdi: "TOYOTA", ticariAdi: "COROLLA", modelYili: 2020, ilanSuresi: null } }; } };
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eids-test-")); const ck = clock(); const got = [];
+    const car = { id: "EV1", segment: "vasita", status: "pending", ownerId: "U1", details: { plaka: "07 abc 123" } };
+    const other = { id: "ED1", segment: "diger", status: "pending", ownerId: "U1", details: {} };
+    const svc = S.create({ dataDir: dir, client: new C.MockEidsClient(), aracClient: arac, now: ck.now, setTimer: ck.setTimer, clearTimer: ck.clearTimer, log: silent,
+      getListing: (id) => ({ EV1: car, ED1: other })[id] || null, getUser: () => ({ uid: "U1", eidsKullaniciKodu: UID }), saveListings() {}, notify() {},
+      onApproved: (l, data, api) => { got.push([api, data.markaAdi, data.modelYili]); return false; }, onReauth: (uid) => re.push(uid) });
+    assert.strictEqual(svc.submit("EV1", { vergiNo: VKN }).state, "EIDS_BEKLIYOR"); await ck.advance(0);
+    assert.deepStrictEqual(calls[0], { kullaniciKodu: UID, vergiNo: VKN, plakaNo: "07ABC123", ilanNo: "EV1" });
+    assert.deepStrictEqual(got, [["arac", "TOYOTA", 2020]]);
+    assert.strictEqual(car.eidsCheck.state, "ONAYLI"); assert.deepStrictEqual(car.eidsCheck.result, { markaAdi: "TOYOTA", ticariAdi: "COROLLA", modelYili: 2020 });
+    const log = fs.readFileSync(path.join(dir, "eids-audit.jsonl"), "utf8");
+    assert.ok(log.includes('"plaka":"07ABC123"') && log.includes('"api":"arac"') && !log.includes(VKN) && !log.includes(UID));
+    car.details.plaka = "07 REAUTH 1"; svc.submit("EV1", {}); await ck.advance(0);
+    assert.strictEqual(car.eidsCheck.state, "KULLANICI_KODU_GEREKLI"); assert.deepStrictEqual(re, ["U1"]);
+    car.details.plaka = ""; assert.strictEqual(svc.submit("EV1", {}).state, "HATALI_ALAN");
+    assert.strictEqual(svc.submit("ED1", {}).ok, false);
+  });
+
   await t("servis: ERR-004 → REDDEDILDI (ilan 'rejected', silinmez, mesaj V2.3), tekrar YOK", async () => {
     const w = world(); withId(w, 9990004);
     w.svc.submit("EA1", {}); await w.ck.advance(0);
     assert.strictEqual(w.listing.eidsCheck.state, "REDDEDILDI"); assert.strictEqual(w.listing.status, "rejected");
-    assert.strictEqual(w.listing.eidsCheck.message, "Bu taşınmaz için e-Devlet'te ilan yetkiniz bulunamadı.");
+    assert.ok(w.listing.eidsCheck.message.startsWith("Bu taşınmaz için ilan yetkiniz bulunamadı"));
     assert.strictEqual(w.notes[0].text, w.listing.eidsCheck.message);
     assert.strictEqual(w.ck.q.length, 0); await w.ck.advance(3600000); assert.strictEqual(w.client.requests.length, 1);
   });
@@ -205,11 +250,13 @@ const withId = (w, id) => { w.listing.details.tasinmazNo = String(id); };
     assert.strictEqual(a.client.requests.length + b.client.requests.length, 2);
   });
 
-  await t("servis: 401/403, ERR-001, ERR-101/404 → kullanıcıya DEĞİL admin'e alarm, tekrar YOK, ilan EIDS_BEKLIYOR'da bekler", async () => {
+  await t("servis: 401/403, ERR-001, ERR-101/404 → admin'e alarm, kullanıcıya en fazla GENEL mesaj, tekrar YOK, ilan EIDS_BEKLIYOR'da bekler", async () => {
     for (const id of [9990007, 9990010, 9990008]) {
       const w = world(); withId(w, id); w.svc.submit("EA1", { vergiNo: VKN }); await w.ck.advance(0);
       assert.strictEqual(w.listing.eidsCheck.state, "EIDS_BEKLIYOR", String(id)); assert.strictEqual(w.listing.eidsCheck.hold, "admin");
-      assert.strictEqual(w.notes.length, 0, "kullanıcıya bildirim gitti: " + id);
+      // 401 ve ERR-101: genel mesaj; ERR-001 (firma kodu): kullanıcıya hiç bildirim yok
+      assert.strictEqual(w.notes.length, id === 9990010 ? 0 : 1, "bildirim sayısı: " + id);
+      if (w.notes.length) assert.ok(w.notes[0].type === "eids_bekle" && !/401|ERR-|şifre|IP|firma/i.test(w.notes[0].text), w.notes[0].text);
       assert.ok(w.audit().includes('"type":"alarm"'));
       const al = w.svc.status().alarms[0];     // alarm kaydı destek için bağlamı taşır (maskeli)
       assert.ok(al.tasinmazId === id && al.kullaniciKodu === "11111111…5555" && al.ilanNo === "EA1", JSON.stringify(al));
@@ -292,7 +339,7 @@ const withId = (w, id) => { w.listing.details.tasinmazNo = String(id); };
     const log = w.audit();
     assert.ok(!log.includes(VKN) && !log.includes(UID) && !/authorization|basic |parola|firmaKod/i.test(log), "hassas veri denetim kaydında");
     const e = JSON.parse(log.trim().split("\n")[0]);
-    assert.deepStrictEqual(Object.keys(e).sort(), ["at", "attempt", "err", "httpStatus", "ilanNo", "kullaniciKodu", "mode", "outcome", "tasinmazId", "type"].sort());
+    assert.deepStrictEqual(Object.keys(e).sort(), ["api", "at", "attempt", "err", "httpStatus", "ilanNo", "kullaniciKodu", "mode", "outcome", "tasinmazId", "type"].sort());
     assert.strictEqual(e.kullaniciKodu, "11111111…5555"); assert.strictEqual(e.err, "ERR-004"); assert.strictEqual(e.httpStatus, 400);
     const st = w.svc.status(); const sup = st.recent[0].support;
     for (const k of ["Zaman:", "HTTP kodu: 400", "ERR kodu: ERR-004", "kullaniciKodu: 11111111…5555", "tasinmazId: 9990004", "ilanNo: EA1"]) assert.ok(sup.includes(k), k);

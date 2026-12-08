@@ -6,7 +6,7 @@
   <title>Hesabım | İlan AI</title>
   <meta name="description" content="İlanlarınız, mesajlarınız ve hesap bilgileriniz.">
   <meta name="robots" content="noindex, nofollow">
-  <link rel="stylesheet" href="assets/style.css?v=ffe09479">
+  <link rel="stylesheet" href="assets/style.css?v=4ce926b9">
   <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
 </head>
 <body data-page="hesap">
@@ -31,6 +31,8 @@
       <p id="hesapWelcome">İlanlarınız, size gelen mesajlar ve hesap bilgileriniz.</p>
     </div>
 
+    <div class="container" id="eidsReturn" hidden></div>
+
     <div class="container section" id="hesapWrap" style="padding-top:18px;display:none">
       <div class="admin-stats" id="myStats"></div>
       <div id="notifBox" style="margin-top:14px"></div>
@@ -50,8 +52,10 @@
         <div class="detail-card" style="margin-top:12px">
           <table class="spec-table admin-table" id="myTable"></table>
         </div>
-        <p class="notice" style="margin-top:14px">İlan metnini ya da fotoğraflarını değiştirdiğinizde ilan
-        yeniden yönetici onayına düşer; yalnızca fiyat indirimi yaptığınızda ilan yayında kalır.</p>
+        <p class="notice" id="myOut" role="status" style="margin-top:14px" hidden></p>
+        <p class="notice" style="margin-top:14px">Taşınmaz ve araç ilanları, e-Devlet (EİDS) yetki doğrulaması olumlu sonuçlandığında yayınlanır;
+        durumunu bu tablodan izleyebilirsiniz. İlan metnini ya da fotoğraflarını değiştirdiğinizde ilan yeniden incelemeye düşer;
+        yalnızca fiyat indirimi yaptığınızda ilan yayında kalır.</p>
       </div>
 
       <div id="myMessagesTab" style="display:none">
@@ -72,6 +76,25 @@
       </div>
 
       <div id="myProfileTab" style="display:none">
+        <!-- Doğrulamalar: telefon (SMS kodu) → hesap türü / VKN → e-Devlet (EİDS). assets/app.js pageHesap() doldurur. -->
+        <div class="form-card verify-box" id="verifyBox" style="margin-top:12px;max-width:560px">
+          <h2 class="verify-h">Doğrulamalar</h2>
+          <p class="muted verify-lead">Taşınmaz ve araç ilanı yayınlamak için önce telefonunuzu, sonra e-Devlet (EİDS) kimliğinizi doğrulayın.</p>
+          <div class="verify-row" id="vfPhone"></div>
+          <div class="verify-row" id="vfKind">
+            <div class="verify-top"><b>2. Hesap türü</b></div>
+            <div class="form-grid">
+              <div class="full"><label for="uKind">Hesap türü</label>
+                <select id="uKind"><option value="gercek">Gerçek kişi</option><option value="tuzel">Tüzel kişi (şirket)</option></select></div>
+              <div class="full" id="uVknWrap" hidden><label for="uVkn">Vergi kimlik numarası (10 hane)</label>
+                <input id="uVkn" type="text" inputmode="numeric" maxlength="10" autocomplete="off">
+                <small class="kf-hint" id="uVknHint"></small></div>
+              <div class="full"><button class="btn ghost sm" id="uKindSave" type="button">Hesap türünü kaydet</button></div>
+              <div class="full notice" id="uKindOut" role="status" hidden></div>
+            </div>
+          </div>
+          <div class="verify-row" id="vfEids"></div>
+        </div>
         <div class="form-card" style="margin-top:12px;max-width:560px">
           <div class="form-grid">
             <div class="full"><label for="uName">Ad Soyad</label><input id="uName" type="text" maxlength="80"></div>
@@ -125,9 +148,9 @@
     </div>
   </footer>
 
-  <script src="assets/config.js?v=ad94c353"></script>
-  <script src="assets/data.js?v=252e6d1a"></script>
+  <script src="assets/config.js?v=4ff71c16"></script>
+  <script src="assets/data.js?v=0c4a2570"></script>
   <script src="assets/ai.js?v=ff246f47"></script>
-  <script src="assets/app.js?v=f6f8d53b"></script>
+  <script src="assets/app.js?v=6fc0dcea"></script>
 </body>
 </html>
