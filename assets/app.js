@@ -3491,145 +3491,6 @@
     renderCards(grid, AI.rank(list.slice()), "Bu satıcının yayında ilanı bulunmuyor.");
   }
 
-  // ── Değerleme ───────────────────────────────────────────────────────────
-  function pageDegerleme() {
-    fillCitySelect($("#vCity"), false);
-    fillDistrictSelect($("#vDistrict"), $("#vCity").value, false);
-    $("#vCity").addEventListener("change", () => fillDistrictSelect($("#vDistrict"), $("#vCity").value, false));
-    $("#vKind").innerHTML = D.kinds.map((k) => `<option value="${k.kind}">${esc(k.label)}</option>`).join("");
-    $("#vFeatBoxes").innerHTML = Object.keys(C.valuation.features)
-      .map((f) => `<label><input type="checkbox" value="${esc(f)}"> ${esc(f)}</label>`).join("");
-    $("#vBrand").innerHTML = D.brands.map((b) => `<option>${esc(b)}</option>`).join("");
-    $("#vFuel").innerHTML = C.vehicles.fuels.map((x) => `<option>${esc(x)}</option>`).join("");
-    $("#vGear").innerHTML = C.vehicles.gears.map((x) => `<option>${esc(x)}</option>`).join("");
-    function fillVModels() {
-      $("#vModel").innerHTML = D.modelsOf($("#vBrand").value).map((m) => `<option>${esc(m)}</option>`).join("");
-    }
-    fillVModels();
-    $("#vBrand").addEventListener("change", fillVModels);
-
-    function syncSegmentUI() {
-      const seg = $("#vSeg").value;
-      $$(".v-emlak").forEach((el) => { el.style.display = seg === "emlak" ? "" : "none"; });
-      $$(".v-vasita").forEach((el) => { el.style.display = seg === "vasita" ? "" : "none"; });
-      $("#vCatKira").textContent = seg === "vasita" ? "Günlük Kiralama Değeri" : "Kira Değeri (aylık)";
-      $("#vResult").style.display = "none";
-    }
-    $("#vSeg").addEventListener("change", syncSegmentUI);
-    syncSegmentUI();
-
-    $("#vBtn").addEventListener("click", () => {
-      const seg = $("#vSeg").value;
-      const panel = $("#vResult");
-      let p;
-      if (seg === "vasita") {
-        p = {
-          segment: "vasita",
-          brand: $("#vBrand").value, model: $("#vModel").value,
-          year: +$("#vYear").value || 0, km: +$("#vKm").value || 0,
-          fuel: $("#vFuel").value, gear: $("#vGear").value,
-          category: $("#vCat").value,
-        };
-        if (!p.year || p.year < C.vehicles.minYear || p.year > new Date().getFullYear() + 1) {
-          panel.style.display = "block";
-          panel.innerHTML = '<p style="color:var(--over)">Lütfen geçerli bir model yılı girin.</p>';
-          return;
-        }
-      } else {
-        p = {
-          city: $("#vCity").value, district: $("#vDistrict").value,
-          kind: $("#vKind").value, category: $("#vCat").value,
-          m2: +$("#vM2").value || 0, rooms: $("#vRooms").value || null,
-          age: +$("#vAge").value || 0, floorPos: null,
-          features: $$("#vFeatBoxes input:checked").map((i) => i.value),
-        };
-        if (!p.district || !p.m2) {
-          panel.style.display = "block";
-          panel.innerHTML = '<p style="color:var(--over)">Lütfen ilçe ve m² bilgisini girin.</p>';
-          return;
-        }
-      }
-      const est = AI.estimate(p);
-      if (!est) { panel.style.display = "block"; panel.innerHTML = "<p>Bu seçim için piyasa verisi yok.</p>"; return; }
-      const unit = p.category === "kiralik" ? (seg === "vasita" ? " ₺/gün" : " ₺/ay") : " ₺";
-      panel.style.display = "block";
-      panel.innerHTML = `
-        <p style="color:var(--muted)">Yapay zekâ değerleme sonucu (güven: %${est.confidence})</p>
-        <div class="big">${fmt(est.low)} – ${fmt(est.high)}${unit}</div>
-        <p>Orta nokta: <b>${fmt(est.mid)}${unit}</b>${est.perM2 ? ` · Birim değer: <b>${fmt(est.perM2)} ₺/m²</b>` : ""}</p>
-        <ul class="factor-list">${est.factors.map((f) => `<li><span>${esc(f.label)}</span><b>${esc(f.unit ? fmt(f.effect) + " " + f.unit : f.effect)}</b></li>`).join("")}</ul>
-        ${seg === "emlak" ? '<h3 style="margin:18px 0 6px">Bölge fiyat eğilimi</h3><div id="vTrend"></div>' : ""}
-        <p class="notice" style="margin-top:12px">Bu değerleme piyasa ortalamalarına dayalı bir tahmindir; kesin değer için ${seg === "vasita" ? "ekspertiz" : "yerinde ekspertiz"} gerekir.</p>`;
-      if (seg === "emlak") sparkline($("#vTrend"), AI.trend(p.city, p.district), p.city + " / " + p.district);
-      panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    });
-
-    // Kredi hesaplayıcı — kredi türüne göre oran ve vadeler config'ten gelir
-    function syncCreditUI() {
-      const cr = $("#kType").value === "vasita" ? C.credit.vehicle : C.credit;
-      $("#kRate").value = cr.defaultRate;
-      $("#kTerm").innerHTML = cr.terms.map((t, i) =>
-        `<option value="${t}"${i === 1 ? " selected" : ""}>${t >= 12 && t % 12 === 0 ? t / 12 + " yıl (" + t + " ay)" : t + " ay"}</option>`).join("");
-    }
-    $("#kType").addEventListener("change", syncCreditUI);
-    syncCreditUI();
-    $("#kBtn").addEventListener("click", () => {
-      const amount = +$("#kAmount").value || 0;
-      const rate = +$("#kRate").value || 0;
-      const months = +$("#kTerm").value;
-      const out = $("#kOut");
-      if (amount < 10000) { out.innerHTML = '<span style="color:var(--over)">Geçerli bir kredi tutarı girin.</span>'; return; }
-      const m = AI.mortgage(amount, rate, months);
-      out.innerHTML = `Aylık taksit: <b style="font-size:1.3rem;color:var(--primary)">${fmt(Math.round(m.monthly))} ₺</b><br>
-        Toplam geri ödeme: <b>${fmt(Math.round(m.total))} ₺</b> · Toplam faiz: <b>${fmt(Math.round(m.interest))} ₺</b>
-        <p class="notice" style="margin-top:8px">Bilgi amaçlıdır; bankaların güncel oranları farklılık gösterebilir.</p>`;
-    });
-  }
-
-  // ── Asistan ─────────────────────────────────────────────────────────────
-  function pageAsistan() {
-    const box = $("#chatBox"), input = $("#chatText");
-    function push(cls, html) {
-      const d = document.createElement("div");
-      d.className = "msg " + cls;
-      d.innerHTML = html;
-      box.appendChild(d);
-      box.scrollTop = box.scrollHeight;
-      return d;
-    }
-    function botReply(text) {
-      const typing = push("bot", '<span class="typing"><i></i><i></i><i></i></span>');
-      setTimeout(() => {
-        const r = EMLAK.ai.chat(text);
-        let html = esc(r.reply);
-        if (r.listings) {
-          html += r.listings.map((l) => {
-            const info = l.segment === "vasita"
-              ? `${l.year} · ${fmt(l.km)} km${l.fuel ? " · " + l.fuel : ""}`
-              : `${fmt(l.m2)} m²${l.rooms ? " · " + l.rooms : ""}`;
-            return `<a class="mini-card" href="ilan.html?id=${encodeURIComponent(l.id)}">
-            <b>${fmtPrice(l)}</b> — ${esc(l.title)}<br><small>${EMLAK.icon("pin")} ${esc(l.city)} / ${esc(l.district)} · ${esc(info)}</small></a>`;
-          }).join("");
-        }
-        if (r.action) html += `<a class="mini-card" style="text-align:center;font-weight:700;color:var(--primary)" href="${r.action.href}">${esc(r.action.label)} →</a>`;
-        typing.innerHTML = html;
-        box.scrollTop = box.scrollHeight;
-      }, 450 + Math.random() * 500);
-    }
-    function send() {
-      const t = input.value.trim();
-      if (!t) return;
-      push("user", esc(t));
-      input.value = "";
-      botReply(t);
-    }
-    $("#chatSend").addEventListener("click", send);
-    input.addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
-    $$(".chip[data-ask]").forEach((c) => c.addEventListener("click", () => { input.value = c.textContent; send(); }));
-    push("bot", `Merhaba! Ben <b>${esc(C.assistant.name)}</b>, ${esc(C.brand.name)}'nin yapay zekâ asistanıyım. Doğal dille yazın: taşınmaz ya da araç ilanı bulayım, değer tahmin edeyim, kredi hesaplayayım.`);
-  }
-
-  // ── Favoriler ───────────────────────────────────────────────────────────
   function pageFavoriler() {
     const list = D.all().filter((l) => favs().includes(l.id));
     renderCards($("#favGrid"), list, "Henüz favori ilanınız yok. Kartlardaki kalp simgesiyle ekleyebilirsiniz.");
@@ -4171,9 +4032,9 @@
     initLaunchBar();
     const routes = {
       index: pageIndex, ilanlar: pageIlanlar, ilan: pageIlan,
-      "ilan-ver": pageIlanVer, degerleme: pageDegerleme,
+      "ilan-ver": pageIlanVer,
       giris: pageGiris, hesap: pageHesap, magaza: pageMagaza,
-      asistan: pageAsistan, favoriler: pageFavoriler, admin: pageAdmin,
+      favoriler: pageFavoriler, admin: pageAdmin,
     };
     if (routes[page]) routes[page]();
   });
