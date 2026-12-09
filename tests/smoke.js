@@ -459,6 +459,13 @@ const daire = (over) => Object.assign({
     assert.strictEqual((await h("/ilanlar.html", { Host: "www.ilanai.info", "X-Forwarded-Proto": "https" })).s, 200);
     assert.strictEqual((await h("/ilanlar.html", { Host: "baska-site.com", "X-Forwarded-Proto": "http" })).s, 200, "tanınmayan host yönlendirildi");
   });
+  await t("yönetici üye listesi: üye türü, hesap türü, doğrulamalar ve duyuru izni tarihi görünür; şifre/özet/kullanıcı kodu sızmaz", async () => {
+    const r = await post("api/auth/register", { name: "Duyuru Ofisi", email: "duyuru" + stamp + "@ex.com", phone: "05321234567", password: "Sifre12345!", consent: true, userType: "emlak_isletmesi", launchNotify: true }, { "X-Forwarded-For": "6.6.6.6" });
+    const us = (await call("api/admin/users", null, hAdm)).j.users;
+    const u = us.find((x) => x.uid === r.j.user.uid);
+    assert.strictEqual(u.userType, "emlak_isletmesi"); assert.ok(u.launchNotifyAt); assert.strictEqual(u.phoneVerified, false); assert.strictEqual(u.accountKind, "gercek");
+    const txt = JSON.stringify(us); assert.ok(!/scrypt\$|"pass"|eidsKullaniciKodu|vergiNo"/.test(txt), "hassas alan sızdı");
+  });
   await t("yetkisiz yönetici uçları kapalı", async () => {
     assert.strictEqual((await call("api/admin/listings")).s, 401);
     assert.strictEqual((await call("api/admin/users", {}, hS)).s, 401);

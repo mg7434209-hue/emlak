@@ -99,6 +99,60 @@
   }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 
+  // ── Site içi iletişim kutuları (tarayıcının alert/confirm/prompt kutuları yerine) ─────────
+  // EMLAK.ui.notice(metin, tür) bildirim balonu · EMLAK.ui.confirm(metin, {okText, danger}) → Promise<bool>
+  // EMLAK.ui.prompt(başlık, {label, type, minLength, value}) → Promise<string|null>. Metinler esc() ile kaçırılır.
+  const UI = (() => {
+    function notice(text, kind) {
+      const t = document.createElement("div");
+      t.className = "toast" + (kind === "error" ? " toast-err" : "");
+      t.setAttribute("role", kind === "error" ? "alert" : "status");
+      t.innerHTML = `${EMLAK.icon(kind === "error" ? "warn" : "info")} <span>${esc(text)}</span> <button type="button" aria-label="Kapat">${EMLAK.icon("close")}</button>`;
+      document.body.appendChild(t);
+      $("button", t).addEventListener("click", () => t.remove());
+      setTimeout(() => t.remove(), kind === "error" ? 9000 : 6000);
+    }
+    function dialog(o) {
+      return new Promise((resolve) => {
+        const host = document.createElement("div");
+        host.className = "modal-back ui-dialog";
+        host.innerHTML = `<div class="modal-card modal-sm" role="dialog" aria-modal="true" aria-label="${esc(o.title || "Onay")}">
+          ${o.title ? `<div class="modal-head"><b>${esc(o.title)}</b></div>` : ""}
+          ${o.text ? `<p class="cf-text">${esc(o.text)}</p>` : ""}
+          ${o.input ? `<label for="uiIn">${esc(o.input.label || "")}</label><input id="uiIn" type="${o.input.type === "password" ? "password" : "text"}" autocomplete="off" value="${esc(o.input.value || "")}">` : ""}
+          <p class="eids-err" id="uiErr" hidden></p>
+          <div class="cf-actions">
+            <button class="btn${o.danger ? " btn-danger" : ""}" id="uiOk" type="button">${esc(o.okText || "Tamam")}</button>
+            ${o.cancel === false ? "" : '<button class="btn ghost" id="uiNo" type="button">Vazgeç</button>'}
+          </div></div>`;
+        document.body.appendChild(host);
+        const inp = $("#uiIn", host);
+        const done = (v) => { document.removeEventListener("keydown", onKey); host.remove(); resolve(v); };
+        const ok = () => {
+          if (inp) {
+            const v = inp.value;
+            if (o.input.minLength && v.length < o.input.minLength) { const e = $("#uiErr", host); e.hidden = false; e.textContent = "En az " + o.input.minLength + " karakter girin."; inp.focus(); return; }
+            return done(v.trim() ? v : null);
+          }
+          done(true);
+        };
+        const onKey = (e) => { if (e.key === "Escape") done(inp ? null : false); else if (e.key === "Enter" && inp && document.activeElement === inp) ok(); };
+        document.addEventListener("keydown", onKey);
+        $("#uiOk", host).addEventListener("click", ok);
+        if ($("#uiNo", host)) $("#uiNo", host).addEventListener("click", () => done(inp ? null : false));
+        host.addEventListener("click", (e) => { if (e.target === host) done(inp ? null : false); });
+        (inp || $(o.danger ? "#uiNo" : "#uiOk", host) || $("#uiOk", host)).focus();
+      });
+    }
+    return {
+      notice,
+      confirm: (text, o) => dialog(Object.assign({ text, okText: "Evet" }, o || {})),
+      prompt: (title, o) => dialog(Object.assign({ title, okText: "Kaydet", input: o || {} }, o && o.text ? { text: o.text } : {})),
+    };
+  })();
+  window.EMLAK = window.EMLAK || {};
+  EMLAK.ui = UI;
+
   // ── EİDS ortak yardımcıları (hesabım, ilan ver, ilan detayı, yönetim) ──
   // Güvenli JSON isteği: uç henüz yoksa (404) ya da yanıt JSON değilse HATA FIRLATMAZ.
   async function safeJson(url, opts) {
@@ -625,7 +679,7 @@
           btn.disabled = false; btn.textContent = "Değişiklikleri Kaydet";
           return;
         }
-        if (r && r.photoWarning) alert(r.photoWarning);
+        if (r && r.photoWarning) UI.notice(r.photoWarning, "error");
         close(); // kaydeden taraf (panel / hesabım) listeyi kendisi tazeler
       } catch (e) {
         const out = $("#eOut"); // pencere kapandıysa uyarı yazacak yer kalmaz
@@ -1375,7 +1429,7 @@
         ssBtn.disabled = true; ssBtn.textContent = "Kaydediliyor…";
         const r = await A.saveSearch(name, qs);
         ssBtn.innerHTML = EMLAK.icon("bell") + (r && r.ok ? " Kaydedildi" : " Aramayı Kaydet");
-        if (r && r.error) alert(r.error);
+        if (r && r.error) UI.notice(r.error, "error");
         ssBtn.disabled = !(r && r.error);
       });
     }
@@ -1737,8 +1791,8 @@
       $("#statLine").innerHTML = statHTML();
     });
     const rmBtn = $("#removeBtn", root);
-    if (rmBtn) rmBtn.addEventListener("click", () => {
-      if (confirm("Bu ilan kalıcı olarak kaldırılacak. Emin misiniz?")) {
+    if (rmBtn) rmBtn.addEventListener("click", async () => {
+      if (await UI.confirm("Bu ilan kalıcı olarak kaldırılacak. Emin misiniz?", { okText: "Kaldır", danger: true })) {
         D.removeUserListing(l.id);
         location.href = "ilanlar.html";
       }
@@ -2875,7 +2929,7 @@
         } else if (b.dataset.a === "tg") {
           if (it.selected) { it.selected = false; it.cover = false; it.pos = 1000; it.reason = it.reason || "Sizin tarafınızdan çıkarıldı"; reorder(sel.filter((x) => x !== it)); }
           else {
-            if (sel.length >= UP_MAX) { alert(`En fazla ${UP_MAX} fotoğraf seçilebilir; önce birini çıkarın.`); return; }
+            if (sel.length >= UP_MAX) { UI.notice(`En fazla ${UP_MAX} fotoğraf seçilebilir; önce birini çıkarın.`, "error"); return; }
             it.selected = true; it.reason = ""; sel.push(it); reorder(sel);
           }
         } else if (b.dataset.a === "ba") {
@@ -3290,9 +3344,9 @@
         const l = listings.find((x) => x.id === btn.dataset.id);
         if (!l) return;
         if (btn.dataset.my === "remove") {
-          if (!confirm("İlan kalıcı olarak silinecek. Emin misiniz?")) return;
+          if (!(await UI.confirm("İlan kalıcı olarak silinecek. Emin misiniz?", { okText: "Sil", danger: true }))) return;
           const r = await A.myAction(l.id, "remove");
-          if (r && r.error) alert(r.error);
+          if (r && r.error) UI.notice(r.error, "error");
           refresh();
           return;
         }
@@ -3352,7 +3406,7 @@
         const r = await A.myReply(m.mid, t);
         send.disabled = false;
         if (r && r.ok) { m.thread = r.thread; renderMessages(); }
-        else alert((r && r.error) || "Gönderilemedi.");
+        else UI.notice((r && r.error) || "Gönderilemedi.", "error");
       });
     }
     async function openConvo(mid) {
@@ -3397,7 +3451,7 @@
         A.searchAction(a2.dataset.seen, "seen"); // sonuçlar açıldı → "yeni" sayacı sıfırlanır
       }));
       $$("#mySearchTable [data-search]").forEach((b2) => b2.addEventListener("click", async () => {
-        if (!confirm("Kayıtlı arama silinsin mi?")) return;
+        if (!(await UI.confirm("Kayıtlı arama silinsin mi?", { okText: "Sil", danger: true }))) return;
         await A.searchAction(b2.dataset.search, "remove");
         refresh();
       }));
@@ -3678,7 +3732,7 @@
       $$("#adminTable [data-eids-open]").forEach((a) => a.addEventListener("click", async (e) => {
         e.preventDefault();
         const r = await fetch("api/listing/eids-doc?id=" + encodeURIComponent(a.dataset.eidsOpen), { headers: { "X-Admin-Token": adminToken(), "X-User-Token": A.token() } });
-        if (!r.ok) { alert("Belge açılamadı."); return; }
+        if (!r.ok) { UI.notice("Belge açılamadı.", "error"); return; }
         const url = URL.createObjectURL(await r.blob()); window.open(url, "_blank"); setTimeout(() => URL.revokeObjectURL(url), 60000);
       }));
       $$("#adminTable [data-act]").forEach((b) => b.addEventListener("click", async () => {
@@ -3692,11 +3746,11 @@
         }
         const l0 = rows.find((x) => x.id === id);
         if (act === "reject" && l0 && l0.status === "active" &&
-            !confirm("İlan yayından kaldırılacak ve ziyaretçilere görünmeyecek. Emin misiniz?")) return;
-        if (act === "remove" && !confirm("İlan kalıcı olarak silinecek. Emin misiniz?")) return;
+            !(await UI.confirm("İlan yayından kaldırılacak ve ziyaretçilere görünmeyecek. Emin misiniz?", { okText: "Yayından kaldır", danger: true }))) return;
+        if (act === "remove" && !(await UI.confirm("İlan kalıcı olarak silinecek. Emin misiniz?", { okText: "Sil", danger: true }))) return;
         try {
           const r = await api("api/admin/action", { method: "POST", body: JSON.stringify({ id, action: act }) });
-          if (r && r.error) alert(r.error);
+          if (r && r.error) UI.notice(r.error, "error");
         } catch (e) { /* 401 → giriş ekranına döner */ }
         refresh().catch(() => {});
       }));
@@ -3721,7 +3775,7 @@
           </td></tr>`).join("")
           : '<tr><td colspan="3" style="text-align:center;color:var(--muted);padding:24px">Henüz mesaj yok.</td></tr>');
       $$("#msgTable [data-msg]").forEach((b) => b.addEventListener("click", async () => {
-        if (b.dataset.mact === "remove" && !confirm("Mesaj silinecek. Emin misiniz?")) return;
+        if (b.dataset.mact === "remove" && !(await UI.confirm("Mesaj silinecek. Emin misiniz?", { okText: "Sil", danger: true }))) return;
         try {
           await api("api/admin/message", { method: "POST", body: JSON.stringify({ id: b.dataset.msg, action: b.dataset.mact }) });
         } catch (e) { /* 401 */ }
@@ -3730,14 +3784,36 @@
     }
 
     // ── Üyeler ───────────────────────────────────────────────────────────
-    function renderUsers() {
+    const UTYPE = { bireysel: "Bireysel", emlak_isletmesi: "Emlak işletmesi", galeri: "Galeri" };
+    function filteredUsers() {
       const q = $("#userSearch").value.trim().toLocaleLowerCase("tr");
-      const list = users.filter((u) => !q ||
-        (u.name || "").toLocaleLowerCase("tr").includes(q) || (u.email || "").includes(q));
+      const f = $("#userFilter") ? $("#userFilter").value : "";
+      return users.filter((u) => (!q || (u.name || "").toLocaleLowerCase("tr").includes(q) || (u.email || "").includes(q)) &&
+        (!f || (f === "notify" ? !!u.launchNotifyAt : f === "eids" ? !!(u.eids && u.eids.verified) : (u.userType || "bireysel") === f)));
+    }
+    function userBadges(u) {
+      const b = [`<span class="chip" style="padding:2px 8px">${esc(UTYPE[u.userType] || "Bireysel")}${u.accountKind === "tuzel" ? " · tüzel" : ""}</span>`];
+      if (u.phoneVerified) b.push(`<span class="chip" style="padding:2px 8px">${EMLAK.icon("phone")} doğrulandı</span>`);
+      if (u.eids && u.eids.verified) b.push(`<span class="chip eids-chip" style="padding:2px 8px">${EMLAK.icon("shield")} EİDS</span>`);
+      if (u.launchNotifyAt) b.push(`<span class="chip" style="padding:2px 8px" title="Açık rıza: ${esc(new Date(u.launchNotifyAt).toLocaleString("tr-TR"))}">${EMLAK.icon("bell")} duyuru izni</span>`);
+      return b.join(" ");
+    }
+    // CSV: Excel'in formül olarak çalıştırmasın diye = + - @ ile başlayan hücreler ' ile kaçırılır
+    function usersCsv(list) {
+      const cell = (v) => { let s = String(v == null ? "" : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+      const d = (v) => (v ? new Date(v).toLocaleString("tr-TR") : "");
+      const rows = [["Ad Soyad", "E-posta", "Telefon", "Üye türü", "Hesap türü", "Telefon doğrulandı", "EİDS kimliği", "Duyuru izni (açık rıza tarihi)", "Kayıt", "Son giriş", "İlan", "Durum"]]
+        .concat(list.map((u) => [u.name, u.email, u.phone && u.phone.display, UTYPE[u.userType] || "Bireysel", u.accountKind === "tuzel" ? "Tüzel" : "Gerçek",
+          u.phoneVerified ? "Evet" : "Hayır", u.eids && u.eids.verified ? "Evet" : "Hayır", d(u.launchNotifyAt), d(u.created), d(u.lastLogin), u.listings, u.banned ? "Askıda" : "Aktif"]));
+      return "\ufeff" + rows.map((r) => r.map(cell).join(";")).join("\r\n");
+    }
+    function renderUsers() {
+      const list = filteredUsers();
       $("#userCount").textContent = list.length + " üye";
       $("#userTable").innerHTML = '<tr><th>Üye</th><th>İlan</th><th>Durum</th><th style="text-align:right">İşlem</th></tr>' +
         (list.length ? list.map((u) => `<tr>
           <td><b>${esc(u.name)}</b>${u.role === "admin" ? ' <span class="chip" style="padding:2px 8px">yönetici</span>' : ""}<br>
+            <span class="user-badges">${userBadges(u)}</span><br>
             <small style="color:var(--muted)"><a href="mailto:${esc(u.email)}">${esc(u.email)}</a>${u.phone && u.phone.display ? " · " + esc(u.phone.display) : ""}<br>
             Kayıt: ${new Date(u.created).toLocaleDateString("tr-TR")}${u.lastLogin ? " · Son giriş: " + new Date(u.lastLogin).toLocaleDateString("tr-TR") : ""}</small></td>
           <td>${fmt(u.listings)}</td>
@@ -3753,15 +3829,15 @@
         const act = b.dataset.uact;
         let value;
         if (act === "password") {
-          value = prompt("Bu üye için yeni şifre (en az 8 karakter):");
+          value = await UI.prompt("Yeni şifre ata", { label: "Bu üye için yeni şifre (en az 8 karakter)", type: "password", minLength: 8 });
           if (!value) return;
         }
-        if (act === "admin" && !confirm("Bu üyeye YÖNETİCİ yetkisi verilecek: ilanları onaylayabilir, silebilir ve üyeleri yönetebilir. Emin misiniz?")) return;
-        if (act === "remove" && !confirm("Üye ve TÜM ilanları kalıcı olarak silinecek. Emin misiniz?")) return;
+        if (act === "admin" && !(await UI.confirm("Bu üyeye YÖNETİCİ yetkisi verilecek: ilanları yayından kaldırabilir, silebilir ve üyeleri yönetebilir. Emin misiniz?", { okText: "Yönetici yap", danger: true }))) return;
+        if (act === "remove" && !(await UI.confirm("Üye ve TÜM ilanları kalıcı olarak silinecek. Emin misiniz?", { okText: "Sil", danger: true }))) return;
         try {
           const r = await api("api/admin/user", { method: "POST", body: JSON.stringify({ id: b.dataset.user, action: act, value }) });
-          if (r && r.error) alert(r.error);
-          else if (act === "password") alert("Yeni şifre atandı. Üyeye güvenli bir kanaldan iletin.");
+          if (r && r.error) UI.notice(r.error, "error");
+          else if (act === "password") UI.notice("Yeni şifre atandı. Üyeye güvenli bir kanaldan iletin.");
         } catch (e) { /* 401 */ }
         refresh().catch(() => {});
       }));
@@ -3917,13 +3993,23 @@
             <button class="btn ghost sm" data-rep="reject" data-id="${esc(r.rid)}" style="color:var(--over);border-color:var(--over)">Yayından Kaldır</button>` : ""}</td></tr>`).join("")
           : '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:24px">Şikayet yok.</td></tr>');
       $$("#repTable [data-rep]").forEach((bt) => bt.addEventListener("click", async () => {
-        if (bt.dataset.rep === "reject" && !confirm("İlan yayından kaldırılacak. Emin misiniz?")) return;
+        if (bt.dataset.rep === "reject" && !(await UI.confirm("İlan yayından kaldırılacak. Emin misiniz?", { okText: "Yayından kaldır", danger: true }))) return;
         const r = await api("api/admin/report", { method: "POST", body: JSON.stringify({ rid: bt.dataset.id, action: bt.dataset.rep }) });
-        if (r && r.error) alert(r.error);
+        if (r && r.error) UI.notice(r.error, "error");
         refresh();
       }));
     }
     $("#userSearch").addEventListener("input", renderUsers);
+    if ($("#userFilter")) $("#userFilter").addEventListener("change", renderUsers);
+    if ($("#userCsv")) $("#userCsv").addEventListener("click", () => {
+      const list = filteredUsers();
+      if (!list.length) { UI.notice("İndirilecek üye yok.", "error"); return; }
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([usersCsv(list)], { type: "text/csv;charset=utf-8" }));
+      a.download = "ilanai-uyeler-" + new Date().toISOString().slice(0, 10) + ".csv";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    });
 
     $("#adminFilter").addEventListener("change", render);
     $("#adminSearch").addEventListener("input", render);
@@ -3997,14 +4083,14 @@
       const file = e.target.files && e.target.files[0];
       e.target.value = "";
       if (!file) return;
-      if (!confirm("Yedekteki ilanlar mevcut ilan listesinin YERİNE yüklenecek (mevcut liste önce sunucuda yedeklenir). Devam edilsin mi?")) return;
+      if (!(await UI.confirm("Yedekteki ilanlar mevcut ilan listesinin YERİNE yüklenecek (mevcut liste önce sunucuda yedeklenir). Devam edilsin mi?", { okText: "Yükle", danger: true }))) return;
       try {
         const parsed = JSON.parse(await file.text());
         const listings = Array.isArray(parsed) ? parsed : parsed.listings;
         const r = await api("api/admin/import", { method: "POST", body: JSON.stringify({ listings }) });
-        if (r && r.error) alert(r.error);
-        else alert(r.count + " ilan geri yüklendi. Önceki " + r.before + " ilanın yedeği sunucuda saklandı (backups/" + r.backup + ").");
-      } catch (err) { alert("Yedek dosyası okunamadı."); }
+        if (r && r.error) UI.notice(r.error, "error");
+        else UI.notice(r.count + " ilan geri yüklendi. Önceki " + r.before + " ilanın yedeği sunucuda saklandı (backups/" + r.backup + ").");
+      } catch (err) { UI.notice("Yedek dosyası okunamadı.", "error"); }
       refresh().catch(() => {});
     });
     const isAdminUser = () => ((A.user() || {}).role === "admin");

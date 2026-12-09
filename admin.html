@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Yönetim Paneli | İlan AI</title>
   <meta name="robots" content="noindex, nofollow">
-  <link rel="stylesheet" href="assets/style.css?v=4ce926b9">
+  <link rel="stylesheet" href="assets/style.css?v=0c4a4d8b">
   <link rel="stylesheet" href="assets/ihale.css?v=a0577032">
   <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
 </head>
@@ -137,11 +137,24 @@
       <div id="tabUsers" style="display:none">
         <div class="toolbar" style="margin-top:12px">
           <span class="count" id="userCount"></span>
-          <input id="userSearch" type="search" placeholder="Ad / e-posta ara" style="width:auto">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <input id="userSearch" type="search" placeholder="Ad / e-posta ara" style="width:auto">
+            <select id="userFilter" aria-label="Üye süzgeci" style="width:auto">
+              <option value="">Tüm üyeler</option>
+              <option value="emlak_isletmesi">Emlak işletmeleri</option>
+              <option value="galeri">Galeriler</option>
+              <option value="bireysel">Bireysel</option>
+              <option value="notify">Duyuru izni verenler</option>
+              <option value="eids">EİDS kimliği doğrulanmış</option>
+            </select>
+            <button class="btn ghost sm" id="userCsv" type="button">CSV indir</button>
+          </div>
         </div>
         <div class="detail-card" style="margin-top:12px">
           <table class="spec-table admin-table" id="userTable"></table>
         </div>
+        <p class="notice" style="margin-top:14px">CSV dosyası kişisel veri içerir (KVKK): yalnız işletme içinde, amacına uygun kullanın ve
+        işiniz bitince silin. Duyuru e-postası yalnız "Duyuru izni verenler"e (açık rıza) gönderilebilir; ticari ileti için İYS kaydı gerekir.</p>
         <p class="notice" style="margin-top:14px">Üye silindiğinde o üyeye ait tüm ilanlar ve fotoğrafları da silinir.
         Şifresini unutan üyeye panelden geçici şifre atayabilirsiniz.</p>
       </div>
@@ -198,7 +211,7 @@
   <script src="assets/config.js?v=4ff71c16"></script>
   <script src="assets/data.js?v=0c4a2570"></script>
   <script src="assets/ai.js?v=ff246f47"></script>
-  <script src="assets/app.js?v=286bfd33"></script>
-  <script src="assets/ihale.js?v=afb3b506"></script>
+  <script src="assets/app.js?v=baa94489"></script>
+  <script src="assets/ihale.js?v=c003df0a"></script>
 </body>
 </html>

@@ -35,7 +35,7 @@
     if (A && A.token && A.token()) headers["X-User-Token"] = A.token();
     if (admin) { const t = sessionStorage.getItem("emlakai.adminToken"); if (t) headers["X-Admin-Token"] = t; }
     const r = await fetch("api/auction/doc?id=" + encodeURIComponent(aid) + "&key=" + encodeURIComponent(key), { headers });
-    if (!r.ok) { alert("Belge açılamadı."); return; }
+    if (!r.ok) { E.ui.notice("Belge açılamadı.", "error"); return; }
     const url = URL.createObjectURL(await r.blob());
     window.open(url, "_blank");
     setTimeout(() => URL.revokeObjectURL(url), 60000);
@@ -235,7 +235,7 @@
       if (bid) bid.onclick = async () => {
         if (busy) return; busy = true; bid.disabled = true;
         const amount = parseInt(($("#aucAmt").value || "").replace(/\D/g, ""), 10) || 0;
-        if (!confirm(money(amount) + " teklif vermek istediğinize emin misiniz? Teklif geri alınamaz.")) { busy = false; bid.disabled = false; return; }
+        if (!(await E.ui.confirm(money(amount) + " teklif vermek istediğinize emin misiniz? Teklif geri alınamaz.", { okText: "Teklif ver" }))) { busy = false; bid.disabled = false; return; }
         const r = await post("api/auction/bid", { id, amount });
         busy = false;
         flash = r.__ok ? (r.extended ? "Teklifiniz alındı. Süre uzatıldı." : "Teklifiniz alındı.") : (r.error || "Teklif verilemedi.");
@@ -362,15 +362,15 @@
         const value = parseInt(($("#val-" + aid).value || "").replace(/\D/g, ""), 10) || 0;
         const ids = $$('[data-comp="' + aid + '"]:checked', root).map((x) => x.value);
         const r = await post("api/admin/auction", { aid, action: "set-value", value, ids, note: $("#vnote-" + aid).value }, true);
-        if (!r.__ok) alert(r.error || "Kaydedilemedi."); else draw();
+        if (!r.__ok) E.ui.notice(r.error || "Kaydedilemedi.", "error"); else draw();
       }));
       $$("[data-view]", root).forEach((b) => (b.onclick = () => { const [x, k] = b.dataset.view.split("|"); openDoc(x, k, true); }));
       $$("[data-a]", root).forEach((b) => (b.onclick = async () => {
         let note = "";
-        if (b.dataset.a === "reject-docs") { note = prompt("Satıcıya gösterilecek not (hangi belge eksik/yetersiz?)", "") || ""; if (!note) return; }
-        else if (!confirm("Bu işlemi onaylıyor musunuz?")) return;
+        if (b.dataset.a === "reject-docs") { note = (await E.ui.prompt("Belgeleri geri gönder", { label: "Satıcıya gösterilecek not (hangi belge eksik/yetersiz?)" })) || ""; if (!note) return; }
+        else if (!(await E.ui.confirm("Bu işlemi onaylıyor musunuz?"))) return;
         const r = await post("api/admin/auction", { aid: b.dataset.id, action: b.dataset.a, uid: b.dataset.u, note }, true);
-        if (!r.__ok) alert(r.error || "İşlem başarısız.");
+        if (!r.__ok) E.ui.notice(r.error || "İşlem başarısız.", "error");
         draw();
       }));
     };

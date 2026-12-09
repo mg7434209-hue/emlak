@@ -178,7 +178,6 @@ process.on("SIGINT", () => { flushListings(); process.exit(0); });
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
 const AVATAR_DIR = path.join(DATA_DIR, "avatars");     // profil fotoğrafları (ilan fotoğrafı süpürücüsünden ayrı)
 const EIDS_DIR = path.join(DATA_DIR, "eids-docs");     // e-Devlet (EİDS) izin belgeleri — HERKESE AÇIK DEĞİL
-const EIDS_DOC_MAX = 3 * 1048576;
 const isOfisEmlak = (l) => (l.segment || "emlak") === "emlak" && !!(l.seller && l.seller.type === "ofis");
 const eidsExpired = (e) => !e || !(Date.parse(e.expires + "T23:59:59Z") > Date.now());
 // ESKİ elle izin belgesi akışı (5 Kas 2026) yeni ilanlarda KALDIRILDI; eski kayıtlar (`listing.eids`, EIDS_DIR) okunur ve saklanır.
@@ -1531,6 +1530,7 @@ async function handleApi(req, res, urlPath) {
       users: USERS.map((u) => Object.assign(publicUser(u), {
         created: u.created, lastLogin: u.lastLogin || null, banned: !!u.banned,
         listings: LISTINGS.filter((l) => l.ownerId === u.uid).length,
+        launchNotifyAt: u.launchNotify && u.launchNotify.at ? u.launchNotify.at : null,   // açık rıza tarihi (duyuru izni)
       })),
     });
   }
