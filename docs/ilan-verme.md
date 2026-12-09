@@ -81,7 +81,10 @@ sırasız bırakır (en çok `config.studio.maxInputPhotos`):
   temizler (telefon, bağlantı, emoji, BÜYÜK HARF, "kaçırmayın" atılır; alanlara
   zaten giren cümle notlara GİRMEZ). `analyzePhoto` ışık/kontrast/netlik
   (Laplace)/çözünürlük/renk kayması ölçer, belge-ekran görüntüsü yakalar,
-  dHash üretir. `pickPhotos` belgeyi ve benzer kareyi (`dupDistance`) ayıklar,
+  dHash üretir. BELGE TESPİTİ (9 Ara 2026): eski kural (beyaz + soluk) e-Devlet tapu ekranını kaçırıyordu; artık ORTA bölgede
+  (kenar bantları hariç) düz zemin oranı `flatC` + metin kenarı oranı `edgeC`, PNG ve telefon ekranı oranı da bakılır. Sentetik denemede
+  tapu ekranı (açık/koyu, PNG/JPEG) yakalandı; boş beyaz oda, patlak gökyüzü, kenar bantlı ve PNG fotoğraf elenmedi. Eşikler gerçek
+  fotoğraflarla ince ayar isteyebilir; belge sanılan kare kullanıcı tarafından yeniden dahil edilebilir. `pickPhotos` belgeyi ve benzer kareyi (`dupDistance`) ayıklar,
   en iyi `upload.maxPhotos` kareyi seçer, kapak + sahne sırası verir.
   `enhancePhoto` seviye + yarım beyaz dengesi + gama + canlılık + hafif
   keskinleştirme yapar (DOĞAL kalsın; abartılı HDR güveni düşürür).
