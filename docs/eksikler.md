@@ -1,4 +1,8 @@
-# İlan AI — eksikler ve iş listesi (16 Kas 2026)
+# İlan AI — eksikler ve iş listesi (16 Kas 2026; durum 9 Ara 2026)
+
+> 9 Ara 2026 itibarıyla YAPILDI: A1–A3, B1–B4, C1–C2 (KVKK/çerez/koşullar, 8 Ara; hukukçu onayı bekliyor), D1–D3 (CLAUDE.md bölündü,
+> README, ölü kod), E3, F1 (üyeler sekmesi + CSV), F2 (site içi pencereler), F3a-b (ihaleye çıkar, bitiş bildirimi), F5a (belge tespiti), G1 (`npm run test:ui`).
+> AÇIK: E1–E2 (sayaç tabanı, örnek ilan sayıları — kullanıcı kararı), F4 (mobil menü ölçümü), F5b-c, H başlığı (kullanıcı işleri).
 
 > Bu liste başka bir oturumun (Sonnet) sırayla uygulaması için yazıldı.
 > Her madde kendi başına yapılabilir. Satır numaraları yaklaşıktır; önce `grep` ile doğrula.

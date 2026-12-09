@@ -175,7 +175,10 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
 ## Çalıştırma & test (commit öncesi)
 - `npm test` = `tests/smoke.js` (sunucuyu geçici veriyle açar) + `tests/eids.test.js` + `tests/identity.test.js` + `tests/arac.test.js`. Birleştirmeden önce yeşil.
 - `npm run build` → SEO çıktıları + varlık damgaları; `npm start` → build + sunucu (http://localhost:3000).
-- Görsel değişiklikte Playwright ile açık/koyu tema, 1280 ve 390 px (kontrast ≥ 4,5:1).
+- `npm test` ayrıca `tests/ihale.test.js`. Arayüz: `npm run test:ui` (`tests/ui.test.js`, Playwright; yoksa atlanır) — sayfalar açık/koyu ×
+  1280/390 px hatasız ve taşmasız, OTP → e-Devlet → EİDS yayını + rozet, TB hata metni, yönetim (Yayınla yok, Yetki düştü), üye CSV,
+  tarayıcı alert/confirm/prompt kutusunun HİÇ açılmaması (yeni kod `EMLAK.ui.notice/confirm/prompt` kullanır), belge tespiti.
+- Görsel değişiklikte ayrıca ekran görüntüsüyle bak (kontrast ≥ 4,5:1).
 
 ## Ayrıntılı belgeler
 - EİDS, SMS-OTP, yayın kuralı, ENV listesi: @docs/eids.md (kurulum sözleşmesi: `docs/eids-sozlesme.md`)
