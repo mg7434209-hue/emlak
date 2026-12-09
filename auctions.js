@@ -77,7 +77,24 @@ function create(ctx) {
       if (d.status !== "paid") return;
       d.status = top && uid === top.uid && reserveMet ? "applied_pending" : "refund_due";
     });
+    notifyEnded(a, top, reserveMet);
     return true;
+  }
+  // İhale bitince site içi bildirim (e-posta yok: SMTP yok). Tutar kazanana ve satıcıya; kaybedenlere yalnız teminat iadesi.
+  function notifyEnded(a, top, reserveMet) {
+    if (!ctx.notify) return;
+    const send = (uid, title, text) => { try { if (uid) ctx.notify(uid, { type: "ihale", title, text, ilanId: a.listingId }); } catch (e) { /* bildirim akışı durdurmaz */ } };
+    const tl = (n) => new Intl.NumberFormat("tr-TR").format(n) + " ₺";
+    const due = a.result && a.result.payDeadline ? new Date(a.result.payDeadline).toLocaleDateString("tr-TR") : "";
+    if (top && reserveMet) {
+      send(top.uid, "İhaleyi kazandınız", "“" + a.title + "” ihalesini " + tl(top.amount) + " teklifle kazandınız. Kalan bedeli " + due + " tarihine kadar ödeyip devri tamamlayın; ödenmezse teminat irat kaydedilir.");
+      send(a.ownerId, "İhaleniz sonuçlandı", "“" + a.title + "” ihalesi " + tl(top.amount) + " ile sonuçlandı. Alıcının kalan bedeli ödeme son günü: " + due + ".");
+    } else {
+      send(a.ownerId, "İhaleniz satışsız bitti", "“" + a.title + "” ihalesi " + (top ? "asgari fiyata ulaşmadan" : "teklif almadan") + " sona erdi.");
+    }
+    Object.keys(a.deposits).forEach((uid) => {
+      if (a.deposits[uid].status === "refund_due") send(uid, "İhale sona erdi", "“" + a.title + "” ihalesi sona erdi. Teminatınız iade edilecek.");
+    });
   }
   function tick() {
     let changed = false;

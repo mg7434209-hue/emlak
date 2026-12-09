@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node build-seo.js",
     "start": "node build-seo.js && node visitor-server.js",
-    "test": "node tests/smoke.js && node tests/eids.test.js && node tests/identity.test.js && node tests/arac.test.js"
+    "test": "node tests/smoke.js && node tests/eids.test.js && node tests/identity.test.js && node tests/arac.test.js && node tests/ihale.test.js"
   },
   "engines": {
     "node": ">=18"

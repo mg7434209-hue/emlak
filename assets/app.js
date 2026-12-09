@@ -3327,6 +3327,8 @@
             <td class="my-state">${es && es.state === "ONAYLI" && l.status === "active" ? "" : `<span style="color:${sc};font-weight:700">${sl}</span>`}${eidsStateHTML(l)}</td>
             <td style="text-align:right" class="my-acts">
               ${eidsAct ? `<button class="btn sm" data-eids-act="${eidsAct[0]}" data-id="${esc(l.id)}" type="button">${esc(eidsAct[1])}</button>` : ""}
+              ${l.status === "active" && (l.segment || "emlak") !== "diger" && !(window.EMLAK_STATUS && window.EMLAK_STATUS.publishEnabled === false)
+                ? `<a class="btn ghost sm" href="ihale-olustur.html?ilan=${encodeURIComponent(l.id)}">${EMLAK.icon("gavel")} İhaleye çıkar</a>` : ""}
               <button class="btn ghost sm" data-my="edit" data-id="${esc(l.id)}">Düzenle</button>
               <button class="btn ghost sm" data-my="remove" data-id="${esc(l.id)}" style="color:var(--over);border-color:var(--over)">Sil</button>
             </td></tr>`;

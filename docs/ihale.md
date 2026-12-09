@@ -37,3 +37,6 @@ Sayfalar: `ihaleler.html` (liste) · `ihale.html?id=` (canlı detay, 2,5 sn yokl
   öneri değer çıkar; yönetici emsalleri işaretleyip "Değeri onayla" der (`verifiedValue`, `comps` anlık görüntüsü).
   Değer onaylanmadan ihale yayına girmez. Herkese "Gerçek değer ✓ Yönetici onaylı" + dayandığı emsal ilan bağlantıları
   yayınlanır; indirim yüzdesi onaylı değerden hesaplanır. Emsal yoksa yönetici elle girer. Ekspertiz DEĞİLDİR.
+- BİLDİRİM (9 Ara 2026): ihale bitince (`settle` → `notifyEnded`) site içi bildirim gider: kazanana tutar + kalan bedel son günü,
+  satıcıya sonuç (ya da satışsız bitti), teminatı iade edilecek katılımcılara iade notu. Başkasının teklif tutarı bildirime girmez.
+  E-posta yok (SMTP yok). Hesabım › İlanlarım'da yayındaki ilan için "İhaleye çıkar" (`ihale-olustur.html?ilan=<id>`). Test: `tests/ihale.test.js`.

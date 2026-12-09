@@ -605,6 +605,7 @@ const AUCTIONS = require("./auctions.js").create({
   listing: (id) => LISTINGS.find((x) => x.id === id),
   listings: () => LISTINGS,
   publishEnabled: () => PUBLISH_ENABLED,
+  notify: (uid, n) => pushNotification(uid, n),
 });
 
 // ── EİDS Taşınmaz API V2.3 (mock/live) + arka plan servisi: eids/ ──────────
