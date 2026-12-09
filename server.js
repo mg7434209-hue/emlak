@@ -178,42 +178,10 @@ process.on("SIGINT", () => { flushListings(); process.exit(0); });
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
 const AVATAR_DIR = path.join(DATA_DIR, "avatars");     // profil fotoğrafları (ilan fotoğrafı süpürücüsünden ayrı)
 const EIDS_DIR = path.join(DATA_DIR, "eids-docs");     // e-Devlet (EİDS) izin belgeleri — HERKESE AÇIK DEĞİL
-const EIDS_DOC_MAX = 3 * 1048576;
-const EIDS_BODY = 5 * 1048576;                          // ilan gövdesine eklenen belge payı (base64)
 const isOfisEmlak = (l) => (l.segment || "emlak") === "emlak" && !!(l.seller && l.seller.type === "ofis");
 const eidsExpired = (e) => !e || !(Date.parse(e.expires + "T23:59:59Z") > Date.now());
-// Emlak OFİSİ ilanı: taşınmaz sahibi e-Devlet'ten (Ticaret Bakanlığı EİDS) ofise ilan yayınlama izni verir.
-// İlan AI EİDS'e bağlı DEĞİLDİR: beyan + izin bitiş tarihi + izin ekranı belgesi alınır, yönetici inceler.
-function eidsFrom(raw, prev, id) {
-  raw = raw && typeof raw === "object" ? raw : {};
-  if (raw.confirmed !== true) return { error: "Emlak ofisi ilanı için taşınmaz sahibinin e-Devlet'ten (EİDS) ilan yayınlama izni verdiğini onaylamanız gerekir." };
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(raw.expires || ""));
-  const exp = m ? Date.parse(raw.expires + "T23:59:59Z") : NaN;
-  if (!Number.isFinite(exp) || exp < Date.now()) return { error: "EİDS izin bitiş tarihi geçerli ve ileri bir tarih olmalı (izin süresi dolmuşsa e-Devlet'ten uzatılmalı)." };
-  if (exp > Date.now() + 3 * 365 * 86400000) return { error: "EİDS izin bitiş tarihi en fazla 3 yıl sonrası olabilir." };
-  let doc = prev && prev.doc;
-  if (raw.docData) {
-    const dm = /^data:(application\/pdf|image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(raw.docData));
-    if (!dm) return { error: "EİDS izin belgesi PDF, JPG, PNG ya da WEBP olmalı." };
-    const buf = Buffer.from(dm[2], "base64");
-    if (!buf.length || buf.length > EIDS_DOC_MAX) return { error: "EİDS izin belgesi en fazla 3 MB olmalı." };
-    const sig = buf.slice(0, 4).toString("latin1");
-    const okSig = (dm[1] === "application/pdf" && sig.startsWith("%PDF")) || (dm[1] === "image/png" && buf[0] === 0x89 && sig.slice(1, 4) === "PNG") ||
-      (dm[1] === "image/jpeg" && buf[0] === 0xff && buf[1] === 0xd8) || (dm[1] === "image/webp" && sig === "RIFF");
-    if (!okSig) return { error: "EİDS izin belgesinin içeriği seçilen biçimle uyuşmuyor." };
-    try {
-      fs.mkdirSync(EIDS_DIR, { recursive: true });
-      const ext = { "application/pdf": ".pdf", "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp" }[dm[1]];
-      const file = id + "-eids-" + crypto.randomBytes(3).toString("hex") + ext;
-      fs.writeFileSync(path.join(EIDS_DIR, file), buf);
-      if (doc && doc.file) { try { fs.unlinkSync(path.join(EIDS_DIR, path.basename(doc.file))); } catch (e) { /* yok */ } }
-      doc = { file, mime: dm[1], name: str(raw.docName, 80) || file, at: new Date().toISOString() };
-    } catch (e) { return { error: "İzin belgesi kaydedilemedi, tekrar deneyin." }; }
-  }
-  if (!doc) return { error: "EİDS izin belgesini (e-Devlet izin ekranı görüntüsü ya da PDF) yükleyin." };
-  const same = !!(prev && prev.expires === raw.expires && prev.doc && prev.doc.file === doc.file);
-  return { eids: { confirmed: true, expires: raw.expires, doc, verified: same && !!prev.verified, at: new Date().toISOString() } };
-}
+// ESKİ elle izin belgesi akışı (5 Kas 2026) yeni ilanlarda KALDIRILDI; eski kayıtlar (`listing.eids`, EIDS_DIR) okunur ve saklanır.
+// Yetki artık EİDS API sorgusuyla doğrulanır (docs/eids.md).
 // İzin süresi dolan emlak ofisi ilanı kendiliğinden yayından kalkar (yeniden onay bekler)
 function expireEids() {
   let n = 0;
@@ -637,6 +605,7 @@ const AUCTIONS = require("./auctions.js").create({
   listing: (id) => LISTINGS.find((x) => x.id === id),
   listings: () => LISTINGS,
   publishEnabled: () => PUBLISH_ENABLED,
+  notify: (uid, n) => pushNotification(uid, n),
 });
 
 // ── EİDS Taşınmaz API V2.3 (mock/live) + arka plan servisi: eids/ ──────────
@@ -957,7 +926,7 @@ async function handleApi(req, res, urlPath) {
     if (!isAdmin && !rateLimit(req, "post", 10, 60 * 60 * 1000)) {
       return sendJson(res, 429, { error: "Saatlik ilan sınırına ulaştınız. Daha sonra tekrar deneyin." });
     }
-    const b = await readBody(req, BODY_PHOTOS + EIDS_BODY); // fotoğraflar + EİDS belgesi base64
+    const b = await readBody(req, BODY_PHOTOS); // fotoğraflar base64
     const l = NORMALIZE(cleanTapuIn(b));
     if (!l) return sendJson(res, 400, { error: "Geçersiz ilan verisi." });
     if (!l.title || !l.price || !l.district) return sendJson(res, 400, { error: "Başlık, fiyat ve ilçe zorunludur." });
@@ -1307,7 +1276,7 @@ async function handleApi(req, res, urlPath) {
   if (urlPath === "/api/my/action" && req.method === "POST") {
     const u = currentUser(req);
     if (!u) return sendJson(res, 401, { error: "Oturum geçersiz." });
-    const b = await readBody(req, BODY_PHOTOS + EIDS_BODY);
+    const b = await readBody(req, BODY_PHOTOS);
     const i = LISTINGS.findIndex((l) => l.id === b.id && l.ownerId === u.uid);
     if (i < 0) return sendJson(res, 404, { error: "İlan bulunamadı." });
     const l = LISTINGS[i];
@@ -1562,6 +1531,7 @@ async function handleApi(req, res, urlPath) {
       users: USERS.map((u) => Object.assign(publicUser(u), {
         created: u.created, lastLogin: u.lastLogin || null, banned: !!u.banned,
         listings: LISTINGS.filter((l) => l.ownerId === u.uid).length,
+        launchNotifyAt: u.launchNotify && u.launchNotify.at ? u.launchNotify.at : null,   // açık rıza tarihi (duyuru izni)
       })),
     });
   }
@@ -1638,19 +1608,6 @@ async function handleApi(req, res, urlPath) {
   }
 
   return sendJson(res, 404, { error: "Bulunamadı." });
-}
-
-// Üye düzenlemesi yalnızca fiyat indiriminden mi ibaret? (öyleyse ilan
-// yeniden onaya düşmez — metin/fotoğraf değişmediği için moderasyon gerekmez)
-function onlyPriceDrop(before, merged, patch) {
-  if (merged.price >= before.price) return false;
-  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  // Düzenleyici fotoğraf listesini HER ZAMAN gönderir; varlığına değil,
-  // gerçekten değişip değişmediğine bakılır (yoksa saf fiyat indirimi de
-  // ilanı gereksiz yere onaya düşürür).
-  if (Array.isArray(patch.photos) && !same(patch.photos, before.photos || [])) return false;
-  return ["title", "desc", "city", "district", "category", "kind", "features", "seller"]
-    .every((k) => same(before[k], merged[k]));
 }
 
 // Fiyat geçmişi: değişiklikte eski fiyat kaydedilir (detayda "fiyat düştü").
@@ -2412,7 +2369,7 @@ function safeJoin(base, target) {
 
 // Host başlığı doğrulaması: yalnızca bilinen yayın host'larına yönlendirme
 // yapılır (istemci kontrollü Host ile açık yönlendirme engellenir).
-const HOST_OK = /^(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$|(^|\.)up\.railway\.app$|(^|\.)github\.io$/;
+const HOST_OK = /^(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$|(^|\.)up\.railway\.app$|(^|\.)github\.io$|^(www\.)?ilanai\.info$/;
 
 // ── EİDS dönüş adresi: GET /eids/callback?yetkiKodu=…&durum=… ──────────────
 // Ticaret Bakanlığı EİDS, e-Devlet doğrulamasından sonra kullanıcıyı BURAYA yönlendirir.
@@ -2488,6 +2445,11 @@ const server = http.createServer((req, res) => {
     // yayın host'uysa; aksi halde yönlendirme yapılmaz, istek normal servis edilir).
     const host = (req.headers.host || "").toLowerCase();
     const xfp = req.headers["x-forwarded-proto"];
+    // Tek adres: çıplak alan adı www'ya (EİDS dönüş adresi Bakanlığa www.ilanai.info olarak bildirildi)
+    if (host === "ilanai.info" && (req.method === "GET" || req.method === "HEAD")) {
+      res.writeHead(301, { Location: "https://www.ilanai.info" + req.url });
+      return res.end();
+    }
     if (xfp === "http" && HOST_OK.test(host) && !/^(localhost|127\.|0\.0\.0\.0)/.test(host)) {
       res.writeHead(301, { Location: "https://" + host + req.url });
       return res.end();

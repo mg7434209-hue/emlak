@@ -1,0 +1,77 @@
+# SEO / AEO — ön işleme, kategori rotaları, build
+
+> CLAUDE.md'den `@docs/seo-aeo.md` ile içe aktarılır.
+
+## KATEGORİ OMURGASI — SEO rotaları (server.js)
+Uzantısız tek segmentli adresler kategori/lokasyon sayfasıdır:
+`/manavgat-satilik-villa`, `/antalya-kiralik-daire`, `/satilik-arsa`, `/antalya`.
+- `parseSeoSlug()` slug'ı şehir/ilçe/tür/kategori/segment parçalarına ayırır
+  (sıra önemsiz, tanınmayan parça varsa SEO sayfası değildir → 404'e düşer).
+- `seoSlugOf()` kanonik biçimi üretir (`ilce-kategori-tur`); farklı sıralı slug
+  **301** ile kanoniğe yönlenir — tek adres kuralı.
+- Sayfa metni VERİDEN üretilir (`seoPageTexts`): ilan sayısı, medyan fiyat,
+  ortalama ₺/m², ilçe piyasa ortalaması, kira tahmini, şehir değer eğilimi →
+  her sayfa özgün içerik. H1 ve giriş paragrafı ilanlar.html'e basılır.
+- İstemci aynı filtreleri `<meta name="ea-filters">` üzerinden alır (CSP satır
+  içi script'e izin vermez — başka yol arama).
+- `seoRouteList()` yalnız İLANI OLAN kombinasyonları üretir (ince sayfa yok);
+  sitemap'e ve sayfa altındaki "popüler kategoriler" iç bağlantı bloğuna girer.
+## SEO / AEO — sunucu ön işlemesi (BOTLAR JS ÇALIŞTIRMAZ)
+`server.js` iki sayfayı yayınlamadan önce DOLDURUR — arama motorları ve AI
+tarayıcıları içeriği JS'siz görür; tarayıcıda `app.js` aynı alanları yeniden çizer:
+- `/ilan.html?id=` → başlık/description/canonical/OG ilana göre yazılır,
+  `#detailRoot` içine okunabilir tam içerik (h1, fiyat, foto, açıklama, künye)
+  basılır, Product+RealEstateListing (araçta Car) ve BreadcrumbList JSON-LD
+  `data-sld` ile eklenir. `app.js` `hasServerLd()` görünce AYNI şemayı tekrar
+  enjekte etmez.
+- `/ilanlar.html` → yayındaki ilanların statik kart listesi + ItemList JSON-LD +
+  ilan sayısını içeren başlık/description.
+- `/magaza.html?u=` → satıcı adı, tipi (ofis/bireysel), ilan kartları ve
+  RealEstateAgent/Person JSON-LD basılır; `/api/seller?u=` herkese açık profil
+  verir (e-posta ASLA dönmez).
+- `/` (ana sayfa) → `renderHomeHtml()`: tek ilan akışı (`#homeFeed`, `home.js feedOf()` ile AYNI sıra)
+  ile `#catGrid` + `#regionGrid` bağlantıları doldurulur + ItemList JSON-LD. AI sıralaması için
+  `assets/ai.js` NODE'DA da yüklenir.
+  DİKKAT: `#homeFeed` iskelet kutuları (`home-skeleton`) içerir; doldurma kalıbı TAM olarak onları
+  eşleştirir — tembel `[\s\S]*?` ilk `</div>`'i yakalayıp markup'ı bozar (bir kez düştük).
+- `/llms.txt` canlı yayındaki ilan listesini de ekler (AEO).
+- `/sitemap.xml` ilan URL'lerine `image:image` girdileri ekler (görsel arama).
+## AEO — YAPAY ZEKÂ MOTORLARINDA GÖRÜNÜRLÜK (ChatGPT, Perplexity, Gemini…)
+Yanıt motorları JS çalıştırmaz, SORUYA DOĞRUDAN CEVAP veren ve SAYI içeren
+metinleri alıntılar. Bu yüzden:
+- **Kurum + WebSite şeması artık SUNUCUDA statik basılır** (`siteJsonLd()`),
+  ve TÜM `.html` sayfaları `sendHtml()`'den geçer — eskiden yalnız `app.js`
+  enjekte ediyordu, yani botlar hiç görmüyordu. Şema `RealEstateAgent` olup
+  `areaServed` (config'teki şehirler) ve `knowsAbout` alanlarını taşır.
+  İstemci `hasServerLd()` görünce aynısını TEKRAR EKLEMEZ.
+- **Kategori/bölge sayfalarında veriden üretilen SSS** (`seoFaq()`): fiyat,
+  m², kira getirisi, amortisman, en uygun ilan, ücret politikası. Metin hem
+  sayfada görünür hem `FAQPage` JSON-LD olarak basılır — İKİSİ AYNI METİNDİR.
+  Sayısal gerçekler `seoStats()` tek kaynağından gelir (giriş paragrafı da
+  oradan beslenir; çelişki çıkmaz). Ayrıca `CollectionPage` + `dateModified`
+  ile tazelik sinyali verilir.
+- **`/llms-full.txt`** (sunucuda canlı, `llmsFullTxt()`; statik yedeği
+  `build-seo.js` üretir): site tanıtımı, SSS cevapları, ilçe bazlı m² fiyat
+  tablosu ve yayındaki TÜM ilanların künyesi — alıntılanmaya hazır düz metin.
+- **`/veri/ilanlar.json`**: yayındaki ilanların makine okunur akışı (CORS açık,
+  yalnız herkese açık alanlar). `llms.txt` ve `robots.txt` buna işaret eder.
+- **robots.txt** AI tarayıcılarını tek tek karşılar (`AI_BOTS` listesi:
+  GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, Applebot,
+  Bingbot, DuckAssistBot, meta-externalagent, Amazonbot…). Bot engellenirse
+  yanıtlarda kaynak gösterilemez — listeyi daraltma.
+KURAL: Yeni bir sayı/iddia eklerken önce veriden hesapla; AEO metinleri
+uydurma bilgi TAŞIMAZ (yanlış alıntı itibar kaybettirir).
+Yeni bir sayfayı ön işlersen `sendHtml()` üzerinden gönder (CSP/HSTS başlıkları
+orada).
+## SEO / AEO — `build-seo.js`
+`sitemap.xml`, `robots.txt`, `llms.txt` bu betikle
+`assets/config.js`'ten ÜRETİLİR (elle düzenleme; kaynak değişince
+`npm run build` çalıştırıp çıktıyı da commit'le — `npm start` de önce build
+çalıştırır). ALAN ADI TEK KAYNAKTAN: `config.seo.siteUrl` (şu an Railway adresi) değişince
+`npm run build` TÜM statik sayfaların `canonical`, `og:url`, `og:image` ve elle
+yazılmış JSON-LD `"item"` adreslerini yeniden yazar — HTML'lerde adres ELLE
+düzeltilmez. JSON-LD:
+Kurum + WebSite şeması sunucuda (`siteJsonLd()`) basılır; FAQPage `rehber.html`'de statik
+(görünen `<details class="faq-item">` metniyle AYNI olmalı; soruyu değiştirince JSON-LD'yi de değiştir).
+`bolge-fiyatlari.html` artık ÜRETİLMEZ (piyasa verisi kapalı; adres 301). OG görseli:
+`assets/img/og.png` (1200×630).

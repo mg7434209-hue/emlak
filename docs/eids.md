@@ -1,0 +1,59 @@
+# EİDS (Ticaret Bakanlığı Elektronik İlan Doğrulama Sistemi) — kimlik, taşınmaz, araç, yayın kuralı
+
+> CLAUDE.md'den `@docs/eids.md` ile içe aktarılır. Kurulum sözleşmesi ve alan adları: `docs/eids-sozlesme.md`.
+> Bu belge 5 Kas – 8 Ara 2026 arasındaki EİDS bölümlerinin GÜNCEL birleşimidir; elle belge akışı ve "pasif Yayınla" ARTIK YOK.
+
+Sözleşme ve alan adları: `docs/eids-sozlesme.md`. `EIDS_MODE` varsayılan **mock**; canlıya KULLANICI geçirir. Testlerde canlı adrese istek YOK.
+- ENV (yalnız ENV; koda/loga/repoya yazılmaz): `EIDS_MODE` · `EIDS_FIRMA_KODU` · `EIDS_API_USER` · `EIDS_API_PASS` (eski `EIDS_BASIC_*` de okunur) ·
+  `EIDS_GSM_FORMAT` (10|11|12; GetKullaniciKodu `gsmNo` biçimi, dokümanda yok → ilk canlı testte ayarlanır) · `SMS_API_USER` · `SMS_API_PASS` · `SMS_SENDER` ·
+  `LISTINGS_PUBLISH_ENABLED` (ana anahtar). Adres geçersiz kılma: `EIDS_API_URL`, `EIDS_ARAC_URL`, `EIDS_KULLANICI_URL`, `EIDS_HEALTH_URL`, `EIDS_OTURUM_URL`.
+  Yalnız test: `EIDS_ALLOW_MOCK_PUBLISH=1`, `SMS_TEST_ECHO=1` — CANLIDA TANIMLAMA.
+- YAYIN KURALI — TEK KAPI (`server.js publishIfEligible`; `status = "active"` ataması YALNIZ orada): ana anahtar açık + EİDS olumlu yanıtı (`eidsCheck.state=ONAYLI`) +
+  `publishUntil` geçmemiş + segment emlak/vasıta. Yönetici "approve" her zaman 403 (`eidsOnly`); yönetici ön incelemesi YOK (işletme kararı), sonradan müdahale:
+  şikayet, Yayından Kaldır, "Yetki düştü". `PUBLISH_ENABLED` = `LISTINGS_PUBLISH_ENABLED=true` VE (`EIDS_MODE=live` ya da test bayrağı): mock onayıyla canlıda yayın OLMAZ;
+  mock modda alınmış ilan onayı (`eidsCheck.mode`) ve kullanıcı kodu (`eidsVia`) canlıda geçersiz sayılır. "Diğer" segmenti: yayın KAPALI (taslak kalır).
+  Sahipsiz (yönetici şifresiyle girilen) ilan yayına giremez.
+- TELEFON (`sms/index.js`): SMS-OTP (6 hane, 5 dk, 5 deneme, 60 sn bekleme, saatte 5; yalnız HMAC özeti bellekte). SAĞLAYICI SEÇİLMEDİ: mock gerçek SMS göndermez;
+  `EIDS_MODE=live` iken sağlayıcı "unconfigured" olur ve kod isteği hata verir → canlıdan ÖNCE `LiveSmsProvider` yazılmalı (`// TODO sağlayıcı`).
+  Telefon değişirse `phoneVerified` ve EİDS kimliği düşer. Uçlar: `POST /api/my/phone/otp|verify`.
+- KİMLİK (Faz 1, `eids/identity.js`): `POST /api/eids/start` (telefon doğrulanmış olmalı; tüzelde VKN) → tek kullanımlık state + sitenin TEK çerezi
+  `eids_state` (Path=/eids, 10 dk, HttpOnly, SameSite=Lax, https'te Secure) → `https://eids.ticaret.gov.tr/oturum?firmaKodu=…[&vergiNo=…]` (mock'ta doğrudan
+  `/eids/callback?...yetkiKodu=mock-…`). `GET /eids/callback` (YOL SABİT): state çerezi → üye; `durum=Basarili` ise HEMEN `GetKullaniciKodu`
+  (`{yetkiKodu, vergiNo|null, gsmNo}`, 30 sn, tekrar yok; yanıtta `hataKodu/hataMesaji` VE `islemSonucKodu/islemSonucMesaji` okunur) → `user.eidsKullaniciKodu` +
+  `eidsVerifiedAt` → 302 `/hesabim?eids=ok` (`/hesabim` → `hesap.html`). Hata: `/hesabim?eids=hata&kod=TB-000N|OTURUM|DURUM|TELEFON|HTTP-401|GENEL…`; TB metinleri
+  `config.eids.identityErrors` (Bakanlık dokümanından BİREBİR, değiştirme). Ad/soyad ve T.C. kimlik no SAKLANMAZ; kullanıcı kodu hiçbir API yanıtında dönmez.
+  Hesap türü `accountKind` gercek|tuzel + `vergiNo` (API'de yalnız `vknMasked`); bunlar değişirse kimlik düşer. Doğrulama gelince üyenin bekleyen ilanları kendiliğinden sorgulanır.
+- TAŞINMAZ (V2.3) + ARAÇ (V2.2, `eids/arac.js`; ERR-100 alan/firma, ERR-200 → yeniden kimlik, ERR-300 → red, ERR-400 VKN): ilan kaydedilince `requestPublish()` arka planda
+  sorgu açar (kullanıcı beklemez). Olumlu yanıtta `applyEidsData()` konumu (il, ilçe, mahalle, ada, parsel) ya da aracı (marka, ticari ad, model yılı) ilana yazar ve
+  `eidsLock`'a alır; `keepLocked()` üye/yönetici düzenlemesinde bu alanları korur. `publish_until = min(config.eids.defaultListingDays (30), EİDS ilanSuresi)`.
+  Araçta plaka `details.plaka` (herkese maskeli: `pub()`); araç sorgusu bireysel dahil HERKESE uygulanır (gerçek kişide vergiNo null).
+  401/403/404 → yöneticiye alarm + kullanıcıya yalnız GENEL mesaj. Düzenleme durumu değiştirmez; taşınmaz no / plaka değişirse ilan yayından çekilir ve YENİ sorgu açılır.
+  `POST /api/my/action {action:"eids-submit"}` = yeniden dene / ilanı yenile (her zaman yeni sorgu).
+- İLAN DURUMLARI (`eidsCheck.state`): EIDS_BEKLIYOR · ONAYLI · REDDEDILDI · KULLANICI_KODU_GEREKLI · HATALI_ALAN · SURESI_DOLDU · YETKI_DUSTU · DOGRULAMA_GEREKLI
+  (`status` yine active|pending|rejected). `expirePublished()` saatlik: süresi dolan ilan `rejected` + SURESI_DOLDU (silinmez). Yönetici: `GET /api/admin/eids/find?q=`
+  (ilan no / taşınmaz no / plaka) + `POST …/revoke` = "Yetki düştü" (Bakanlık iptal e-postaları).
+- ADMIN "EİDS durumu": `GET …/status` (modlar, yapılandırma var/yok — DEĞER ASLA dönmez), `POST …/health`, `POST …/conntest` (sahte kullanıcı koduyla taşınmaz sorgusu:
+  ERR-002 = bağlantı tamam, 401 = şifre hatalı, 403/zaman aşımı = IP yetkisi yok), `GET …/egress-ip` (Bakanlığa bildirilecek çıkış IP'si). Mock'ta canlıya istek atılmaz.
+- ELLE BELGE AKIŞI (emlak ofisi izin ekranı) YENİ İLANLARDA KALDIRILDI; eski `listing.eids` kayıtları ve belgeleri saklanır. `adminAutoPublish`, "✓ Yayınla" yok.
+- GEÇİŞ: `node tools/eids-migrate.js [--uygula] [--data=…]` (varsayılan dry-run; EİDS onaysız yayındaki ilanları `pending` + DOGRULAMA_GEREKLI yapar, önce yedek alır,
+  hiçbir ilanı silmez; SUNUCU KAPALIYKEN çalıştır). LOG/KVKK: `eids-audit.jsonl` beyaz liste (zaman, HTTP, ERR, maskeli kullanıcı kodu, taşınmaz no/plaka, ilan no);
+  yetkiKodu, OTP, Authorization, parola, tam VKN, gövde hiçbir yere yazılmaz. TEST: `npm test` = smoke + eids + identity + arac.
+
+## Değişmeyen ayrıntılar
+- DÖNÜŞ ADRESİ `GET /eids/callback` Bakanlığa `https://www.ilanai.info/eids/callback` olarak bildirildi — YOLU DEĞİŞTİRME.
+  SEO/statik/404 yönlendirmesinden ÖNCE yakalanır; `yetkiKodu` yoksa/bozuksa 400, POST 405. Kod günlüğe yalnız maskeli yazılır.
+  robots'ta `/eids/` engelli. `ilanai.info` → `https://www.ilanai.info` 301 (server.js).
+- İstemci ve sınıflandırıcı `eids/client.js` (taşınmaz V2.3): `buildBody` (vergiNo gerçek kişide null, BOŞ STRING asla; `tasinmazId` > 0;
+  `yabanciUyrukluDogrulama` yalnız true ise), `classify` (Mock ve Live AYNI kodu kullanır), `requestJson` (ortak taşıma, hiçbir şey loglamaz),
+  `createDiagnostics` (health + bağlantı testi). Mock senaryoları: taşınmaz no 9990001…9990013, plaka `99ERR100/200/300/400`, `99HTP401/403/404/500/504`,
+  `99TMO000`; kimlikte yetkiKodu `TB000N…`, `HTTP401…`, `TIMEOUT…` önekleri.
+- Hata politikası: ERR-004 → REDDEDILDI (malik yetkilendirme açıklamalı mesaj, ilan `rejected`, silinmez) · ERR-002 / araç ERR-200 → kullanıcı e-Devlet'e
+  geri (kimlik düşer) · ERR-100 → alan hatası · ERR-001 / 401 / 403 / ERR-101 / 404 → yöneticiye alarm, ilan EIDS_BEKLIYOR'da `hold:"admin"`, kullanıcıya
+  yalnız GENEL mesaj, tekrar YOK · 500 → 60/180/420 sn ile en çok 3 tekrar · 504 / ERR-TIMEOUT / ağ zaman aşımı → sonuç BELİRSİZ: önce kendi denetim
+  kaydında (sorgu isteğinden SONRA) aynı ilanNo için başarı ara, yoksa 3., 7., 15. dakikada en çok 3 tekrar (`config.eids`). Yeniden başlatmada `resume()`.
+- `eids/service.js` ilanı ASLA kendisi `active` yapmaz: olumlu yanıtta `onApproved` kancası (server.js `applyEidsData` + `publishIfEligible`) çağrılır.
+  VKN yalnız `DATA_DIR/eids-jobs.json` iş kuyruğunda (0600; sonuç gelince silinir). Sahibe site içi bildirim (`/api/my/notifications`; SMTP yok).
+- Admin "EİDS" sekmesi: durum kartı, askıdaki ilanlar ("Yeniden dene"), alarmlar, denetim kaydı ve "Destek kaydını kopyala" (zaman, HTTP, ERR, maskeli
+  kullanıcı kodu, taşınmaz no / plaka, ilan no). Yönetici uçları ayrıca: `POST /api/admin/eids/retry|submit|test` (`test` ve `kullaniciKodu` ezmesi yalnız mock).
+- Eski elle belge akışının kalıntıları (okunur, yeni ilanda kullanılmaz): `listing.eids` = {confirmed, expires, doc, verified}, `DATA_DIR/eids-docs/`,
+  `GET /api/listing/eids-doc` (yalnız sahip/yönetici), `expireEids()`. `pub()` herkese yalnız {verified, expires} verir.

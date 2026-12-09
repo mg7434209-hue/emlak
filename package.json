@@ -1,13 +1,14 @@
 {
-  "name": "emlakai",
+  "name": "ilanai",
   "version": "1.0.0",
-  "description": "İlan AI — yapay zekâ destekli emlak ilan platformu (statik) — Railway/Node ile sunum",
+  "description": "İlan AI — yapay zekâ destekli taşınmaz ve araç ilan platformu (Node sunucu, Railway)",
   "private": true,
   "main": "server.js",
   "scripts": {
     "build": "node build-seo.js",
     "start": "node build-seo.js && node visitor-server.js",
-    "test": "node tests/smoke.js && node tests/eids.test.js && node tests/identity.test.js && node tests/arac.test.js"
+    "test": "node tests/smoke.js && node tests/eids.test.js && node tests/identity.test.js && node tests/arac.test.js && node tests/ihale.test.js",
+    "test:ui": "node tests/ui.test.js"
   },
   "engines": {
     "node": ">=18"

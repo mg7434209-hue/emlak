@@ -388,6 +388,19 @@
       lap += v; lap2 += v * v; cnt++;
     }
     const sharp = cnt ? lap2 / cnt - (lap / cnt) * (lap / cnt) : 0;
+    // Belge / ekran görüntüsü imzası (ORTA bölgede; kenar bantlı/letterbox fotoğraf yanılmasın):
+    //  flatC: tamamen düz piksel oranı (UI zemini, kâğıt) · edgeC: güçlü kenar oranı (metin harfleri).
+    //  Boş, düz duvarlı oda fotoğrafı düzdür ama metin kenarı yoktur → belge SAYILMAZ.
+    let flatN = 0, edgeN = 0, cN = 0;
+    const cy0 = Math.floor(h * 0.2), cy1 = Math.ceil(h * 0.8), cx0 = Math.floor(w * 0.08), cx1 = Math.ceil(w * 0.92);
+    for (let y = Math.max(1, cy0); y < Math.min(h - 1, cy1); y++) for (let x = Math.max(1, cx0); x < Math.min(w - 1, cx1); x++) {
+      const p = y * w + x;
+      const v = Math.abs(4 * g[p] - g[p - 1] - g[p + 1] - g[p - w] - g[p + w]);
+      if (v < 1.5) flatN++;
+      if (v > 90) edgeN++;
+      cN++;
+    }
+    const flatC = cN ? flatN / cN : 0, edgeC = cN ? edgeN / cN : 0;
     const satMean = sat / N, whiteR = white / N;
     const skyR = sky / Math.max(1, topRows * w), greenR = green / N;
     const cast = { r: rS / N, g: gS / N, b: bS / N };
@@ -397,7 +410,11 @@
     const issues = [];
     let score = 100;
     const minSide = Math.min(W, H);
-    const doc = whiteR > 0.5 && satMean < 0.1 && std > 40;
+    const isPng = /png|bmp/i.test(String((file && file.type) || ""));
+    const textLike = flatC > 0.4 && edgeC > 0.02;                              // düz zemin üstünde metin
+    const doc = (whiteR > 0.5 && satMean < 0.1 && std > 40) ||                 // kâğıt belge / plan
+      textLike || (isPng && flatC > 0.3 && edgeC > 0.01) ||                     // ekran görüntüsü (e-Devlet, tapu ekranı)
+      (H > W * 1.9 && flatC > 0.3);                                             // telefon ekran görüntüsü oranı
     if (doc) { issues.push("Belge, plan ya da ekran görüntüsü olabilir"); score -= 55; }
     if (mean < 45) { issues.push("Çok karanlık"); score -= 35; }
     else if (mean < 75) { issues.push("Karanlık"); score -= 15; }
@@ -421,7 +438,7 @@
 
     return {
       width: W, height: H, mean: Math.round(mean), std: Math.round(std),
-      sharp: Math.round(sharp), sat: +satMean.toFixed(2), hash, doc,
+      sharp: Math.round(sharp), sat: +satMean.toFixed(2), hash, doc, flat: +flatC.toFixed(2), edge: +edgeC.toFixed(3),
       scene, sceneGuess: true, score, issues,
       needsFix: mean < 100 || mean > 200 || std < 45 || castMax - castMin > 28,
     };

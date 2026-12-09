@@ -1,0 +1,159 @@
+# İlan verme: kategori sihirbazı, türe özel alanlar, fotoğraf kotası, AI İlan Stüdyosu
+
+> CLAUDE.md'den `@docs/ilan-verme.md` ile içe aktarılır.
+
+## İLAN VERME AKIŞI: ÖNCE KATEGORİ, SONRA FORM (`ilan-ver.html`)
+Form 30+ alan taşıyabildiği için tek ekranda gösterilmez:
+1. **Adım 1 — `#catWizard`**: sahibinden tarzı kayan sütunlar
+   (İlan Türü → Kategori/grup → Tür → Satılık/Kiralık) + "Devam" kartı.
+   `app.js` içindeki `katalogSihirbazi()` IIFE'si çizer; seçim yolu `#wzCrumb`
+   içinde kırıntı olarak yazılır. Sırası gelmemiş sütun dar ekranda gizlenir
+   (`.pick-col--bos`).
+2. **Adım 2 — `#ilanVerForm`**: seçim `#pSeg`/`#pKind`/`#pCat` alanlarına
+   yazılır, bu üç seçici GİZLENİR (kırıntı şeridinde `#formCrumbText` +
+   "Değiştir" düğmesi vardır) ve yalnız o türe ait alanlar görünür.
+Üyelik kapısı açıkken sihirbaz da gizlenir. Form mantığı (collect/validate/AI)
+DEĞİŞMEDİ — sihirbaz yalnızca aynı seçicileri doldurur.
+## TÜRE ÖZEL İLAN ALANLARI (`config.fieldDefs` + grup `fields`)
+Arsada ada/parsel/pafta/imar/KAKS/gabari, konutta kat/ısıtma/aidat/kullanım
+durumu, araçta renk/kasa/motor/hasar kaydı sorulur. Tanım TEK YERDE:
+`config.fieldDefs` (label + type: select|text|number|bool) ve hangi türün hangi
+alanları sorduğu `config.segments` içindeki grup `fields` dizisi.
+- Form (`ilan-ver.html` `#kindFields`) ve düzenleme penceresi (`#eKindFields`)
+  bunları `renderKindFields()` ile çizer, `collectKindFields()` ile toplar.
+  Boş bırakılan alan YAZILMAZ; bool alanlar "Var/Yok" açılır listesidir.
+- İlanda `details` nesnesinde saklanır. `data.js normalizeDetails()` bir GÜVEN
+  SINIRIDIR: tanımsız anahtar, seçenek dışı değer, aşırı uzun metin ATILIR.
+- Künye hem istemcide hem sunucuda `details`i etiketiyle listeler.
+- Köprüler: `katNo` → değerlemedeki `floorPos` (`floorPosOf()`), `binaKat` →
+  `totalFloors`, `banyoSayisi` → `bath`, `isitma` → `heating`. Yeni bir alan
+  değerlemeyi etkileyecekse köprüyü de ekle.
+- Arsa/arazide oda ve bina yaşı alanları GİZLENİR, m² etiketi "Yüz Ölçümü" olur.
+- `hint` ve `placeholder` isteğe bağlıdır: ipucu alanın altında `.kf-hint`
+  olarak çıkar (ör. Taşınmaz (Tapu) Numarası → "Tapunuzun üzerinde ya da
+  e-Devlet › Tapu Bilgilerim ekranında yazar"). Kullanıcının nereden bulacağı
+  belirsiz her alana ipucu yaz.
+- `tasinmazNo` TÜM emlak gruplarında sorulur ve ZORUNLUDUR (5–12 rakam; EİDS `tasinmazId` olarak
+  sorgulanır). Araçta `plaka` zorunludur (EİDS Araç API `plakaNo`). İkisi de herkese açık çıktıda
+  MASKELİ (`pub()`). Emlakta "Taşınmaz maliki yabancı uyruklu mu?" (`yabanciUyruklu`) alanı da sorulur.
+- Balkon/Eşyalı/Site İçi "Özellikler" kutucuklarındadır; `fieldDefs`'te TEKRAR
+  ETME (bir dönem iki yerde birden vardı).
+- DÜZELTİLEN HATA: `data.js num()` boş değeri 0'a çeviriyordu (`+null === 0`) —
+  belirtilmemiş bina yaşı "Sıfır bina" olarak yayınlanıyor ve değerlemeye sıfır
+  bina katsayısı uygulanıyordu. Artık boş → null.
+## Fotoğraf yükleme + DEPOLAMA KOTASI (config.upload — TEK KAYNAK)
+Adet/biçim/boyut kuralları `config.upload`'tadır (maxPhotos, accept, maxFileMB,
+maxWidth, quality, targetKB, minQuality, preferWebp, maxStoredKB, `quota`);
+`app.js` ve `server.js` AYNI değerleri okur.
+- KÜÇÜLTME (istemci, `resizePhoto`): destekleniyorsa **WebP** üretilir
+  (JPEG'e göre çok daha küçük); dosya `targetKB` altına inene kadar önce
+  kalite `minQuality`'ye kadar düşürülür, sonra genişlik %20 azaltılır
+  (en fazla 3 tur, 900px'in altına inilmez). 4 MP'lik bir fotoğraf ~300 KB olur.
+- KOTA ÜÇ KATMANDIR (`config.upload.quota`, hepsi SUNUCUDA zorlanır —
+  istemci yalnızca erken uyarır): fotoğraf başına `maxStoredKB`, ilan başına
+  `perListingMB`, üye başına `perUserMB`, site toplamı `totalGB`. Aşan fotoğraf
+  YAZILMAZ; `photoWarning` ile sebebi kullanıcıya söylenir (ilanKota/uyeKota/depo).
+- Depo defteri: `PHOTO_SIZES` (dosya→bayt) + `USAGE_BYTES` açılışta
+  `scanUploads()` ile kurulur, her yazma/silmede güncellenir — her istekte disk
+  taranmaz. `sweepOrphanPhotos()` açılışta hiçbir ilana bağlı olmayan (24 saatten
+  eski) dosyaları siler. Üye kotası `userPhotoBytes(uid)` ile ilanlardan hesaplanır.
+- İstek gövdesi sınırı `BODY_PHOTOS` = kota kadar (~8 MB) — sabit 16 MB değil.
+- Panel: `/api/admin/listings` yanıtındaki `storage` alanı doluluk çubuğunu,
+  eşik uyarısını (`warnPct`) ve en çok yer kaplayan üyeleri gösterir; üye kendi
+  alanını `hesap.html` istatistiklerinde görür (`/api/my/listings` → `storage`).
+- **CSP TUZAĞI (tekrar düşme):** sunucu `img-src 'self' data:` gönderir, bu
+  yüzden `URL.createObjectURL()` (blob:) ile görsel ÇÖZÜLEMEZ. `decodeImage()`
+  önce `createImageBitmap`, olmazsa FileReader → data: URL kullanır. Fotoğraf
+  koduna blob: adres SOKMA (JSON yedeği indirmedeki blob: bağlantısı serbest).
+- Atlanan hiçbir dosya SESSİZ kalmaz: istemci her dosya için neden yazar
+  (HEIC/biçim/boyut/bozuk/adet), sunucu `photosDropped` + `photoWarning` döner
+  ve konsola yazar. Yeni bir atlama yolu eklersen mesajını da ekle.
+- Sunucu açılışta `UPLOAD_DIR`'e deneme dosyası yazar (`checkUploadDir`);
+  yazamıyorsa `uploadsOk:false` döner ve panel kırmızı `#uploadWarn` gösterir.
+- iPhone HEIC tarayıcıda açılmaz → kullanıcıya "En Uyumlu" ayarı önerilir.
+## AI İLAN STÜDYOSU — karma bilgi → yayına hazır ilan (`ilan-ver.html`)
+İlan verme sayfası STÜDYOYLA açılır (kategori sihirbazı "Formu kendim
+dolduracağım" ile açılır). Kullanıcı metni karışık yapıştırır, fotoğrafları
+sırasız bırakır (en çok `config.studio.maxInputPhotos`):
+- `assets/studio.js` (`EMLAK.studio`, tarayıcıda): `analyzeText` serbest
+  metinden tür/konum/mahalle/fiyat/m² (brüt-net, dönüm)/oda/yaş/kat/ısıtma/
+  aidat/tapu/ada-parsel/imar/araç alanlarını çıkarır ve satıcı notlarını
+  temizler (telefon, bağlantı, emoji, BÜYÜK HARF, "kaçırmayın" atılır; alanlara
+  zaten giren cümle notlara GİRMEZ). `analyzePhoto` ışık/kontrast/netlik
+  (Laplace)/çözünürlük/renk kayması ölçer, belge-ekran görüntüsü yakalar,
+  dHash üretir. BELGE TESPİTİ (9 Ara 2026): eski kural (beyaz + soluk) e-Devlet tapu ekranını kaçırıyordu; artık ORTA bölgede
+  (kenar bantları hariç) düz zemin oranı `flatC` + metin kenarı oranı `edgeC`, PNG ve telefon ekranı oranı da bakılır. Sentetik denemede
+  tapu ekranı (açık/koyu, PNG/JPEG) yakalandı; boş beyaz oda, patlak gökyüzü, kenar bantlı ve PNG fotoğraf elenmedi. Eşikler gerçek
+  fotoğraflarla ince ayar isteyebilir; belge sanılan kare kullanıcı tarafından yeniden dahil edilebilir. `pickPhotos` belgeyi ve benzer kareyi (`dupDistance`) ayıklar,
+  en iyi `upload.maxPhotos` kareyi seçer, kapak + sahne sırası verir.
+  `enhancePhoto` seviye + yarım beyaz dengesi + gama + canlılık + hafif
+  keskinleştirme yapar (DOĞAL kalsın; abartılı HDR güveni düşürür).
+  `title`/`description` bölümlü metin üretir (ÖNE ÇIKANLAR · SATICININ NOTLARI),
+  `readiness` 0-100 hazırlık puanı + eksik listesi verir.
+- KONUM TUZAĞI: il/ilçe SÖZCÜK SINIRIYLA aranır — "pazarlık" Pazar (Rize)
+  sanılıyordu. `ai.js parseQuery` de aynı düzeltmeyi aldı.
+- `ai-studio.js` (sunucu): `ANTHROPIC_API_KEY` varsa `POST /api/ai/studio`
+  fotoğrafları Claude'a (`STUDIO_MODEL`, varsayılan claude-opus-5-5,
+  yapılandırılmış JSON çıktı) GÖRDÜRÜR: oda etiketi, alt yazı, kalite, uygunluk,
+  kapak, açıklama. Anahtar yoksa `/api/ai/status` → `vision:false`, site
+  tarayıcı analiziyle çalışır. Uç üyelik ister + saatlik sınır (`aiPerHour`).
+  GÜVEN SINIRI: modelin her değeri config'e göre doğrulanır (`validate()`):
+  tanımsız tür/ilçe/özellik/fieldDefs seçeneği ATILIR, açıklamadan telefon ve
+  bağlantı silinir. Fotoğraflar diske yazılmaz. Model tapu/kimlik görürse
+  `include:false` + uyarı döner.
+- Sonuç ekranında kullanıcı fotoğrafları dahil eder/çıkarır, sıralar, kapak
+  seçer, "Önce/Sonra" ile düzeltmeyi karşılaştırır; "Forma Aktar" kategoriyi
+  biliyorsa `wizardApi.goForm()` ile formu açar, bilmiyorsa sihirbazı açar ve
+  seçim bitince `applyStudio()` formu doldurur. YAYIN yine formdan, kullanıcının
+  son kontrolüyle olur — stüdyo hiçbir şeyi kendiliğinden yayınlamaz.
+- SOHBETLE İLAN (mobilde varsayılan sekme, `#stChatPanel`): asistan eksik
+  bilgiyi TEK TEK sorar (`studio.js` `chat.QUESTIONS` sırası: tür → satılık/
+  kiralık → konum → m² → oda → yaş → kat → ısıtma → (araç: marka, yıl/km) →
+  fiyat → ek özellik → fotoğraf). Cevap sorunun bağlamıyla metne eklenir
+  (`contextualize`: "140" → "140 m2", "3 5" → "3. kat 5 katlı") ve metin
+  BAŞTAN çözümlenir — yazı, ses ve yapıştırma aynı çözümleyiciden geçer.
+  Zorunlu bilgi anlaşılmazsa bir kez daha sorulur; "geç/bilmiyorum" atlar;
+  "tamam" fotoğraf adımını bitirir. Sorular bitince ilan KENDİLİĞİNDEN
+  hazırlanır (`stRun`); "✓ Onayla ve İlanı Gönder" forma aktarıp gönderir (eksik alan varsa
+  form hatayı gösterir). Gönderilen ilan YAYINA GİRMEZ: EİDS yetki sorgusu olumlu sonuçlanınca girer
+  (bkz. docs/eids.md).
+- SES: mikrofon Web Speech API (`SpeechRecognition`, tr-TR; Chrome/Android,
+  Safari/iOS 14.5+). Desteklenmezse 🎤 gizlenir, klavye diktesi önerilir.
+  Mikrofona basınca "sesli mod" açılır: sorular `speechSynthesis` ile okunur,
+  okuma bitince yeniden dinlenir. TUZAK: bazı cihazlar `onend` göndermez —
+  `speak()` metin uzunluğuna göre güvenlik zamanlayıcısıyla devam eder.
+  Konuşma sayıları `normalizeSpeech()` ile rakama döner ("dört milyon yedi
+  yüz elli bin" → 4750000, "yüz kırk yüz yirmi" → 140 120, "üç artı bir" →
+  3+1, "5 milyon altı" sayı DEĞİLDİR); `analyzeText` de bunu kullanır.
+- KAMERA: `#stCam` = `accept="image/*" capture="environment"` → telefonda
+  arka kamera doğrudan açılır, her çekim bir fotoğraf ekler. Galeri `#stPhotos`.
+  ≤760 px'te tanıtım metinleri ve AI Asistan FAB'ı gizlenir (sohbet ilk ekrana sığsın).
+- Form fotoğraf önizlemesi `.photo-order`: ilk kare kapaktır, ◀ ▶ ★ ile sıralanır.
+- Açıklamalar `.desc-text` (`white-space: pre-line`) ile basılır; madde ve
+  satır sonları detay sayfasında korunur.
+
+## İlan kuralları (31 Eki 2026; yayın kısmı 8 Ara 2026 EİDS kuralıyla değişti)
+- YAYIN DALI: GitHub'ın varsayılan dalı `claude/ai-real-estate-platform-89ai1h`'dır ve Railway oradan
+  yayın yapar; özellik dalları birleştirilmeden canlıya çıkmaz (canlı site bu yüzden eski tasarımı gösteriyordu).
+- TAŞINMAZ NUMARASI ZORUNLU (sahibinden kuralı): emlak ilanında `details.tasinmazNo` olmadan ilan
+  kabul edilmez (yönetici hariç). Tek kural `config.fieldDefs.tasinmazNo.required` + `digits [5,12]`;
+  istemci `validate()`, sunucu `needsTapuNo()`, studio sohbeti (`tapuno` sorusu) ve `readiness` aynı
+  alanı okur. Yalnız RAKAM saklanır (`D.cleanTapuNo`); noktalı yazım kabul edilir. HERKESE AÇIK
+  yanıtlarda (`/api/listings`, `/api/seller`, ilan künyesi, SSR) TAM GÖSTERİLMEZ — `pub()` /
+  `D.maskTapuNo` yalnız son 3 hane ("•••••719"); tam hâli sahibine (`/api/my/*`) ve yöneticiye döner.
+  Açıklamaya/notlara SIZDIRMA (studio `cleanNotes`, `ai-studio.js` bunu siler).
+  Yeni bir public çıktı eklersen `pub()`'dan geçir. Aynı üye + aynı numara + aynı kategori → 409;
+  başka üye → ilan alınır, `dupOf` ile yönetici panelinde kırmızı uyarı.
+  Taşınmazın yetki doğrulaması EİDS sorgusuyla yapılır (docs/eids.md); TKGM'ye erişim yok, tapu kaydı doğrulandı deme.
+- ZORUNLU ALAN MEKANİZMASI: `fieldDefs[].required` → `D.requiredFields(kind)`; `section: "tapu"` alanlar
+  formda "Tapu ve belgeler" bölümünde (`#tapuFields`), kalanlar `#kindFields`'ta çizilir. `default` (Takaslı =
+  Hayır) yalnız yeni ilanda uygulanır. Enerji Kimlik Belgesi (`enerjiSinifi`) konut/iş yeri/bina için opsiyonel.
+- İLAN VER AKIŞI: 4 adım (`#ivSteps`): Kategori (stüdyo/sihirbaz) → İlan Detayları (bölümlü form, `.fs`
+  fieldset'leri) → Önizleme (`#ivPreview`, hazırlık denetimi) → Gönderildi (`#ivDone`: EİDS durumuna göre metin). `setStep(n)` yönetir;
+  hata `showError()` ile ilgili alana odaklanır. "Öne çıkar" kutusu yalnız yöneticiye görünür.
+- YÖNETİCİ ŞİFRESİ repoda YOK: yalnız `ADMIN_PASS` env; tanımsızsa açılışta rastgele geçici şifre
+  üretilip günlüğe yazılır. `config.admin`'e şifre YAZMA (repo açık olabilir; eski `emlak2026` bu yüzden kaldırıldı).
+- KVKK/YASAL: `kvkk.html`, `kullanim-kosullari.html`, `cerez-politikasi.html` (taslak, hukukçu onayı gerekir).
+  Site TEK zorunlu çerez kullanır (`eids_state`, e-Devlet dönüşü) → çerez bandı yok. Kayıtta onay zorunlu (`consent:true`,
+  `LEGAL_VERSION` ile kayda geçer). Ziyaretçi sayacı ham IP SAKLAMAZ (tuzlu özet). Yeni veri toplarsan
+  KVKK metnini de güncelle (özellikle yurt dışı aktarım: Railway, isteğe bağlı Anthropic).

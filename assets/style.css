@@ -893,3 +893,12 @@ input.invalid, select.invalid, textarea.invalid { border-color: var(--over); out
 .es-h { margin: 16px 0 6px; display: flex; align-items: center; gap: 7px; font-size: 1rem; }
 .es-scroll { overflow-x: auto; }
 .muted { color: var(--muted); }
+
+/* Site içi iletişim kutusu + hata balonu (alert/confirm/prompt yerine) */
+.ui-dialog { z-index: 120; }
+.toast-err { border-color: var(--over); }
+.toast-err .ic:first-child { color: var(--over); }
+.btn.btn-danger { background: var(--over); color: var(--on-color); }
+.btn.btn-danger:hover { background: var(--over); filter: brightness(.92); }
+.user-badges .chip { margin: 2px 2px 0 0; }
+.eids-chip { color: var(--verified); border-color: var(--verified); }

@@ -1,0 +1,133 @@
+# Üyelik, mesajlaşma, güven, satıcı gizliliği, yönetim paneli
+
+> CLAUDE.md'den `@docs/uyelik-yonetim.md` ile içe aktarılır.
+
+## Üyelik (kayıt + giriş) — server.js + giris.html + hesap.html
+Sahibinden mantığı: **ilan vermek üyelik ister** (yönetici oturumu hariç).
+- Şifreler `crypto.scryptSync` ile tuzlanıp `users.json`'a `scrypt$tuz$özet`
+  olarak yazılır; API hiçbir yerde şifre özetini DÖNDÜRMEZ (`publicUser`).
+- Oturum jetonu STATELESS: `uid.sonKullanma.HMAC` (anahtar `DATA_DIR/session.key`
+  ya da `SESSION_SECRET`); sunucu yeniden başlayınca üyeler düşmez. TTL 30 gün.
+  İstemci `EMLAK.auth` ile localStorage `emlakai.session`'da tutar — jeton
+  tahrif edilirse sunucu reddeder (istemci verisi GÜVEN SINIRIDIR).
+- Doğrulamalar (`publicUser`): `phoneVerified`, `accountKind` (gercek|tuzel), `vknMasked`, `eids:{verified, at}`;
+  SMS-OTP ve e-Devlet akışı docs/eids.md'de.
+- Uçlar: `/api/auth/register|login|me|update`, `/api/my/listings|messages|action`,
+  `/api/my/searches` (GET: kayıtlı aramalar + `newCount`; POST: kaydet ya da
+  `{sid, action:"seen"|"remove"}`). Eşleştirme `listingMatchesQuery()` ile
+  yapılır — istemcideki `applyFilters`'ın sunucu karşılığıdır, filtre eklerken
+  İKİSİNİ birlikte güncelle. Depo: `DATA_DIR/searches.json`.
+- İlan sahibi `ownerId` ile hesaba bağlanır; ad/telefon boş bırakılırsa hesaptan
+  alınır. Üye YALNIZCA kendi ilanını düzenler/siler (`/api/my/action`).
+- Düzenleme ilanın durumunu DEĞİŞTİRMEZ (yönetici ön incelemesi yok). İstisna: taşınmaz no / plaka
+  değişirse ilan yayından çekilir ve YENİ EİDS sorgusu açılır. EİDS'den gelen alanlar (`eidsLock`)
+  düzenlemeyle değişmez (`keepLocked`).
+- ÖNİZLEME: yayında olmayan ilanı sahibi ve yönetici `GET /api/listing?id=&full=1`
+  ile görebilir; `ilan.html` bunu kullanıp turuncu "Önizleme" bandı + `noindex`
+  ekler, görüntülenme saymaz. Yetkisiz istek 403 döner.
+- ROL: üyenin `role` alanı `user` | `admin`. `admin` rolü panele şifresiz girer
+  (`isAdminReq` = admin jetonu VEYA rolü admin oturum) ve nav'da "Yönetim" bağlantısı görür.
+  Yönetici dahil KİMSE ilanı elle yayına alamaz (bkz. docs/eids.md). İlk yönetici: `ADMIN_EMAIL`
+  ortam değişkenindeki e-posta kayıt/girişte otomatik admin olur ya da şifreyle
+  giren yönetici "Üyeler" sekmesinden "Yönetici yap" der.
+- Yönetici kendi hesabını askıya alamaz/silemez/yetkisini düşüremez (sunucu engeli).
+- Yönetici üyeleri panelin "Üyeler" sekmesinden yönetir: yönetici yap/yetkiyi al,
+  askıya al/kaldır, şifre ata, sil (üyenin ilanları ve fotoğrafları da silinir).
+- Hız sınırı: kayıt 5/saat, üye girişi 10/15 dk.
+- Statik yayında (Pages) üyelik YOKTUR; `giris.html` uyarı gösterir, ilan verme
+  eskisi gibi cihaz-yerel (localStorage) çalışır.
+## Sunucu API'si & Yönetim Paneli (server.js + admin.html)
+`server.js` statik sunucuya ek olarak ilan API'si taşır (bağımlılıksız):
+- Açık uçlar: `GET/POST /api/listings`, `GET /api/listing?id=` (ilan takibi; yayında olmayan ilan yalnız sahibine/yöneticiye, diğerine 404),
+  `POST /api/view` (görüntülenme), `POST /api/messages` (ilana talep/mesaj),
+  `POST /api/report` (ilan şikayeti), `POST /api/login`.
+- Admin uçları (`X-Admin-Token`): `GET /api/admin/listings`,
+  `POST /api/admin/action` (`reject|remove|feature|unfeature|price|edit`; `approve` → 403),
+  `GET /api/admin/messages`, `POST /api/admin/message`, `POST /api/admin/import`.
+- YAYIN YALNIZ EİDS İLE: her ilan `pending` düşer ve EİDS yetki sorgusu olumlu sonuçlanınca
+  `publishIfEligible()` ile yayına girer (docs/eids.md). `data.js` REAL[] TOHUM ilanları da `seedStatus`
+  ("pending") ile yüklenir. Yönetici `approve` HER ZAMAN 403 (`eidsOnly`); "Yayından Kaldır" (`reject`)
+  geri çeker (`rejected` = "Yayında Değil"). `adminAutoPublish` artık okunmaz. Yedekten yükleme mevcut
+  ilanları önce `DATA_DIR/backups/` altına yedekler; yedekten gelen ilan geçerli EİDS onayı yoksa `pending` olur.
+- HIZ SINIRI (bellek içi, IP başına): ilan 10/saat, mesaj 10/saat, kayıt 5/saat,
+  giriş 10/15 dk. Admin token'ı ilan sınırını atlar; mesajda bal küpü alanı var.
+- FOTOĞRAF: istemci base64 gönderir, sunucu `DATA_DIR/uploads` altına dosya
+  yazar ve ilanda `u/<dosya>` tutar; `/u/<dosya>` uzun önbellekle servis edilir.
+  İlan silinince/fotoğraf çıkarılınca dosya da silinir. Fotoğrafı ASLA
+  listings.json'a base64 gömme.
+- FİYAT GEÇMİŞİ: fiyat değişince eski fiyat `priceHistory`'ye yazılır; detay
+  sayfası son düşüşü rozetle gösterir.
+- İSTEMCİ VERİSİ GÜVEN SINIRIDIR: ilan oluştururken `ownerId`, `priceHistory`,
+  `updated`, sayaçlar ve `status` sunucuda SIFIRLANIR/atanır — normalize'ın
+  taşıdığına güvenme.
+- Görüntülenme yazımı 5 sn'de bir toplu yapılır (`saveListingsSoon`), SIGTERM/
+  SIGINT'te boşaltılır — her istekte tüm JSON'u yazma.
+- HTTPS arkasındayken (`x-forwarded-proto: https`) HSTS başlığı eklenir.
+- `GET /sitemap.xml` sunucuda DİNAMİK üretilir (statik dosyayı ezer; yayındaki
+  ilanları da içerir). `build-seo.js`'in ürettiği statik sitemap Pages içindir.
+- Depolama: `DATA_DIR` (Railway Volume önerilir) ya da `./data` (gitignore'da):
+  `listings.json`, `messages.json`, `users.json`, `session.key`, `uploads/`. İlk açılışta `data.js` REAL[]
+  listesinden tohumlanır — Volume yoksa her dağıtımda sıfırlanır; panel bunu
+  kırmızı uyarıyla söyler (`persistent:false`). Kalıcı ilan = Volume bağla ya
+  da REAL'e işleyip commit'le; panelden JSON yedek al / yedekten yükle.
+- Şifre: YALNIZ `ADMIN_PASS` ortam değişkeni (yoksa açılışta rastgele geçici şifre günlüğe yazılır).
+  `admin.html` girişi İKİ SEKMELİDİR: "Yönetici Şifresi" ve "Hesabımla Giriş"
+  (yalnız `role:"admin"` üyeler). Panelden çıkış `emlakai.adminPanelClosed`
+  bayrağıyla işaretlenir — yönetici üyenin site oturumu düşmez.
+- Panel sekmeleri: İlanlar (arama + durum filtresi, EİDS durum etiketi, yayından kaldırma, tam düzenleme
+  penceresi `.modal-back`, öne çıkarma, fiyat, silme, yedek al/yükle), Mesajlar (ara/WhatsApp, okundu, sil),
+  Üyeler (askıya al, şifre ata, sil), Şikayetler, İhaleler, EİDS (durum kartı, health, bağlantı testi,
+  çıkış IP'si, "Yetki düştü", denetim kaydı).
+- Düzenleme penceresi `openListingEditor(l, save)` ORTAKTIR: yönetim paneli
+  admin ucuna, hesap sayfası `/api/my/action`'a yazar — ikisini ayırma.
+- İstemci: `data.js` `init()` API'yi yoklar; yoksa (GitHub Pages) REAL +
+  localStorage'a düşer, `admin.html` "statik yayın" uyarısı gösterir.
+## GÜVEN & İLETİŞİM — sahibinden karşılığı (27 Eki 2026)
+- MESAJLAŞMA (iki yönlü): üye alıcının mesajı `buyerId` ile konuşma olur
+  (`thread[]`, `sellerRead`/`buyerRead`). Satıcı ve alıcı `Hesabım ›
+  Mesajlarım` (`#convo`, `hesap.html#mesajlar`) ekranında yazışır:
+  `POST /api/my/reply`, `/api/my/msgread`. Üye olmadan yazan ziyaretçiye
+  site içinden yanıt verilemez (telefon/WhatsApp). Alıcı tarafına satıcının
+  iletişim bilgisi DÖNMEZ. Okunmamış sayısı `unreadFor()` → `/api/auth/me`
+  `unread` → menüde `.nav-badge`. Kendi ilanına mesaj 400.
+- ŞİKAYET: ilan detayında "🚩 Bu ilanı şikayet et" (`POST /api/report`,
+  nedenler `config.moderation.reportReasons`, IP başına 5/saat). Ham IP
+  SAKLANMAZ — HMAC özeti (`who`), panele de gitmez. Farklı kişilerden
+  `reportThreshold` (3) açık şikayet → ilan kendiliğinden `pending` +
+  `reported`. Panel "🚩 Şikayetler": Asılsız (kapatır; başka açık şikayet
+  yoksa ilan geri yayına) · Yayından Kaldır (rejected + tüm şikayetler kapanır).
+  Depo `DATA_DIR/reports.json`.
+- EMLAKÇI YETKİ BELGESİ: Taşınmaz Ticareti Hakkında Yönetmelik gereği emlak
+  segmentinde "Emlak Ofisi" ilanı `seller.license` (5-12 rakam) OLMADAN
+  kabul edilmez — istemci `validate()`, sunucu ilan ekleme + üye düzenleme
+  (yönetici hariç). Beyandır; ilan sayfasında "🪪 Yetki Belge No", künyede ve
+  bot görünümünde yazılır. Son girilen no `emlakai.license`'ta hatırlanır.
+- TELEFONU GÖSTER: ilan detayında numara ilk dokunuşta açılır (`#callBtn`
+  `data-tel`), ikinci dokunuş arar.
+- GÜVENLİ ALIŞVERİŞ kutusu: segment başına uyarılar `config.safety`.
+- İLAN NO İLE ARAMA: ana sayfa araması ve `ilanlar.html?q=` "EA…" biçimini
+  görünce doğrudan ilana gider.
+- FAVORİ FİYAT ALARMI: `favPriceAlert()` (initChrome) favorilerin fiyat
+  anlık görüntüsünü `emlakai.favPrices`'ta tutar; düşüş varsa bir kez `.toast`.
+## SATICI GİZLİLİĞİ (5 Kas 2026)
+Hesabım › Hesap Bilgileri › "İlanlarda nasıl görüneyim?": üye adını gizler (takma ad `alias`), telefonunu gizler,
+e-postasını gösterir, profil fotoğrafı yükler/gösterir. Tercihler `user.privacy` + `user.alias` + `user.avatar`; TEK
+uygulama noktası server.js `pub()` (herkese açık ilan çıktısı) ve `/api/seller`: gizli telefon `phone:null`,
+`contact:{phone,email}` eklenir. Sahibine (`/api/my/*`) ve yöneticiye ham veri gider. HER ZAMAN AÇIK kanal site içi
+mesajdır (satıcı Hesabım › Mesajlar'da görür, telefon paylaşmadan yanıtlar). Üye olmadan yazan ziyaretçiye site içinden
+yanıt verilemez. E-posta bildirimi (yeni mesaj) için SMTP YOK — okunmamış rozeti var. Gizli telefonda WhatsApp/arama
+düğmesi çıkmaz (`C.company.phone` tanımlıysa o site numarası görünür). Profil fotoğrafı `DATA_DIR/avatars/`, `/a/<dosya>`
+(ilan fotoğrafı süpürücüsüne girmez; ≤300 KB, istemci 256 px'e küçültür). Yeni public ilan çıktısı eklersen `pub()`'dan geçir.
+## İŞLETMECİ KÜNYESİ (6 Kas 2026)
+Platformu işleten: **Gespa Enerji San. Tic. Ltd. Şti.** (`config.company.legalName/address/taxOffice/taxNo/mersis`; `title` MARKA
+"İlan AI" kalır). Footer künye satırı (`<!-- COMPANY:START/END -->`), telif satırı, KVKK/kullanım koşulları/çerez sayfalarındaki
+`<span data-c-legal>` ve `<span data-c-idblock>…</span><!--/idblock-->` alanları, JSON-LD (`legalName`, `taxID`, adres) ve llms
+dosyaları BURADAN build ile (`build-seo.js hydrateCompany`) doldurulur — künyeyi HTML'de elle düzeltme. İletişim e-posta/telefon
+`config.company.email/phone` (tek kaynak; telefon boşsa hiçbir yerde görünmez). KVKK/koşul metinleri taslaktır, hukukçu onayı gerekir.
+## ÜYE ÇAĞRISI BANDI (9 Kas 2026)
+Yayın kilitliyken (`GET /api/site/status` → `publishEnabled:false`) tüm herkese açık sayfalarda üstte "Emlakçılar ve galericiler:
+EİDS tamamlanınca ilan yayınlama başlayacak, şimdi ücretsiz üye olun" bandı (`initLaunchBar`, metin `config.launch`), ilan-ver'de
+"ilan yayınlama kapalı, taslak kaydedilir" uyarısı ve gönderim sonrası "taslak olarak alındı" metni. TARİH SÖZÜ YOK (EİDS onayı
+Bakanlığa bağlı). Kapatan kullanıcıda `emlakai.launchBarClosed`. Kayıtta `userType` (bireysel|emlak_isletmesi|galeri; beyan, yetki
+vermez) ve isteğe bağlı `launchNotify` (açık rıza + tarih) saklanır; e-posta GÖNDERİMİ YOK (SMTP yok) — duyuru için ticari ileti
+(İYS) kurallarına dikkat. Kilit açılınca (`LISTINGS_PUBLISH_ENABLED=true` + `EIDS_MODE=live`) bant ve uyarı kendiliğinden kalkar.
