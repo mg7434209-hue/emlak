@@ -83,6 +83,7 @@ function classify(raw) {
   const has = (c) => codes.indexOf(c) >= 0;
 
   if (has("ERR-TIMEOUT") || status === 504) return mk("UNCERTAIN", has("ERR-TIMEOUT") ? "ERR-TIMEOUT" : "HTTP-504", { retry: "uncertain" });
+  if (status === 415) return mk("ADMIN_ALARM", "HTTP-415", { notifyUser: true, userMessage: GENERIC_MESSAGE, alarm: "EİDS isteğin biçimini reddetti (HTTP 415): Content-Type başlığı kontrol edilmeli (EIDS_CONTENT_TYPE)." });
   if (status === 401 || status === 403) return mk("ADMIN_ALARM", "HTTP-" + status, { notifyUser: true, userMessage: GENERIC_MESSAGE, alarm: "Kimlik/IP reddedildi (HTTP " + status + "): Basic Auth bilgisi ya da çıkış IP'si kontrol edilmeli." });
   if (has("ERR-002")) return mk("REAUTH", "ERR-002", { notifyUser: true, userMessage: "e-Devlet doğrulamanızın yenilenmesi gerekiyor (ERR-002). Hesabım sayfasından e-Devlet ile yeniden doğrulayın." });
   if (has("ERR-004")) return mk("REJECTED", "ERR-004", { notifyUser: true, userMessage: REJECT_MESSAGE });
@@ -189,6 +190,10 @@ class LiveEidsClient {
  * Dönüş: { httpStatus, body } ya da { networkError: "TIMEOUT"|"RESET"|"UNREACHABLE" }.
  * opts: { method = "POST", auth = "Basic …" | null, body = nesne | null, timeoutMs }
  */
+const JSON_CONTENT_TYPE = (() => {
+  const v = String(process.env.EIDS_CONTENT_TYPE || "").trim();
+  return /^[\x20-\x7e]{1,100}$/.test(v) && !/[\r\n]/.test(v) ? v : "application/json";
+})();
 function requestJson(url, opts) {
   const o = opts || {};
   return new Promise((resolve) => {
@@ -200,7 +205,9 @@ function requestJson(url, opts) {
     const lib = u.protocol === "http:" ? http : https;
     const payload = o.body == null ? null : Buffer.from(JSON.stringify(o.body), "utf8");
     const headers = { Accept: "application/json" };
-    if (payload) { headers["Content-Type"] = "application/json; charset=utf-8"; headers["Content-Length"] = payload.length; }
+    // Gövde her zaman UTF-8 JSON (RFC 8259). Başlık yalın "application/json": EİDS ağ geçidi
+    // "; charset=utf-8" ekini HTTP 415 ile reddetti (17.12.2026 bağlantı testi). EIDS_CONTENT_TYPE ile değiştirilebilir.
+    if (payload) { headers["Content-Type"] = o.contentType || JSON_CONTENT_TYPE; headers["Content-Length"] = payload.length; }
     if (o.auth) headers.Authorization = o.auth;
     const req = lib.request({
       method: o.method || "POST", hostname: u.hostname, port: u.port || (u.protocol === "http:" ? 80 : 443), path: u.pathname + u.search, headers,
@@ -258,6 +265,7 @@ function createDiagnostics(env) {
     if (res.httpStatus === 401) return out("auth", "Şifre hatalı");
     if (res.httpStatus === 403 || res.outcome === "UNCERTAIN" || res.code === "NETWORK-UNREACHABLE") return out("ip", "IP yetkisi yok");
     if (res.code === "ERR-001") return out("other", "Firma kodu reddedildi (ERR-001)");
+    if (res.httpStatus === 415) return out("other", "İstek biçimi reddedildi (HTTP 415: Content-Type)");
     return out("other", "Beklenmeyen yanıt (" + res.code + ")");
   }
   return { mode, health, connTest };
@@ -274,4 +282,4 @@ function createClient(env) {
   });
 }
 
-module.exports = { DEFAULT_URL, REJECT_MESSAGE, GENERIC_MESSAGE, EidsInputError, buildBody, extractCodes, classify, resolvePublishUntil, MockEidsClient, LiveEidsClient, createClient, MOCK_SCENARIOS, UUID, requestJson, basicAuth, envAuth, createDiagnostics, HEALTH_URL };
+module.exports = { DEFAULT_URL, REJECT_MESSAGE, GENERIC_MESSAGE, EidsInputError, buildBody, extractCodes, classify, resolvePublishUntil, MockEidsClient, LiveEidsClient, createClient, MOCK_SCENARIOS, UUID, requestJson, basicAuth, envAuth, createDiagnostics, HEALTH_URL, JSON_CONTENT_TYPE };

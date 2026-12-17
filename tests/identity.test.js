@@ -355,7 +355,7 @@ function noSecrets(obj, secrets, label) {
     assert.deepStrictEqual(r, { ok: true, kullaniciKodu: KOD });
     const q = seen[0];
     assert.strictEqual(q.method, "POST"); assert.strictEqual(q.url, "/EidsApi/Kullanici/GetKullaniciKodu");
-    assert.strictEqual(q.headers["content-type"], "application/json; charset=utf-8");
+    assert.strictEqual(q.headers["content-type"], "application/json");
     assert.strictEqual(q.headers.authorization, "Basic " + B64);
     assert.deepStrictEqual(q.body, { yetkiKodu: "OK-HATA", vergiNo: null, gsmNo: TEL });
     seen.length = 0;

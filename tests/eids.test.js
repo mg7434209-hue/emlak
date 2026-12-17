@@ -87,6 +87,7 @@ const withId = (w, id) => { w.listing.details.tasinmazNo = String(id); };
     // eski kodlar artık özel dal DEĞİL: bilinmeyen → yönetici alarmı, tekrar yok
     for (const old of ["TB-1001", "ERR-003", "VKN uyuşmazlığı"]) { const r = C.classify(e(400, old)); assert.ok(r.outcome === "UNKNOWN" && !r.notifyUser && r.retry === "none", old); }
     assert.strictEqual(C.classify(e(400, "ERR-003")).outcome, "UNKNOWN");
+    { const r = C.classify({ httpStatus: 415, body: null }); assert.strictEqual(r.outcome, "ADMIN_ALARM"); assert.strictEqual(r.code, "HTTP-415"); assert.ok(/Content-Type/.test(r.alarm)); }
   });
 
   await t("ilanSuresi → publish_until: null/çözülemez = platform varsayılanı, ISO tarih ve ISO süre desteklenir", () => {
@@ -137,7 +138,7 @@ const withId = (w, id) => { w.listing.details.tasinmazNo = String(id); };
     assert.strictEqual(r.outcome, "OK"); assert.strictEqual(r.data.ilanSuresi, "2027-02-01T00:00:00Z");
     const q = seen[0];
     assert.strictEqual(q.method, "POST"); assert.strictEqual(q.url, "/EidsTasinmazAPI");
-    assert.strictEqual(q.headers["content-type"], "application/json; charset=utf-8");
+    assert.strictEqual(q.headers["content-type"], "application/json");
     assert.strictEqual(q.headers.authorization, "Basic " + Buffer.from("kullanici:parola").toString("base64"));
     assert.deepStrictEqual(q.body, { firmaKod: FIRMA, kullaniciKodu: UID, vergiNo: null, tasinmazId: 201, ilanNo: "EA1" });
     seen.length = 0;
