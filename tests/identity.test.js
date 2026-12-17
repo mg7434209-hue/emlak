@@ -115,6 +115,61 @@ function noSecrets(obj, secrets, label) {
     assert.strictEqual((await q.send(TEL, "x")).ok, false); assert.ok(/bağlantı/.test(q.lastError.reason));
   });
 
+  await t("Verimor: SMS_PROVIDER=verimor seçilir; JSON gövde doğru, kampanya no → ok; hata kodları/401 IP/429 yöneticiye neden; sır sızmaz", async () => {
+    const full = { SMS_API_USER: "908501112233", SMS_API_PASS: "verimorParola!9", SMS_SENDER: "ILANAI" };
+    assert.strictEqual(S.createSmsProvider(Object.assign({ SMS_PROVIDER: "verimor" }, full)).mode, "mock", "mock kipte gerçek gönderim olmamalı");
+    assert.strictEqual(S.createSmsProvider(Object.assign({ EIDS_MODE: "live", SMS_PROVIDER: "verimor" }, full, { SMS_API_PASS: "" })).mode, "unconfigured");
+    const v0 = S.createSmsProvider(Object.assign({ EIDS_MODE: "live", SMS_PROVIDER: " Verimor " }, full));
+    assert.strictEqual(v0.mode, "verimor"); assert.ok(!("outbox" in v0));
+    noSecrets(v0, ["verimorParola!9", "908501112233"], "verimor sağlayıcı");
+    const seen = []; let reply = "548730"; let status = 200;
+    const srv = http.createServer((req, res) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => { seen.push({ url: req.url, method: req.method, ct: req.headers["content-type"], body: b }); res.writeHead(status, { "Content-Type": "text/plain" }); res.end(reply); }); });
+    await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+    const url = "http://127.0.0.1:" + srv.address().port + "/v2/send.json";
+    try {
+      const p = S.createSmsProvider(Object.assign({ EIDS_MODE: "live", SMS_PROVIDER: "verimor", SMS_API_URL: url }, full));
+      const otp = S.createOtp({ provider: p, now: () => Date.parse("2026-12-08T10:00:00Z"), secret: "k" });
+      const r = await otp.request("U1", "0532 123 45 67");
+      assert.strictEqual(r.ok, true);
+      assert.strictEqual(seen.length, 1); assert.strictEqual(seen[0].method, "POST"); assert.strictEqual(seen[0].url, "/v2/send.json");
+      assert.strictEqual(seen[0].ct, "application/json");
+      const b = JSON.parse(seen[0].body);
+      assert.strictEqual(b.username, "908501112233"); assert.strictEqual(b.password, "verimorParola!9"); assert.strictEqual(b.source_addr, "ILANAI");
+      assert.strictEqual(b.is_commercial, false, "OTP ticari ileti değildir");
+      assert.strictEqual(b.datacoding, "1", "İ/ğ içeren metin Türkçe kodlamayla gitmeli");
+      assert.strictEqual(b.messages.length, 1); assert.strictEqual(b.messages[0].dest, "90" + TEL);
+      const code = /doğrulama kodunuz: (\d{6})/.exec(b.messages[0].msg);
+      assert.ok(code, "mesaj 6 haneli kodu taşımalı");
+      noSecrets(r, [code[1], "verimorParola!9"], "istek sonucu");
+      assert.strictEqual(otp.verify("U1", TEL, code[1]).ok, true);
+      assert.strictEqual(p.lastError, null);
+      // düz ASCII metin standart kodlama
+      await p.send(TEL, "Kod 123"); assert.strictEqual(JSON.parse(seen[seen.length - 1].body).datacoding, "0");
+      // hatalar
+      for (const [st, rep, c, re] of [
+        [400, "INSUFFICIENT_CREDITS", "INSUFFICIENT_CREDITS", /kredi/],
+        [400, "INVALID_SOURCE_ADDRESS", "INVALID_SOURCE_ADDRESS", /başlı/],
+        [401, "Hesabınızda izinli IP ayarları yapılmamış", "HTTP 401", /IP/],
+        [401, "Geçersiz kullanıcı adı/şifre", "HTTP 401", /şifre/],
+        [429, "Too many", "HTTP 429", /sınır/],
+        [500, "<html>bozuk</html>", "HTTP 500", /beklenmeyen/],
+        [200, "<html>bozuk</html>", "HTTP 200", /beklenmeyen/],
+      ]) {
+        status = st; reply = rep;
+        const x = await p.send(TEL, "İlan AI doğrulama kodunuz: 987654");
+        assert.strictEqual(x.ok, false); assert.ok(/SMS gönderilemedi/.test(x.error));
+        noSecrets(x, ["987654", "verimorParola!9"], "hata sonucu");
+        assert.strictEqual(p.lastError.code, c); assert.ok(re.test(p.lastError.reason), c + " → " + p.lastError.reason);
+        noSecrets(p.lastError, ["987654", "verimorParola!9", "908501112233", TEL], "lastError");
+      }
+      status = 200; reply = "12";
+      assert.deepStrictEqual(await p.send(TEL, "x"), { ok: true }); assert.strictEqual(p.lastError, null);
+      const before = seen.length; assert.strictEqual((await p.send("123", "x")).ok, false); assert.strictEqual(seen.length, before);
+    } finally { await new Promise((r) => srv.close(r)); }
+    const q = new S.VerimorSmsProvider({ user: "u", pass: "p", sender: "S", fetch: async () => { throw new Error("ECONNREFUSED"); } });
+    assert.strictEqual((await q.send(TEL, "x")).ok, false); assert.ok(/bağlantı/.test(q.lastError.reason));
+  });
+
   await t("mock sağlayıcı: outbox en çok 50 ileti, geçersiz numara reddedilir, konsola KOD yazılmaz", async () => {
     const p = S.createSmsProvider({});
     const lines = []; const orig = { log: console.log, warn: console.warn, error: console.error, info: console.info };

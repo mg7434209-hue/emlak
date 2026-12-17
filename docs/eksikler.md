@@ -97,9 +97,10 @@ Yap: işlenen veri, amaç, saklama süresi, aktarım bölümlerine ekle. Saklama
 7. **Canlı testler** bu ortamdan yapılamıyor: `/eids/callback` 200/400, kilitli panel.
 8. Depodaki eski açık PR #1 (ajan ayarı): kapatılsın mı?
 9. **EİDS canlıya geçiş (17 Ara 2026 durumu).** Bakanlık tarafı tamam: firma kodu (12 Kas), kullanıcı bilgileri (7 Ara, e-postadaki ekte; repoya/sohbete YAZILMAZ),
-   statik IP ve dönüş adresi `https://www.ilanai.info/eids/callback` (8 Ara). Eksik olan kullanıcı işleri: (a) SMS sağlayıcısı: Netgsm hesabı + onaylı SMS başlığı +
-   OTP paketi (Bakanlık `gsmNo` için OTP ile doğrulanmış numara istiyor; kod `NetgsmSmsProvider` hazır), (b) Railway değişkenleri: `EIDS_MODE=live`,
-   `EIDS_FIRMA_KODU`, `EIDS_API_USER`, `EIDS_API_PASS`, `SMS_PROVIDER=netgsm`, `SMS_API_USER`, `SMS_API_PASS`, `SMS_SENDER` (`LISTINGS_PUBLISH_ENABLED` testten sonra),
+   statik IP ve dönüş adresi `https://www.ilanai.info/eids/callback` (8 Ara). Eksik olan kullanıcı işleri: (a) SMS sağlayıcısı: Verimor seçildi (17 Ara; yeni aboneye 2.000 OTP ücretsiz).
+   Verimor hesabı + onaylı SMS başlığı + OİM'de API şifresi ve izinli IP'ler (Bakanlık `gsmNo` için OTP ile doğrulanmış numara istiyor;
+   kod `VerimorSmsProvider` hazır, `NetgsmSmsProvider` yedek), (b) Railway değişkenleri: `EIDS_MODE=live`,
+   `EIDS_FIRMA_KODU`, `EIDS_API_USER`, `EIDS_API_PASS`, `SMS_PROVIDER=verimor`, `SMS_API_USER`, `SMS_API_PASS`, `SMS_SENDER` (`LISTINGS_PUBLISH_ENABLED` testten sonra),
    (c) Railway "uygulama uykusu" (sleepApplication) kapatılmalı (arka plan EİDS tekrarları/saatlik süre kontrolü uyurken çalışmaz),
    (d) canlı deneme: yönetici `health` → `conntest` (ERR-002 = bağlantı tamam) → `egress-ip` (Bakanlığa bildirilen IP'lerle aynı mı) → kendi telefonu + e-Devlet ile kimlik akışı.
 

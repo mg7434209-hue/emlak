@@ -6,8 +6,8 @@
  *   createSmsProvider(env)   → { mode, configured, echo, send(phone10, text), outbox? }
  *   createOtp({ provider, now, secret, config }) → { request, verify, peek, size }
  *
- * Canlı gönderim yalnız EIDS_MODE=live + SMS_PROVIDER=netgsm + SMS_API_USER/PASS/SENDER üçü
- * birlikte verildiğinde açılır (NetgsmSmsProvider). Başka her durumda gerçek gönderim YOK.
+ * Canlı gönderim yalnız EIDS_MODE=live + SMS_PROVIDER=netgsm|verimor + SMS_API_USER/PASS/SENDER üçü
+ * birlikte verildiğinde açılır (NetgsmSmsProvider / VerimorSmsProvider). Başka her durumda gerçek gönderim YOK.
  * Arayüz tek noktadan (createSmsProvider) kurulur; başka sağlayıcı aynı send() sözleşmesiyle eklenir.
  *
  * GİZLİLİK: kod konsola/günlüğe YAZILMAZ, sonuç ve hata nesnelerine girmez. Bellekte yalnız
@@ -140,14 +140,103 @@ class NetgsmSmsProvider {
   }
 }
 
+// ── Verimor (SMS API v2, JSON) ─────────────────────────────────────────
+const VERIMOR_URL = "https://sms.verimor.com.tr/v2/send.json";
+const VERIMOR_TIMEOUT_MS = 10000;
+/** Verimor 400 yanıt metni → yönetici için kısa açıklama (kullanıcıya GÖSTERİLMEZ). */
+const VERIMOR_CODES = {
+  INVALID_JSON: "istek gövdesi geçersiz",
+  MISSING_DESTINATION_ADDRESS: "alıcı numarası eksik",
+  INVALID_DESTINATION_ADDRESS: "alıcı numarası hatalı",
+  INVALID_SOURCE_ADDRESS: "SMS başlığı tanımlı değil veya onaylanmamış",
+  MESSAGE_TOO_LONG: "mesaj metni çok uzun",
+  INVALID_PERIOD: "geçerlilik süresi hatalı",
+  INVALID_DELIVERY_TIME: "gönderim zamanı hatalı",
+  INVALID_DATACODING: "karakter kodlaması hatalı",
+  INVALID_UTF8: "mesaj metni geçersiz karakter içeriyor",
+  MISSING_IYS_BRAND_CODE: "İYS marka kodu eksik (ticari ileti olarak gönderilmiş)",
+  FORBIDDEN_MESSAGE: "mesaj içeriği reddedildi",
+  INSUFFICIENT_CREDITS: "hesapta yeterli SMS kredisi yok",
+  MESSAGE_COUNT_LIMIT_EXCEEDED: "gönderim sınırı aşıldı",
+};
+// GSM 03.38 dışı Türkçe harfler (ş ğ ı İ Ş Ğ) Türkçe kodlama ister; diğer harfler standart.
+const needsTurkish = (t) => /[şğıİŞĞ]/.test(String(t || ""));
+const needsUnicode = (t) => /[^\x0a\x0d\x20-\x7eçÇöÖüÜşŞğĞıİâÂîÎûÛéÉ£¥èùìòØøÅåÆæßÄÑÜà§¤@$]/.test(String(t || ""));
+
+/**
+ * Verimor SMS (JSON POST, OTP = is_commercial:false). Kimlik bilgileri gizli alanlarda tutulur.
+ * Başarı: HTTP 200 + kampanya no (düz sayı). Hata: 400 + hata kodu metni, 401 kullanıcı/şifre veya
+ * IP izni (Verimor OİM'de API IP'leri tanımlanmalı), 429 hız sınırı.
+ */
+class VerimorSmsProvider {
+  constructor(opts) {
+    const o = opts || {};
+    this.mode = "verimor";
+    this.configured = true;
+    this.echo = false;
+    this.sender = o.sender;
+    this.lastError = null;          // { at, code, reason } — gizli değer içermez
+    Object.defineProperty(this, "_cred", { value: { user: String(o.user).replace(/\D/g, ""), pass: String(o.pass) }, enumerable: false });
+    Object.defineProperty(this, "_url", { value: o.url || VERIMOR_URL, enumerable: false });
+    Object.defineProperty(this, "_fetch", { value: o.fetch || (typeof fetch === "function" ? fetch : null), enumerable: false });
+    Object.defineProperty(this, "_timeout", { value: o.timeoutMs || VERIMOR_TIMEOUT_MS, enumerable: false });
+  }
+  _fail(code, reason) {
+    this.lastError = { at: Date.now(), code: code == null ? null : String(code), reason };
+    return { ok: false, error: "SMS gönderilemedi. Lütfen biraz sonra tekrar deneyin." };
+  }
+  async send(phone10, text) {
+    const to = normalizePhone(phone10);
+    if (!to) return { ok: false, error: "Telefon numarası geçersiz." };
+    if (!this._fetch) return this._fail(null, "fetch yok (Node 18+ gerekli)");
+    const datacoding = needsUnicode(text) ? "2" : needsTurkish(text) ? "1" : "0";
+    const body = JSON.stringify({
+      username: this._cred.user,
+      password: this._cred.pass,
+      source_addr: this.sender,
+      valid_for: "00:10",
+      datacoding,
+      is_commercial: false,
+      messages: [{ msg: String(text == null ? "" : text), dest: "90" + to }],
+    });
+    const ac = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ac ? setTimeout(() => ac.abort(), this._timeout) : null;
+    let raw, status;
+    try {
+      const res = await this._fetch(this._url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+        signal: ac ? ac.signal : undefined,
+      });
+      status = res.status;
+      raw = String((await res.text()) || "").trim();
+    } catch (e) {
+      return this._fail(null, e && e.name === "AbortError" ? "Verimor zaman aşımı" : "Verimor bağlantı hatası");
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+    if (status === 200 && /^\d+$/.test(raw)) { this.lastError = null; return { ok: true }; }
+    if (status === 401) {
+      const ip = /IP/i.test(raw);
+      return this._fail("HTTP 401", ip ? "Verimor: API IP izni tanımlı değil (OİM > API ayarları)" : "Verimor: API kullanıcı adı/şifresi hatalı");
+    }
+    if (status === 429) return this._fail("HTTP 429", "Verimor: dakikalık istek sınırı aşıldı");
+    const m = /\b([A-Z][A-Z0-9_]{3,})\b/.exec(raw);
+    const code = m && VERIMOR_CODES[m[1]] ? m[1] : null;
+    if (code) return this._fail(code, "Verimor: " + VERIMOR_CODES[code]);
+    return this._fail("HTTP " + status, "Verimor beklenmeyen yanıt (HTTP " + status + ")");
+  }
+}
+
 /**
  * ENV → sağlayıcı:
  *   - varsayılan: mock (outbox'a yazar, kimseye göndermez)
- *   - EIDS_MODE=live + SMS_PROVIDER=netgsm + SMS_API_USER/PASS/SENDER: Netgsm ile gerçek gönderim
+ *   - EIDS_MODE=live + SMS_PROVIDER=netgsm|verimor + SMS_API_USER/PASS/SENDER: o firma ile gerçek gönderim
  *   - EIDS_MODE=live, yukarıdakiler eksik ve SMS_TEST_ECHO≠1: "unconfigured" (kimseye ulaşmayacak
  *     bir kod için "gönderildi" denmesin)
  *   - SMS_TEST_ECHO=1 her zaman mock'u seçer (yalnız test; canlıda AÇMAYIN)
- * İsteğe bağlı: SMS_API_URL (yalnız test/saplama için Netgsm adresini değiştirir).
+ * İsteğe bağlı: SMS_API_URL (yalnız test/saplama için firma adresini değiştirir).
  */
 function createSmsProvider(env, opts) {
   const e = env || process.env;
@@ -159,6 +248,9 @@ function createSmsProvider(env, opts) {
   if (live && !echo) {
     if (configured && which === "netgsm") {
       return new NetgsmSmsProvider({ user: e.SMS_API_USER, pass: e.SMS_API_PASS, sender: e.SMS_SENDER, url: e.SMS_API_URL, fetch: o.fetch });
+    }
+    if (configured && which === "verimor") {
+      return new VerimorSmsProvider({ user: e.SMS_API_USER, pass: e.SMS_API_PASS, sender: e.SMS_SENDER, url: e.SMS_API_URL, fetch: o.fetch });
     }
     return new UnconfiguredSmsProvider({ configured });
   }
@@ -271,4 +363,4 @@ function createOtp(opts) {
   return { request, verify, peek, size: () => codes.size };
 }
 
-module.exports = { normalizePhone, createSmsProvider, createOtp, MockSmsProvider, UnconfiguredSmsProvider, NetgsmSmsProvider, NETGSM_CODES, OTP_DEFAULTS };
+module.exports = { normalizePhone, createSmsProvider, createOtp, MockSmsProvider, UnconfiguredSmsProvider, NetgsmSmsProvider, NETGSM_CODES, VerimorSmsProvider, VERIMOR_CODES, OTP_DEFAULTS };
