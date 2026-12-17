@@ -37,7 +37,7 @@
 .auc-leading { font-weight: 700; }
 .auc-quick { display: flex; flex-wrap: wrap; gap: 6px; }
 .auc-form { display: flex; gap: 8px; }
-.auc-form input { flex: 1; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 1.1rem; font-weight: 700; }
+.auc-form input { flex: 1; min-width: 0; padding: 12px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); font-size: 1.1rem; font-weight: 700; }
 .auc-flash { border-radius: 10px; padding: 10px 12px; background: color-mix(in srgb, var(--accent) 18%, var(--surface)); font-size: .92rem; }
 .auc-bids h3 { font-size: .95rem; margin-bottom: 6px; }
 .auc-bid { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); font-size: .92rem; }

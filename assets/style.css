@@ -2,8 +2,12 @@
 /* İlan AI — emlak ilan portalı teması (açık/koyu).
    TÜM renkler yalnız bu iki blokta tanımlanır; sayfalarda ve CSS'te sabit hex YAZMA.
    Rol: --primary ana mavi · --navy koyu lacivert (bant, karşılama paneli) ·
-   --cta aksiyon turuncusu (yalnız ilan ver / öne çıkan) · --verified yeşil
-   (YALNIZ EİDS rozeti ve başarı durumu). --on-color: dolu renk üstündeki yazı. */
+   --cta aksiyon turuncusu (yalnız İlan Ver / Teklif Ver) · --verified yeşil
+   (YALNIZ EİDS rozeti ve başarı durumu) · --ai mor (YALNIZ yapay zekânın ürettiği ya da
+   çıkardığı şey) · --over kırmızı (yalnız hata / geri dönüşsüz işlem).
+   --on-color: dolu renk üstündeki yazı. --border-strong: form alanı sınırı (zeminde ≥ 3:1).
+   *-bg: aynı rolün açık zemini (çip, bilgi kutusu); üstündeki rol rengi ≥ 4,5:1 (tests/kontrast.test.js).
+   Renk tek başına anlam taşımaz: her çip simge + sözcük taşır. */
 :root {
   --bg: #f5f7fa;
   --surface: #ffffff;
@@ -11,6 +15,7 @@
   --text: #0f2440;
   --muted: #5b6b7f;
   --border: #e2e8f0;
+  --border-strong: #7d8da3;
   --primary: #1554b8;
   --primary-2: #0f4399;
   --navy: #0f2440;
@@ -18,8 +23,13 @@
   --cta-2: #b93a09;
   --accent: var(--primary);
   --verified: #15803d;
+  --verified-bg: #eaf8ef;   /* istenen #E7F6EC üstünde --verified 4,49:1 kaldı; 4,58:1 için açıldı */
+  --ai: #8a22bf;
+  --ai-bg: #f6eafd;
+  --info-bg: #e8f0fd;
   --deal: var(--verified);
   --over: #b42318;
+  --danger-bg: #fdecea;
   --fair: var(--muted);
   --on-color: #ffffff;
   --on-navy: #ffffff;
@@ -36,13 +46,19 @@ html[data-theme="dark"] {
   --text: #e8eef7;
   --muted: #9fb0c6;
   --border: #284063;
+  --border-strong: #6f86a6;
   --primary: #5b9bff;
   --primary-2: #86b4ff;
   --navy: #16315a;
   --cta: #ff7a3d;
   --cta-2: #ff9462;
   --verified: #4ade80;
+  --verified-bg: #143524;
+  --ai: #d6a4ff;
+  --ai-bg: #30194a;
+  --info-bg: #17305a;
   --over: #ff7b72;
+  --danger-bg: #40191a;
   --on-color: #0b1524;
   --scrim: rgba(5, 12, 24, 0.78);
   --glass: rgba(19, 35, 58, 0.92);
@@ -64,7 +80,7 @@ a { color: var(--primary); text-decoration: none; }
 button { font: inherit; cursor: pointer; }
 input, select, textarea {
   font: inherit; color: var(--text); background: var(--surface);
-  border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; width: 100%;
+  border: 1px solid var(--border-strong); border-radius: 10px; padding: 10px 12px; width: 100%;
 }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary); outline-offset: 1px; border-color: transparent; }
 label { font-size: 0.86rem; font-weight: 600; color: var(--muted); display: block; margin-bottom: 4px; }
@@ -646,7 +662,7 @@ button.chip { cursor: pointer; font: inherit; font-size: 0.8rem; }
 .st-msg.me { align-self: flex-end; background: var(--primary); color: var(--on-color); border-bottom-right-radius: 4px; }
 .st-chatbar { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
 .st-chatbar input { flex: 1; min-width: 0; min-height: 46px; }
-.st-mic { flex: 0 0 auto; width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); font-size: 1.3rem; cursor: pointer; }
+.st-mic { flex: 0 0 auto; width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--border-strong); background: var(--surface); font-size: 1.3rem; cursor: pointer; }
 .st-mic.on { background: var(--over); border-color: var(--over); animation: st-pulse 1.2s ease-in-out infinite; }
 @keyframes st-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--over) 45%, transparent); } 50% { box-shadow: 0 0 0 10px transparent; } }
 @media (prefers-reduced-motion: reduce) { .st-mic.on { animation: none; } }
@@ -902,3 +918,22 @@ input.invalid, select.invalid, textarea.invalid { border-color: var(--over); out
 .btn.btn-danger:hover { background: var(--over); filter: brightness(.92); }
 .user-badges .chip { margin: 2px 2px 0 0; }
 .eids-chip { color: var(--verified); border-color: var(--verified); }
+
+/* ── Kaynak dili ve durum çipleri ───────────────────────────────────────────
+   Her çip SİMGE + SÖZCÜK taşır (renk tek başına anlam taşımaz); JS'te EMLAK.chip() üretir, örnekler stil-rehberi.html'de.
+   Kaynak çipi (köşeli etiket) bir bilginin NEREDEN geldiğini söyler: .src-resmi resmî kayıt (EİDS) · .src-beyan satıcı beyanı · .src-ai AI çıkarımı.
+   Durum çipi (hap) ilanın/işlemin dört durum ailesinden birini söyler: .st-tamam bitti · .st-sizde kullanıcının yapacağı adım var ·
+   .st-sirada bekliyor (hata DEĞİL, nötr) · .st-durdu durdu/reddedildi. */
+.src-chip, .state-chip {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
+  padding: 3px 10px 3px 8px; border: 1px solid transparent;
+  font-size: .8rem; font-weight: 600; line-height: 1.35; text-align: left;
+}
+.src-chip { border-radius: 6px; }
+.state-chip { border-radius: 999px; }
+.src-chip .ic, .state-chip .ic { width: 1.1em; height: 1.1em; vertical-align: 0; }
+.src-chip.src-resmi, .state-chip.st-tamam { color: var(--verified); background: var(--verified-bg); border-color: color-mix(in srgb, var(--verified) 30%, transparent); }
+.src-chip.src-beyan, .state-chip.st-sirada { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+.src-chip.src-ai { color: var(--ai); background: var(--ai-bg); border-color: color-mix(in srgb, var(--ai) 30%, transparent); }
+.state-chip.st-sizde { color: var(--primary); background: var(--info-bg); border-color: color-mix(in srgb, var(--primary) 30%, transparent); }
+.state-chip.st-durdu { color: var(--over); background: var(--danger-bg); border-color: color-mix(in srgb, var(--over) 30%, transparent); }

@@ -49,12 +49,33 @@ EMLAK.ICONS = {
   chat: '<path d="M4 5h16v11H9.500L4 20.500z"/>',
   pencil: '<path d="M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19z"/><path d="m14 7 3.500 3.500"/>',
   image: '<rect x="3.500" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.600"/><path d="m4 17 5-4.500 4 3.500 3-2.500 4 3.500"/>',
-  calendar: '<rect x="4" y="5.500" width="16" height="14.500" rx="2"/><path d="M4 10h16M8.500 3.500v4M15.500 3.500v4"/>'
+  calendar: '<rect x="4" y="5.500" width="16" height="14.500" rx="2"/><path d="M4 10h16M8.500 3.500v4M15.500 3.500v4"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5.200l3.300 2"/>',
+  xcircle: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
+  next: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8M13 8.500l3.500 3.500-3.500 3.500"/>'
 };
 EMLAK.icon = function (name, cls) {
   var p = EMLAK.ICONS[name];
   if (!p) return "";
   return '<svg class="ic' + (cls ? " " + cls : "") + '" viewBox="0 0 24 24" aria-hidden="true">' + p + "</svg>";
+};
+// Kaynak dili ve durum çipleri: sınıf + simge + sözcük TEK yerde (renk tek başına anlam taşımaz; stiller style.css,
+// örnekler stil-rehberi.html). Kaynak: EMLAK.chip("resmi" | "beyan" | "ai") · Durum: EMLAK.chip("tamam" | "sizde" |
+// "sirada" | "durdu", "Yayında") — ikinci bağımsız değişken varsayılan sözcüğün yerine geçer (HTML'den kaçırılır).
+EMLAK.CHIPS = {
+  resmi: ["src-chip src-resmi", "shield", "Resmî kayıt"],
+  beyan: ["src-chip src-beyan", "user", "Satıcı beyanı"],
+  ai: ["src-chip src-ai", "sparkle", "AI çıkarımı"],
+  tamam: ["state-chip st-tamam", "shield", "Tamamlandı"],
+  sizde: ["state-chip st-sizde", "next", "Sıra sizde"],
+  sirada: ["state-chip st-sirada", "clock", "Sırada"],
+  durdu: ["state-chip st-durdu", "xcircle", "Durdu"]
+};
+EMLAK.chip = function (kind, text) {
+  var c = EMLAK.CHIPS[kind];
+  if (!c) return "";
+  var t = String(text == null || text === "" ? c[2] : text).replace(/[&<>"]/g, function (ch) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]; });
+  return '<span class="' + c[0] + '">' + EMLAK.icon(c[1]) + " " + t + "</span>";
 };
 // Yer tutucu görsellerde tür → ikon (emoji yok)
 EMLAK.kindIcon = function (kind) {
