@@ -1,7 +1,7 @@
 /**
  * İlan AI — SEO / AEO testi:  node tests/seo.test.js  (npm test içinde)
  * Sunucuyu boş veriyle açar; robots.txt, noindex kuralları, site haritası,
- * yapay zekâ metinleri ve önbellek başlıklarını denetler.
+ * yapay zekâ metinleri, varlık damgaları (sunum anında) ve önbellek başlıklarını denetler.
  */
 "use strict";
 const { spawn } = require("child_process");
@@ -9,6 +9,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const assert = require("assert");
+const crypto = require("crypto");
 
 const ROOT = path.join(__dirname, "..");
 const PORT = 4100 + Math.floor(Math.random() * 90);
@@ -108,19 +109,65 @@ const robotsMeta = (html) => { const m = html.match(/<meta name="robots" content
     assert.ok(!/yönetici tarafından incelendikten|tüm ilanlar yayından önce incelenir/.test(rehber));
   });
 
-  await t("damgalı JS/CSS uzun önbellek, damgasız kısa doğrulama", async () => {
+  // Varlık damgası SUNUM ANINDA eklenir (server.js stampAssets); repodaki HTML damgasız kalır.
+  const ASSET_REF = /(?:src|href)="\/?(assets\/[\w./-]+\.(?:js|css))(?:\?v=([A-Za-z0-9]+))?"/g;
+  const refsOf = (html) => { const out = []; let m; ASSET_REF.lastIndex = 0; while ((m = ASSET_REF.exec(html))) out.push({ rel: m[1], v: m[2] || "" }); return out; };
+  const sha8 = (rel) => crypto.createHash("sha1").update(fs.readFileSync(path.join(ROOT, rel))).digest("hex").slice(0, 8);
+  const rootHtml = fs.readdirSync(ROOT).filter((f) => f.endsWith(".html"));
+
+  await t("repodaki HTML damgasız: assets/*.js|css bağlantılarında ?v= yok", async () => {
+    for (const f of rootHtml) {
+      const refs = refsOf(fs.readFileSync(path.join(ROOT, f), "utf8"));
+      assert.ok(f === "404.html" || refs.some((r) => /\.js$/.test(r.rel)), f + " hiç betik bağlamıyor");
+      for (const r of refs) assert.strictEqual(r.v, "", f + ": " + r.rel + " damgalı işlenmiş (damga sunucuda eklenir, `npm run build` siler)");
+    }
+  });
+
+  await t("sunulan HTML damgalı: her assets/*.js|css bağlantısı ?v=<içerik özeti> taşır ve dosya 200 döner", async () => {
+    const pages = rootHtml.filter((f) => f !== "404.html").map((f) => (f === "index.html" ? "/" : "/" + f)).concat(["/antalya", "/ilanlar", "/boyle-bir-sayfa-yok.html", "/yasak/yol.js"]);
+    const seen = new Set();
+    for (const p of pages) {
+      const r = await get(p);
+      const refs = refsOf(r.text);
+      assert.ok(refs.length >= 1, p + " hiç varlık bağlamıyor");
+      for (const x of refs) {
+        assert.ok(/^[a-f0-9]{8}$/.test(x.v), p + ": " + x.rel + " damgasız sunuldu");
+        assert.strictEqual(x.v, sha8(x.rel), p + ": " + x.rel + " damgası dosya içeriğiyle uyuşmuyor");
+        seen.add(x.rel + "?v=" + x.v);
+      }
+    }
+    for (const u of seen) {
+      const a = await fetch(BASE + "/" + u);
+      assert.strictEqual(a.status, 200, u);
+      assert.strictEqual(a.headers.get("cache-control"), "public, max-age=31536000, immutable", u);
+      await a.arrayBuffer();
+    }
+    assert.ok([...seen].some((u) => u.startsWith("assets/app.js?")) && [...seen].some((u) => u.startsWith("assets/style.css?")));
+  });
+
+  await t("damgalı JS/CSS uzun önbellek, damgasız kısa doğrulama (ETag → 304)", async () => {
     const html = (await get("/")).text;
-    const m = html.match(/assets\/app\.js\?v=([A-Za-z0-9]+)/);
+    const m = html.match(/assets\/app\.js\?v=([a-f0-9]{8})"/);
     assert.ok(m, "app.js damgası bulunamadı");
     const a = await fetch(BASE + "/assets/app.js?v=" + m[1]);
     assert.strictEqual(a.headers.get("cache-control"), "public, max-age=31536000, immutable");
     await a.arrayBuffer();
-    const b = await fetch(BASE + "/assets/app.js");
-    assert.strictEqual(b.headers.get("cache-control"), "no-cache");
-    await b.arrayBuffer();
+    for (const u of ["/assets/app.js", "/assets/style.css"]) {
+      const b = await fetch(BASE + u);
+      assert.strictEqual(b.headers.get("cache-control"), "no-cache", u);
+      const etag = b.headers.get("etag");
+      assert.ok(etag, u + " ETag yok");
+      await b.arrayBuffer();
+      const b2 = await fetch(BASE + u, { headers: { "If-None-Match": etag } });
+      assert.strictEqual(b2.status, 304, u + " 304 dönmedi");
+      await b2.arrayBuffer();
+    }
     const c = await fetch(BASE + "/llms.txt?v=abcd1234");
     assert.notStrictEqual(c.headers.get("cache-control"), "public, max-age=31536000, immutable");
     await c.arrayBuffer();
+    const h = await fetch(BASE + "/ilanlar.html");
+    assert.strictEqual(h.headers.get("cache-control"), "no-cache", "HTML her zaman taze gelmeli");
+    await h.arrayBuffer();
   });
 
   console.log(`\n${passed} geçti, ${failures.length} başarısız`);

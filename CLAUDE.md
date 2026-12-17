@@ -149,8 +149,11 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
 - localStorage anahtarları `emlakai.` önekiyle başlar.
 
 ## Önbellek tuzağı ve yayın izin listesi (tekrar düşme)
-- JS/CSS değiştirdiysen `npm run build` çalıştır (`stampAssets()` HTML'lerdeki `assets/*.js|css`'e `?v=<özet>` ekler) ve damgalı HTML'leri
-  de commit'le; yoksa ziyaretçi yeni HTML + eski JS alır. `.js/.css/.json/.txt` `no-cache` + ETag ile servis edilir.
+- VARLIK DAMGASI SUNUM ANINDA (17 Ara 2026): `server.js stampAssets()` HTML'i gönderirken (`sendHtml` + 404 sayfası) `assets/*.js|css`
+  bağlantılarına `?v=<içerik özeti>` ekler; özet dosya başına önbelleklidir (boyut/mtime değişince yenilenir). REPODAKİ HTML DAMGASIZDIR:
+  `?v=` yazma, `npm run build` kalanı siler (test denetler). JS/CSS değişince HTML'e dokunmak GEREKMEZ (eskiden her değişiklik tüm HTML'leri
+  değiştirip dalları çakıştırıyordu). Damgalı istek `immutable` 1 yıl; damgasız `.js/.css/.json/.txt` `no-cache` + ETag. HTML'i `sendHtml`
+  dışında bir yoldan gönderirsen `stampAssets()`'ten geçir; yoksa ziyaretçi yeni HTML + önbellekteki eski JS ile kalabilir.
 - `isPublicPath`: yalnız kökteki `.html .txt .xml .ico .webmanifest` ve `assets/` servis edilir; `data/`, `eids/`, `sms/`, `tools/`, `docs/`,
   `tests/`, sunucu kodu ve nokta ile başlayan yollar 404 (test denetler). Yeni yayın klasörü eklersen izin listesine yaz.
 
@@ -174,7 +177,7 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
 
 ## Çalıştırma & test (commit öncesi)
 - `npm test` = `tests/smoke.js` (sunucuyu geçici veriyle açar) + `tests/eids.test.js` + `tests/identity.test.js` + `tests/arac.test.js`. Birleştirmeden önce yeşil.
-- `npm run build` → SEO çıktıları + varlık damgaları; `npm start` → build + sunucu (http://localhost:3000).
+- `npm run build` → SEO çıktıları + künye/canonical eşitleme (varlık damgası YAZMAZ, kalanı siler); `npm start` → build + sunucu (http://localhost:3000).
 - `npm test` ayrıca `tests/ihale.test.js`. Arayüz: `npm run test:ui` (`tests/ui.test.js`, Playwright; yoksa atlanır) — sayfalar açık/koyu ×
   1280/390 px hatasız ve taşmasız, OTP → e-Devlet → EİDS yayını + rozet, TB hata metni, yönetim (Yayınla yok, Yetki düştü), üye CSV,
   tarayıcı alert/confirm/prompt kutusunun HİÇ açılmaması (yeni kod `EMLAK.ui.notice/confirm/prompt` kullanır), belge tespiti.

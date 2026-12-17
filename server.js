@@ -1817,6 +1817,32 @@ function siteJsonLd() {
   });
 }
 
+// ── Varlık damgası (SUNUM ANINDA): HTML'deki assets/*.js|css bağlantılarına ?v=<içerik özeti> eklenir ──
+// Eskiden build-seo.js damgayı repodaki HTML'lere yazıyordu; tek bir JS/CSS değişikliği TÜM HTML
+// dosyalarını değiştiriyor, paralel dallar her seferinde çakışıyordu. Artık repodaki HTML damgasızdır,
+// damga burada eklenir. Özet dosya başına önbellekte tutulur; boyut ya da değişiklik zamanı
+// değişince yeniden hesaplanır (her istekte dosya okunmaz, yalnız stat çağrılır).
+const ASSET_STAMPS = new Map(); // "assets/app.js" → { size, mtimeMs, hash }
+function assetStamp(rel) {
+  try {
+    if (rel.indexOf("..") >= 0) return "";
+    const file = safeJoin(ROOT, rel);
+    if (!file) return "";
+    const st = fs.statSync(file);
+    const hit = ASSET_STAMPS.get(rel);
+    if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) return hit.hash;
+    const hash = crypto.createHash("sha1").update(fs.readFileSync(file)).digest("hex").slice(0, 8);
+    ASSET_STAMPS.set(rel, { size: st.size, mtimeMs: st.mtimeMs, hash });
+    return hash;
+  } catch (e) { return ""; } // dosya yoksa bağlantı damgasız kalır
+}
+function stampAssets(html) {
+  return html.replace(/(src|href)="(\/?assets\/[\w./-]+\.(?:js|css))(?:\?v=[A-Za-z0-9]+)?"/g, (m, attr, rel) => {
+    const h = assetStamp(rel.replace(/^\//, ""));
+    return attr + '="' + rel + (h ? "?v=" + h : "") + '"';
+  });
+}
+
 // İnce/boş sayfa dizine girmesin (soft-404 ve ince içerik cezası): sayfa
 // kullanıcıya aynı görünür, yalnız arama motorlarına "dizine ekleme, bağlantıları izle" denir.
 function noindexHtml(html) {
@@ -1827,6 +1853,7 @@ function noindexHtml(html) {
 // Ön işlenmiş HTML'i (gerekirse gzip'leyerek) gönderir
 function sendHtml(req, res, html) {
   if (html.indexOf(SITE + "/#kurum") < 0) html = html.replace("</head>", siteJsonLd() + "\n</head>");
+  html = stampAssets(html);
   const headers = {
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": "no-cache",
@@ -2592,7 +2619,7 @@ const server = http.createServer((req, res) => {
     if (!filePath && !isPublicPath(urlPath)) {
       const nf = path.join(ROOT, "404.html");
       res.writeHead(404, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-      if (fs.existsSync(nf)) return fs.createReadStream(nf).pipe(res);
+      if (fs.existsSync(nf)) return res.end(stampAssets(fs.readFileSync(nf, "utf8")));
       return res.end("404 — Sayfa bulunamadı");
     }
     if (!filePath) {
@@ -2608,7 +2635,7 @@ const server = http.createServer((req, res) => {
     if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
       const nf = path.join(ROOT, "404.html");
       res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
-      if (fs.existsSync(nf)) return fs.createReadStream(nf).pipe(res);
+      if (fs.existsSync(nf)) return res.end(stampAssets(fs.readFileSync(nf, "utf8")));
       return res.end("404 — Sayfa bulunamadı");
     }
 
@@ -2694,7 +2721,7 @@ const server = http.createServer((req, res) => {
     // Kod dosyaları artık HER İSTEKTE doğrulanır (ETag → 304, bedava);
     // görsel/font/medya uzun önbellekte kalmaya devam eder.
     const kodDosyasi = ext === ".js" || ext === ".css" || ext === ".json" || ext === ".txt";
-    // build-seo.js stampAssets() HTML'deki assets/*.js|css'e ?v=<özet> ekler; içerik
+    // stampAssets() (yukarıda, sunum anında) HTML'deki assets/*.js|css'e ?v=<özet> ekler; içerik
     // değişince adres de değişir → damgalı istek bir yıl önbellekte kalabilir (sayfa hızı).
     const damgali = (ext === ".js" || ext === ".css") && urlPath.startsWith("/assets/") && /^[A-Za-z0-9]{4,}$/.test(String(req.__query.get("v") || ""));
     let etag = "";

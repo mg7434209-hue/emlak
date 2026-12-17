@@ -84,3 +84,5 @@ Kurum + WebSite şeması sunucuda (`siteJsonLd()`) basılır; FAQPage `rehber.ht
 - **Yayın kuralı metinleri:** AI/SSS metinlerinde "yönetici onayı/incelemesi" YAZILMAZ; doğrusu "EİDS yetki doğrulaması olumlu sonuçlanınca yayına girer"
   (`docs/eids.md`: yönetici ön incelemesi YOK). llms dosyaları, `seoFaq`, `llmsFullTxt`, `rehber.html` (görünen + JSON-LD), ana sayfa description.
 - **Önbellek:** `?v=` damgalı `assets/*.js|css` → `public, max-age=31536000, immutable`; damgasız istek `no-cache` + ETag (önbellek tuzağı kuralı korunur).
+  Damgayı `server.js stampAssets()` SUNUM ANINDA ekler (`sendHtml` + 404 sayfası; özet dosya başına önbellekli). Repodaki HTML damgasızdır;
+  `build-seo.js` damga YAZMAZ, kalmış olanı siler. Statik barındırmada (sunucusuz) damga olmaz.

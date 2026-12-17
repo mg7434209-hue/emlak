@@ -11,7 +11,7 @@
 
 - Önce `CLAUDE.md`'yi oku. ÇELİŞKİDE SONDAKİ TARİHLİ BÖLÜMLER ESASTIR (üst yarı eski; bkz. D1).
 - Çalışma dalı `claude/vibrant-noether-pgasqr`; canlı dal `claude/ai-real-estate-platform-89ai1h` (Railway buradan yayınlar). PR'ı yalnız kullanıcı isterse aç.
-- JS/CSS/HTML değişince `npm run build` çalıştır ve çıktıyı da commit'le (varlık damgaları). Commit öncesi `npm test` yeşil olmalı.
+- Künye/canonical ya da config değişince `npm run build` çalıştır ve çıktıyı da commit'le. Varlık damgası (`?v=`) repoya yazılmaz, sunucu ekler. Commit öncesi `npm test` yeşil olmalı.
 - HİÇBİR VERİYİ SİLME (ilan, üye, belge). Mevcut ilanların durumunu değiştiren iş ayrı betik + önce dry-run.
 - Canlı EİDS'e (eids.ticaret.gov.tr, ws.gtb.gov.tr) İSTEK ATMA. `/eids/callback` YOLUNU DEĞİŞTİRME.
 - Yayın kilidi (`LISTINGS_PUBLISH_ENABLED`) açılmaz; kilidi atlayan yol ekleme.

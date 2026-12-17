@@ -7,7 +7,7 @@ Yapay zekâ destekli taşınmaz ve araç ilan platformu (www.ilanai.info). İşl
 ## Çalıştırma
 
 ```bash
-npm start        # build (SEO çıktıları + varlık damgaları) + sunucu → http://localhost:3000
+npm start        # build (SEO çıktıları) + sunucu; varlık damgası (?v=) sunum anında eklenir → http://localhost:3000
 npm test         # smoke + EİDS taşınmaz + kimlik + araç testleri (canlı servislere istek atmaz)
 npm run build    # yalnız build
 ```

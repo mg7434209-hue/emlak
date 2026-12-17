@@ -176,23 +176,12 @@ else fs.writeFileSync(path.join(__dirname, "bolge-fiyatlari.html"), chrome(body,
 // değişince yalnızca config.seo.siteUrl güncellenip `npm run build` çalıştırılır.
 const OG_ABS = URL0 + C.seo.ogImage;
 
-// ── Sürüm damgası: assets/*.js|css bağlantılarına ?v=<özet> eklenir ───────
-// ÖNBELLEK TUZAĞI: HTML her zaman taze gelir, ama tarayıcıdaki ESKİ app.js /
-// style.css yeni HTML ile birlikte çalışınca sayfa bozuk görünür (yayında
-// başımıza geldi). Damga içerik değişince değiştiği için tarayıcı yeni
-// dosyayı ZORUNLU indirir; değişmediğinde önbellek çalışmaya devam eder.
-const crypto = require("crypto");
-const assetHash = (rel) => {
-  try {
-    return crypto.createHash("sha1").update(fs.readFileSync(path.join(__dirname, rel))).digest("hex").slice(0, 8);
-  } catch (e) { return ""; }
-};
-const stampAssets = (html) => html.replace(
-  /(src|href)="(assets\/[\w./-]+\.(?:js|css))(\?v=[a-f0-9]+)?"/g,
-  (m, attr, rel) => {
-    const h = assetHash(rel);
-    return `${attr}="${rel}${h ? "?v=" + h : ""}"`;
-  });
+// ── Sürüm damgası REPOYA YAZILMAZ ─────────────────────────────────────────
+// `?v=<özet>` damgasını artık server.js `stampAssets()` SUNUM ANINDA ekler. Eskiden bu betik damgayı
+// HTML dosyalarına yazıyordu: tek bir JS/CSS değişikliği bütün HTML'leri değiştiriyor ve paralel dallar
+// her seferinde çakışıyordu. Burada yalnız TEMİZLİK yapılır: elle ya da eski bir build'den kalmış
+// damga varsa silinir; repodaki HTML her zaman yalın `assets/x.js` adresini taşır.
+const stripStamps = (html) => html.replace(/((?:src|href)="assets\/[\w./-]+\.(?:js|css))\?v=[A-Za-z0-9]+"/g, '$1"');
 
 // ── Şirket künyesi: footer + hukuki sayfalardaki işaretli alanlar config.company'den DOLDURULUR ──
 const CO = C.company;
@@ -224,7 +213,7 @@ fs.readdirSync(__dirname)
     let html = fs.readFileSync(file, "utf8");
     const before = html;
     const pageUrl = URL0 + (f === "index.html" ? "/" : "/" + f);
-    html = hydrateCompany(stampAssets(html))
+    html = hydrateCompany(stripStamps(html))
       .replace(/(<link rel="canonical" href=")[^"]*(")/g, `$1${pageUrl}$2`)
       .replace(/(<meta property="og:url" content=")[^"]*(")/g, `$1${pageUrl}$2`)
       .replace(/(<meta property="og:image" content=")[^"]*(")/g, `$1${OG_ABS}$2`)
@@ -366,4 +355,4 @@ ilanı hazırlamaya yardım eder.
 `);
 
 console.log("SEO çıktıları üretildi: sitemap.xml, robots.txt, llms.txt, llms-full.txt" +
-  (synced ? " · canonical/OG + varlık sürümü güncellendi: " + synced + " sayfa" : ""));
+  (synced ? " · canonical/OG/künye eşitlendi, eski damgalar silindi: " + synced + " sayfa" : ""));
