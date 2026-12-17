@@ -6,8 +6,9 @@
  *   createSmsProvider(env)   → { mode, configured, echo, send(phone10, text), outbox? }
  *   createOtp({ provider, now, secret, config }) → { request, verify, peek, size }
  *
- * SMS sağlayıcısı henüz SEÇİLMEDİ: gerçek gönderim YOK. Arayüz, sonradan bir canlı
- * sağlayıcı eklenecek biçimde tek noktadan (createSmsProvider) kurulur.
+ * Canlı gönderim yalnız EIDS_MODE=live + SMS_PROVIDER=netgsm + SMS_API_USER/PASS/SENDER üçü
+ * birlikte verildiğinde açılır (NetgsmSmsProvider). Başka her durumda gerçek gönderim YOK.
+ * Arayüz tek noktadan (createSmsProvider) kurulur; başka sağlayıcı aynı send() sözleşmesiyle eklenir.
  *
  * GİZLİLİK: kod konsola/günlüğe YAZILMAZ, sonuç ve hata nesnelerine girmez. Bellekte yalnız
  * HMAC özeti tutulur (kodun kendisi değil). Kod yalnız sağlayıcıya verilen SMS metnindedir
@@ -60,19 +61,107 @@ class UnconfiguredSmsProvider {
   async send() { return { ok: false, error: "SMS gönderimi henüz yapılandırılmadı. Lütfen daha sonra tekrar deneyin." }; }
 }
 
+// ── Netgsm (OTP SMS) ───────────────────────────────────────────────────
+const NETGSM_OTP_URL = "https://api.netgsm.com.tr/sms/send/otp";
+const NETGSM_TIMEOUT_MS = 10000;
+/** Netgsm dönüş kodu → yönetici için kısa açıklama (kullanıcıya GÖSTERİLMEZ). */
+const NETGSM_CODES = {
+  "20": "mesaj metni hatalı veya çok uzun",
+  "30": "kullanıcı adı/şifre hatalı, API yetkisi yok ya da IP kısıtı",
+  "40": "gönderici adı (SMS başlığı) tanımlı değil",
+  "41": "gönderici adı (SMS başlığı) tanımlı değil",
+  "50": "alıcı numarası hatalı",
+  "60": "hesapta OTP SMS paketi tanımlı değil",
+  "70": "parametre hatası",
+  "80": "sorgulama/gönderim sınırı aşıldı",
+  "85": "aynı numaraya kısa sürede tekrar gönderim sınırı",
+  "100": "Netgsm sistem hatası",
+};
+const xmlEsc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const cdata = (v) => "<![CDATA[" + String(v == null ? "" : v).split("]]>").join("]]]]><![CDATA[>") + "]]>";
+
 /**
- * ENV → sağlayıcı. Şimdilik gerçek gönderim yok:
- *   - varsayılan: mock (outbox'a yazar)
- *   - EIDS_MODE=live ve SMS_TEST_ECHO≠1: "unconfigured" (kimseye ulaşmayacak bir kod için "gönderildi" denmesin)
+ * Netgsm OTP SMS (XML POST). Kimlik bilgileri yalnız gizli alanlarda tutulur (JSON/inspect'te görünmez).
+ * send() sonucunda ve hata metninde SMS metni (kod) YER ALMAZ. Kullanıcıya genel hata; nedeni
+ * `lastError` alanında yönetici durum ekranı için (kod numarası + açıklama, gizli değer yok).
  */
-function createSmsProvider(env) {
+class NetgsmSmsProvider {
+  constructor(opts) {
+    const o = opts || {};
+    this.mode = "netgsm";
+    this.configured = true;
+    this.echo = false;
+    this.sender = o.sender;
+    this.lastError = null;          // { at, code, reason } — gizli değer içermez
+    Object.defineProperty(this, "_cred", { value: { user: String(o.user), pass: String(o.pass) }, enumerable: false });
+    Object.defineProperty(this, "_url", { value: o.url || NETGSM_OTP_URL, enumerable: false });
+    Object.defineProperty(this, "_fetch", { value: o.fetch || (typeof fetch === "function" ? fetch : null), enumerable: false });
+    Object.defineProperty(this, "_timeout", { value: o.timeoutMs || NETGSM_TIMEOUT_MS, enumerable: false });
+  }
+  _fail(code, reason) {
+    this.lastError = { at: Date.now(), code: code == null ? null : String(code), reason };
+    return { ok: false, error: "SMS gönderilemedi. Lütfen biraz sonra tekrar deneyin." };
+  }
+  async send(phone10, text) {
+    const to = normalizePhone(phone10);
+    if (!to) return { ok: false, error: "Telefon numarası geçersiz." };
+    if (!this._fetch) return this._fail(null, "fetch yok (Node 18+ gerekli)");
+    const body = '<?xml version="1.0" encoding="UTF-8"?>' +
+      "<mainbody><header>" +
+      "<usercode>" + xmlEsc(this._cred.user) + "</usercode>" +
+      "<password>" + xmlEsc(this._cred.pass) + "</password>" +
+      "<msgheader>" + xmlEsc(this.sender) + "</msgheader>" +
+      "</header><body>" +
+      "<msg>" + cdata(text) + "</msg>" +
+      "<no>" + to + "</no>" +
+      "</body></mainbody>";
+    const ac = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ac ? setTimeout(() => ac.abort(), this._timeout) : null;
+    let raw;
+    try {
+      const res = await this._fetch(this._url, {
+        method: "POST",
+        headers: { "Content-Type": "application/xml; charset=utf-8" },
+        body,
+        signal: ac ? ac.signal : undefined,
+      });
+      raw = await res.text();
+      if (!res.ok) return this._fail("HTTP " + res.status, "Netgsm HTTP " + res.status);
+    } catch (e) {
+      return this._fail(null, e && e.name === "AbortError" ? "Netgsm zaman aşımı" : "Netgsm bağlantı hatası");
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+    // Yanıt: <xml><main><code>0</code><jobID>…</jobID></main></xml>; bazı hesaplarda düz metin "00 …" / "30".
+    const m = /<code>\s*(\d+)\s*<\/code>/i.exec(raw || "") || /^\s*(\d{1,3})\b/.exec(raw || "");
+    const code = m ? String(Number(m[1])) : null;
+    if (code === "0") { this.lastError = null; return { ok: true }; }
+    return this._fail(code, code && NETGSM_CODES[code] ? NETGSM_CODES[code] : "Netgsm beklenmeyen yanıt");
+  }
+}
+
+/**
+ * ENV → sağlayıcı:
+ *   - varsayılan: mock (outbox'a yazar, kimseye göndermez)
+ *   - EIDS_MODE=live + SMS_PROVIDER=netgsm + SMS_API_USER/PASS/SENDER: Netgsm ile gerçek gönderim
+ *   - EIDS_MODE=live, yukarıdakiler eksik ve SMS_TEST_ECHO≠1: "unconfigured" (kimseye ulaşmayacak
+ *     bir kod için "gönderildi" denmesin)
+ *   - SMS_TEST_ECHO=1 her zaman mock'u seçer (yalnız test; canlıda AÇMAYIN)
+ * İsteğe bağlı: SMS_API_URL (yalnız test/saplama için Netgsm adresini değiştirir).
+ */
+function createSmsProvider(env, opts) {
   const e = env || process.env;
+  const o = opts || {};
   const configured = !!(e.SMS_API_USER && e.SMS_API_PASS && e.SMS_SENDER);
   const echo = String(e.SMS_TEST_ECHO || "") === "1";
   const live = String(e.EIDS_MODE || "mock").trim().toLowerCase() === "live";
-  // TODO sağlayıcı: seçildiğinde `if (configured) return new LiveSmsProvider({ user, pass, sender })`
-  // buraya eklenir; send(phone10, text) → Promise<{ ok, error? }> sözleşmesi aynı kalır.
-  if (live && !echo) return new UnconfiguredSmsProvider({ configured });
+  const which = String(e.SMS_PROVIDER || "").trim().toLowerCase();
+  if (live && !echo) {
+    if (configured && which === "netgsm") {
+      return new NetgsmSmsProvider({ user: e.SMS_API_USER, pass: e.SMS_API_PASS, sender: e.SMS_SENDER, url: e.SMS_API_URL, fetch: o.fetch });
+    }
+    return new UnconfiguredSmsProvider({ configured });
+  }
   return new MockSmsProvider({ configured, echo, sender: e.SMS_SENDER || null });
 }
 
@@ -182,4 +271,4 @@ function createOtp(opts) {
   return { request, verify, peek, size: () => codes.size };
 }
 
-module.exports = { normalizePhone, createSmsProvider, createOtp, MockSmsProvider, UnconfiguredSmsProvider, OTP_DEFAULTS };
+module.exports = { normalizePhone, createSmsProvider, createOtp, MockSmsProvider, UnconfiguredSmsProvider, NetgsmSmsProvider, NETGSM_CODES, OTP_DEFAULTS };

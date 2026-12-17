@@ -179,7 +179,7 @@ const KEYS = ["alarm", "code", "data", "errCodes", "httpStatus", "notifyUser", "
     assert.deepStrictEqual(r.data, { markaAdi: "MARKA", ticariAdi: "MODEL", modelYili: 2018, ilanSuresi: "2027-02-01T00:00:00Z" });
     const q = seen[0];
     assert.strictEqual(q.method, "POST"); assert.strictEqual(q.url, "/EidsAracApi");
-    assert.strictEqual(q.headers["content-type"], "application/json; charset=utf-8");
+    assert.strictEqual(q.headers["content-type"], "application/json");
     assert.strictEqual(q.headers.authorization, AUTH);
     assert.deepStrictEqual(q.body, { firmaKod: FIRMA, kullaniciKodu: UID, vergiNo: null, plakaNo: "07OK201", ilanNo: "EA1" });
     seen.length = 0;

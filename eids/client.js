@@ -83,6 +83,7 @@ function classify(raw) {
   const has = (c) => codes.indexOf(c) >= 0;
 
   if (has("ERR-TIMEOUT") || status === 504) return mk("UNCERTAIN", has("ERR-TIMEOUT") ? "ERR-TIMEOUT" : "HTTP-504", { retry: "uncertain" });
+  if (status === 415) return mk("ADMIN_ALARM", "HTTP-415", { notifyUser: true, userMessage: GENERIC_MESSAGE, alarm: "EİDS isteğin biçimini reddetti (HTTP 415): Content-Type başlığı kontrol edilmeli (EIDS_CONTENT_TYPE)." });
   if (status === 401 || status === 403) return mk("ADMIN_ALARM", "HTTP-" + status, { notifyUser: true, userMessage: GENERIC_MESSAGE, alarm: "Kimlik/IP reddedildi (HTTP " + status + "): Basic Auth bilgisi ya da çıkış IP'si kontrol edilmeli." });
   if (has("ERR-002")) return mk("REAUTH", "ERR-002", { notifyUser: true, userMessage: "e-Devlet doğrulamanızın yenilenmesi gerekiyor (ERR-002). Hesabım sayfasından e-Devlet ile yeniden doğrulayın." });
   if (has("ERR-004")) return mk("REJECTED", "ERR-004", { notifyUser: true, userMessage: REJECT_MESSAGE });
@@ -130,6 +131,8 @@ class MockEidsClient {
     this.scenarios = Object.assign({}, MOCK_SCENARIOS, (opts && opts.scenarios) || {});
     this.calls = new Map();   // ilanNo|tasinmazId → çağrı sayısı ("…sonra-ok" senaryoları için)
     this.requests = [];       // testler için: gövdeler (yalnız mock'ta tutulur, hiçbir yere yazılmaz)
+    // ilanSuresi senaryoları için saat (testler sahte saat verir; varsayılan gerçek saat)
+    this.now = opts && typeof opts.now === "function" ? opts.now : Date.now;
   }
   async check(input) {
     const body = buildBody(input, MOCK_FIRMA);
@@ -142,8 +145,8 @@ class MockEidsClient {
     const err = (status, code) => ({ httpStatus: status, body: { statusCode: status, errors: [code + ": mock hata"] } });
     let raw;
     switch (sc) {
-      case "ok-kisa": raw = ok({ ilanSuresi: new Date(Date.now() + 10 * 86400000).toISOString() }); break;
-      case "ok-tarihli": raw = ok({ ilanSuresi: new Date(Date.now() + 45 * 86400000).toISOString() }); break;
+      case "ok-kisa": raw = ok({ ilanSuresi: new Date(this.now() + 10 * 86400000).toISOString() }); break;
+      case "ok-tarihli": raw = ok({ ilanSuresi: new Date(this.now() + 45 * 86400000).toISOString() }); break;
       case "err-002": raw = err(400, "ERR-002"); break;
       case "err-004": raw = err(400, "ERR-004"); break;
       case "err-101": raw = err(404, "ERR-101"); break;
@@ -187,6 +190,10 @@ class LiveEidsClient {
  * Dönüş: { httpStatus, body } ya da { networkError: "TIMEOUT"|"RESET"|"UNREACHABLE" }.
  * opts: { method = "POST", auth = "Basic …" | null, body = nesne | null, timeoutMs }
  */
+const JSON_CONTENT_TYPE = (() => {
+  const v = String(process.env.EIDS_CONTENT_TYPE || "").trim();
+  return /^[\x20-\x7e]{1,100}$/.test(v) && !/[\r\n]/.test(v) ? v : "application/json";
+})();
 function requestJson(url, opts) {
   const o = opts || {};
   return new Promise((resolve) => {
@@ -198,7 +205,9 @@ function requestJson(url, opts) {
     const lib = u.protocol === "http:" ? http : https;
     const payload = o.body == null ? null : Buffer.from(JSON.stringify(o.body), "utf8");
     const headers = { Accept: "application/json" };
-    if (payload) { headers["Content-Type"] = "application/json; charset=utf-8"; headers["Content-Length"] = payload.length; }
+    // Gövde her zaman UTF-8 JSON (RFC 8259). Başlık yalın "application/json": EİDS ağ geçidi
+    // "; charset=utf-8" ekini HTTP 415 ile reddetti (17.12.2026 bağlantı testi). EIDS_CONTENT_TYPE ile değiştirilebilir.
+    if (payload) { headers["Content-Type"] = o.contentType || JSON_CONTENT_TYPE; headers["Content-Length"] = payload.length; }
     if (o.auth) headers.Authorization = o.auth;
     const req = lib.request({
       method: o.method || "POST", hostname: u.hostname, port: u.port || (u.protocol === "http:" ? 80 : 443), path: u.pathname + u.search, headers,
@@ -250,12 +259,17 @@ function createDiagnostics(env) {
     if (mode !== "live") return { mode, result: "ok", label: "Bağlantı tamam (MOCK — canlıya istek atılmadı)", httpStatus: 400, code: "ERR-002" };
     if (!UUID.test(String(e.EIDS_FIRMA_KODU || "")) || !a.username || !a.password) return { mode, result: "other", label: "Yapılandırma eksik (EIDS_FIRMA_KODU / EIDS_API_USER / EIDS_API_PASS)", httpStatus: null, code: "CONFIG" };
     const body = buildBody({ kullaniciKodu: PROBE_KULLANICI, vergiNo: null, tasinmazId: 1, ilanNo: "BAGLANTI-TESTI" }, e.EIDS_FIRMA_KODU);
-    const res = classify(await requestJson(e.EIDS_API_URL || DEFAULT_URL, { auth, body, timeoutMs: 30000 }));
+    const raw = await requestJson(e.EIDS_API_URL || DEFAULT_URL, { auth, body, timeoutMs: 30000 });
+    const res = classify(raw);
     const out = (result, label) => ({ mode, result, label, httpStatus: res.httpStatus, code: res.code });
     if (res.errCodes.indexOf("ERR-002") >= 0) return out("ok", "Bağlantı tamam");
+    // Faz 2 dokümanının (Kasım 2026) kodsuz metni: sahte kullanıcı kodu reddedildi = kimlik ve IP kabul edildi
+    const errs = raw && raw.body && Array.isArray(raw.body.errors) ? raw.body.errors.map(String) : [];
+    if (res.httpStatus === 400 && errs.some((x) => /Kullan[ıi]c[ıi]\s*Kodu\s*hatal/i.test(x))) return out("ok", "Bağlantı tamam");
     if (res.httpStatus === 401) return out("auth", "Şifre hatalı");
     if (res.httpStatus === 403 || res.outcome === "UNCERTAIN" || res.code === "NETWORK-UNREACHABLE") return out("ip", "IP yetkisi yok");
     if (res.code === "ERR-001") return out("other", "Firma kodu reddedildi (ERR-001)");
+    if (res.httpStatus === 415) return out("other", "İstek biçimi reddedildi (HTTP 415: Content-Type)");
     return out("other", "Beklenmeyen yanıt (" + res.code + ")");
   }
   return { mode, health, connTest };
@@ -272,4 +286,4 @@ function createClient(env) {
   });
 }
 
-module.exports = { DEFAULT_URL, REJECT_MESSAGE, GENERIC_MESSAGE, EidsInputError, buildBody, extractCodes, classify, resolvePublishUntil, MockEidsClient, LiveEidsClient, createClient, MOCK_SCENARIOS, UUID, requestJson, basicAuth, envAuth, createDiagnostics, HEALTH_URL };
+module.exports = { DEFAULT_URL, REJECT_MESSAGE, GENERIC_MESSAGE, EidsInputError, buildBody, extractCodes, classify, resolvePublishUntil, MockEidsClient, LiveEidsClient, createClient, MOCK_SCENARIOS, UUID, requestJson, basicAuth, envAuth, createDiagnostics, HEALTH_URL, JSON_CONTENT_TYPE };

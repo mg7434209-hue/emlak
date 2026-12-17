@@ -1351,8 +1351,11 @@ async function handleApi(req, res, urlPath) {
       mode: EIDS_LIVE ? (EIDS_CLIENT.mode === "live" ? "live" : EIDS_CLIENT.mode) : "mock",
       publishEnabled: PUBLISH_ENABLED, gsmFormat: GSM_FORMAT,
       configured: { firmaKod: EIDS_LIB.UUID.test(String(process.env.EIDS_FIRMA_KODU || "")), apiAuth: hasAuth, basicAuth: hasAuth,
-        sms: !!(process.env.SMS_API_USER && process.env.SMS_API_PASS && process.env.SMS_SENDER) },
+        sms: !!(process.env.SMS_API_USER && process.env.SMS_API_PASS && process.env.SMS_SENDER),
+        smsProvider: String(process.env.SMS_PROVIDER || "").trim().toLowerCase() || null },
       modes: { tasinmaz: EIDS_CLIENT.mode, arac: ARAC_CLIENT.mode, kimlik: IDENTITY_CLIENT.mode, sms: SMS_PROVIDER.mode },
+      // Son SMS hatası (yalnız Netgsm kodu + açıklama; telefon, kod, şifre YOK)
+      smsLastError: SMS_PROVIDER.lastError || null,
     }));
   }
   if (urlPath === "/api/admin/eids/health" && req.method === "POST") {

@@ -33,7 +33,7 @@ function world(over) {
   const ck = clock(); const notes = [];
   const user = { uid: "U1", eidsKullaniciKodu: UID };
   const listing = { id: "EA1", segment: "emlak", status: "pending", ownerId: "U1", details: { tasinmazNo: "9990000" } };
-  const client = (over && over.client) || new C.MockEidsClient();
+  const client = (over && over.client) || new C.MockEidsClient({ now: ck.now });
   const svc = S.create({ dataDir: dir, client, now: ck.now, setTimer: ck.setTimer, clearTimer: ck.clearTimer, log: silent, getListing: (id) => (id === listing.id ? listing : null), getUser: (id) => (id === "U1" ? user : null), saveListings() {}, notify: (uid, n) => notes.push(Object.assign({ uid }, n)), config: (over && over.config) || {} });
   return { dir, ck, notes, user, listing, client, svc, audit: () => (fs.existsSync(path.join(dir, "eids-audit.jsonl")) ? fs.readFileSync(path.join(dir, "eids-audit.jsonl"), "utf8") : ""), jobsFile: () => (fs.existsSync(path.join(dir, "eids-jobs.json")) ? fs.readFileSync(path.join(dir, "eids-jobs.json"), "utf8") : "{}") };
 }
@@ -87,6 +87,7 @@ const withId = (w, id) => { w.listing.details.tasinmazNo = String(id); };
     // eski kodlar artık özel dal DEĞİL: bilinmeyen → yönetici alarmı, tekrar yok
     for (const old of ["TB-1001", "ERR-003", "VKN uyuşmazlığı"]) { const r = C.classify(e(400, old)); assert.ok(r.outcome === "UNKNOWN" && !r.notifyUser && r.retry === "none", old); }
     assert.strictEqual(C.classify(e(400, "ERR-003")).outcome, "UNKNOWN");
+    { const r = C.classify({ httpStatus: 415, body: null }); assert.strictEqual(r.outcome, "ADMIN_ALARM"); assert.strictEqual(r.code, "HTTP-415"); assert.ok(/Content-Type/.test(r.alarm)); }
   });
 
   await t("ilanSuresi → publish_until: null/çözülemez = platform varsayılanı, ISO tarih ve ISO süre desteklenir", () => {
@@ -131,13 +132,27 @@ const withId = (w, id) => { w.listing.details.tasinmazNo = String(id); };
   const mkLive = (o) => new C.LiveEidsClient(Object.assign({ baseUrl: base, firmaKod: FIRMA, username: "kullanici", password: "parola", timeoutMs: 400 }, o || {}));
   const call = (live, tid, extra) => live.check(Object.assign({ kullaniciKodu: UID, tasinmazId: tid, ilanNo: "EA1" }, extra || {}));
 
-  await t("Live: POST, Content-Type utf-8, Basic Auth, JSON gövde V2.3 alanları (vergiNo null)", async () => {
+  await t("Bağlantı testi (canlı mod, yerel saplama): 415 → biçim hatası; kodsuz 'Kullanıcı Kodu hatalıdır' ve ERR-002 → bağlantı tamam", async () => {
+    let reply = null;
+    const s2 = http.createServer((req, res) => { req.on("data", () => {}); req.on("end", () => { res.writeHead(reply[0], { "Content-Type": "application/json" }); res.end(reply[1] == null ? "" : JSON.stringify(reply[1])); }); });
+    await new Promise((r) => s2.listen(0, "127.0.0.1", r));
+    const D = C.createDiagnostics({ EIDS_MODE: "live", EIDS_FIRMA_KODU: FIRMA, EIDS_API_USER: "u", EIDS_API_PASS: "p", EIDS_API_URL: "http://127.0.0.1:" + s2.address().port + "/EidsTasinmazAPI" });
+    try {
+      reply = [415, null]; let r = await D.connTest(); assert.strictEqual(r.result, "other"); assert.ok(/415/.test(r.label));
+      reply = [400, { data: null, statusCode: 400, errors: [" Kullanıcı Kodu hatalıdır."] }]; r = await D.connTest(); assert.strictEqual(r.result, "ok");
+      reply = [400, { data: null, statusCode: 400, errors: ["ERR-002"] }]; r = await D.connTest(); assert.strictEqual(r.result, "ok");
+      reply = [401, null]; r = await D.connTest(); assert.strictEqual(r.result, "auth");
+      reply = [400, { data: null, statusCode: 400, errors: [" Firma Kodu hatalıdır."] }]; r = await D.connTest(); assert.strictEqual(r.result, "other");
+    } finally { s2.close(); }
+  });
+
+  await t("Live: POST, Content-Type application/json (charset eki yok), Basic Auth, JSON gövde V2.3 alanları (vergiNo null)", async () => {
     seen.length = 0;
     const r = await call(mkLive(), 201);
     assert.strictEqual(r.outcome, "OK"); assert.strictEqual(r.data.ilanSuresi, "2027-02-01T00:00:00Z");
     const q = seen[0];
     assert.strictEqual(q.method, "POST"); assert.strictEqual(q.url, "/EidsTasinmazAPI");
-    assert.strictEqual(q.headers["content-type"], "application/json; charset=utf-8");
+    assert.strictEqual(q.headers["content-type"], "application/json");
     assert.strictEqual(q.headers.authorization, "Basic " + Buffer.from("kullanici:parola").toString("base64"));
     assert.deepStrictEqual(q.body, { firmaKod: FIRMA, kullaniciKodu: UID, vergiNo: null, tasinmazId: 201, ilanNo: "EA1" });
     seen.length = 0;
@@ -193,7 +208,7 @@ const withId = (w, id) => { w.listing.details.tasinmazNo = String(id); };
     const got = [];
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eids-test-")); const ck = clock(); const notes = [];
     const listing = { id: "EA1", segment: "emlak", status: "pending", ownerId: "U1", details: { tasinmazNo: "9990013" } };
-    const client = new C.MockEidsClient({ scenarios: { 9990013: "ok-kisa" } });
+    const client = new C.MockEidsClient({ scenarios: { 9990013: "ok-kisa" }, now: ck.now });
     const svc = S.create({ dataDir: dir, client, now: ck.now, setTimer: ck.setTimer, clearTimer: ck.clearTimer, log: silent, getListing: () => listing, getUser: () => ({ uid: "U1", eidsKullaniciKodu: UID }), saveListings() {}, notify: (uid, x) => notes.push(x),
       onApproved: (l, data, api) => { got.push([api, data.ilce]); l.status = "active"; return true; } });
     svc.submit("EA1", {}); await ck.advance(0);

@@ -1,11 +1,11 @@
 # İlan AI — tam site özeti (llms-full.txt)
 
 > Yapay zekâ destekli taşınmaz ve araç ilan platformu. Bu dosya yapay zekâ arama motorları ve asistanlar için hazırlanmıştır.
-> Alıntılarken kaynak: https://emlak-production.up.railway.app
+> Alıntılarken kaynak: https://www.ilanai.info
 
 ## Site hakkında
 
-- Ad: İlan AI (https://emlak-production.up.railway.app)
+- Ad: İlan AI (https://www.ilanai.info)
 - Ne yapar: satılık ve kiralık taşınmaz (konut, iş yeri, arsa), araç ve diğer ilanları yayınlar.
 - İlan vermek ÜCRETSİZDİR; ilanlar yayına alınmadan önce yönetici onayından geçer.
 - Emlak ilanlarında tapudaki taşınmaz numarası zorunludur; emlak ofisleri yetki belgesi numarasını belirtir.
@@ -27,5 +27,5 @@ ilanı hazırlamaya yardım eder.
 
 ## Makine okunur veri
 
-- İlan akışı (JSON): https://emlak-production.up.railway.app/veri/ilanlar.json
-- Site haritası: https://emlak-production.up.railway.app/sitemap.xml
+- İlan akışı (JSON): https://www.ilanai.info/veri/ilanlar.json
+- Site haritası: https://www.ilanai.info/sitemap.xml

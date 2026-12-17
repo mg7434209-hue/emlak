@@ -88,7 +88,7 @@ Yap: işlenen veri, amaç, saklama süresi, aktarım bölümlerine ekle. Saklama
 
 ## H — Kullanıcı kararı / kullanıcı işi (Sonnet BAŞLAMASIN)
 
-1. **Alan adı.** `config.seo.siteUrl` hâlâ `https://emlak-production.up.railway.app`; `server.js HOST_OK` (~2104) `ilanai.info`'yu tanımıyor; oysa Bakanlığa `https://www.ilanai.info/eids/callback` bildirildi. Kullanıcı alan adını Railway'e bağladığını doğrulayınca: `siteUrl` + `HOST_OK` + apex→www 301 + `npm run build`. Eski Railway adresinden yeni alana 301 düşünülmeli.
+1. **Alan adı.** YAPILDI (17 Ara 2026): `config.seo.siteUrl` = `https://www.ilanai.info`, `HOST_OK` ilanai.info'yu tanıyor, çıplak alan adı → www 301. Eski Railway adresinden yeni alana 301 isteğe bağlı.
 2. **EİDS entegrasyon planı onay bekliyor** + 4 soru: alan adı teyidi · "diğer" segmenti kilide dahil mi · elle belge akışı `legacy` olarak dondurulsun mu · ihalelere uygulanacak mı. Onaydan sonra: `eids/` modülü (arayüz + Mock + Live iskelet), durum makinesi, `eids_audit_log`, günlük iş, `GET /internal/egress-ip`, dry-run'lı geçiş betiği.
 3. **Şirket e-postası ve telefonu** verilmedi; sitede `gesmarketim@gmail.com` görünüyor, telefon boş.
 4. **SMTP yok:** şifre sıfırlama, e-posta doğrulama, yeni mesaj bildirimi, açılış duyurusu çalışmıyor. Sağlayıcı + ENV kararı gerekli; duyuru için İYS/ticari ileti izni hukukçuya sorulmalı.
@@ -96,6 +96,12 @@ Yap: işlenen veri, amaç, saklama süresi, aktarım bölümlerine ekle. Saklama
 6. **Hukukçu:** KVKK, kullanım koşulları, ihale/teminat (gerçek para için lisanslı ödeme kuruluşu), EİDS sorumluluk maddesi.
 7. **Canlı testler** bu ortamdan yapılamıyor: `/eids/callback` 200/400, kilitli panel.
 8. Depodaki eski açık PR #1 (ajan ayarı): kapatılsın mı?
+9. **EİDS canlıya geçiş (17 Ara 2026 durumu).** Bakanlık tarafı tamam: firma kodu (12 Kas), kullanıcı bilgileri (7 Ara, e-postadaki ekte; repoya/sohbete YAZILMAZ),
+   statik IP ve dönüş adresi `https://www.ilanai.info/eids/callback` (8 Ara). Eksik olan kullanıcı işleri: (a) SMS sağlayıcısı: Netgsm hesabı + onaylı SMS başlığı +
+   OTP paketi (Bakanlık `gsmNo` için OTP ile doğrulanmış numara istiyor; kod `NetgsmSmsProvider` hazır), (b) Railway değişkenleri: `EIDS_MODE=live`,
+   `EIDS_FIRMA_KODU`, `EIDS_API_USER`, `EIDS_API_PASS`, `SMS_PROVIDER=netgsm`, `SMS_API_USER`, `SMS_API_PASS`, `SMS_SENDER` (`LISTINGS_PUBLISH_ENABLED` testten sonra),
+   (c) Railway "uygulama uykusu" (sleepApplication) kapatılmalı (arka plan EİDS tekrarları/saatlik süre kontrolü uyurken çalışmaz),
+   (d) canlı deneme: yönetici `health` → `conntest` (ERR-002 = bağlantı tamam) → `egress-ip` (Bakanlığa bildirilen IP'lerle aynı mı) → kendi telefonu + e-Devlet ile kimlik akışı.
 
 ## Önerilen sıra
 

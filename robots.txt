@@ -80,8 +80,8 @@ User-agent: Bytespider
 Allow: /
 
 # Yapay zekâ için hazırlanmış özetler ve makine okunur ilan akışı
-# LLM özeti: https://emlak-production.up.railway.app/llms.txt
-# Ayrıntılı LLM özeti: https://emlak-production.up.railway.app/llms-full.txt
-# İlan akışı (JSON): https://emlak-production.up.railway.app/veri/ilanlar.json
+# LLM özeti: https://www.ilanai.info/llms.txt
+# Ayrıntılı LLM özeti: https://www.ilanai.info/llms-full.txt
+# İlan akışı (JSON): https://www.ilanai.info/veri/ilanlar.json
 
-Sitemap: https://emlak-production.up.railway.app/sitemap.xml
+Sitemap: https://www.ilanai.info/sitemap.xml

@@ -99,7 +99,7 @@ EMLAK.config = {
   // ── SEO / AEO — canonical, sitemap, JSON-LD ve llms.txt buradan üretilir ─
   // Özel alan adı alınınca yalnızca siteUrl'i güncelle ve `npm run build` çalıştır.
   seo: {
-    siteUrl: "https://emlak-production.up.railway.app",
+    siteUrl: "https://www.ilanai.info",
     ogImage: "/assets/img/og.png",
     locale: "tr_TR",
     sameAs: [],
