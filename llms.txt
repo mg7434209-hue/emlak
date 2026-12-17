@@ -5,19 +5,19 @@
 
 ## Önemli sayfalar
 
-- [Ana sayfa](https://emlak-production.up.railway.app/): doğal dille ilan arama (taşınmaz + araç)
-- [İlanlar](https://emlak-production.up.railway.app/ilanlar.html): filtreli satılık/kiralık taşınmaz ve araç listesi
-- [İlan Ver](https://emlak-production.up.railway.app/ilan-ver.html): ücretsiz ilan verme; yapay zekâ metinden ve fotoğraflardan ilanı hazırlar
-- [Yardım ve iletişim](https://emlak-production.up.railway.app/rehber.html): sık sorulan sorular, ilan kuralları, güvenli alışveriş
-- [Kullanım koşulları](https://emlak-production.up.railway.app/kullanim-kosullari.html) · [KVKK](https://emlak-production.up.railway.app/kvkk.html) · [Çerez ve cihaz depolama](https://emlak-production.up.railway.app/cerez-politikasi.html)
+- [Ana sayfa](https://www.ilanai.info/): doğal dille ilan arama (taşınmaz + araç)
+- [İlanlar](https://www.ilanai.info/ilanlar.html): filtreli satılık/kiralık taşınmaz ve araç listesi
+- [İlan Ver](https://www.ilanai.info/ilan-ver.html): ücretsiz ilan verme; yapay zekâ metinden ve fotoğraflardan ilanı hazırlar
+- [Yardım ve iletişim](https://www.ilanai.info/rehber.html): sık sorulan sorular, ilan kuralları, güvenli alışveriş
+- [Kullanım koşulları](https://www.ilanai.info/kullanim-kosullari.html) · [KVKK](https://www.ilanai.info/kvkk.html) · [Çerez ve cihaz depolama](https://www.ilanai.info/cerez-politikasi.html)
 
 ## Yapay zekâ motorları için
 
-- Ayrıntılı özet (yayındaki ilanlar + SSS): https://emlak-production.up.railway.app/llms-full.txt
-- Makine okunur ilan akışı (JSON): https://emlak-production.up.railway.app/veri/ilanlar.json
-- Site haritası: https://emlak-production.up.railway.app/sitemap.xml
+- Ayrıntılı özet (yayındaki ilanlar + SSS): https://www.ilanai.info/llms-full.txt
+- Makine okunur ilan akışı (JSON): https://www.ilanai.info/veri/ilanlar.json
+- Site haritası: https://www.ilanai.info/sitemap.xml
 
-İçerik kaynak gösterilerek alıntılanabilir: İlan AI (https://emlak-production.up.railway.app).
+İçerik kaynak gösterilerek alıntılanabilir: İlan AI (https://www.ilanai.info).
 
 ## İletişim
 

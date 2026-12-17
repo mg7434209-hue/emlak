@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://emlak-production.up.railway.app/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>
-  <url><loc>https://emlak-production.up.railway.app/ilanlar.html</loc><changefreq>daily</changefreq><priority>0.9</priority></url>
-  <url><loc>https://emlak-production.up.railway.app/ihaleler.html</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
-  <url><loc>https://emlak-production.up.railway.app/rehber.html</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://emlak-production.up.railway.app/eids.html</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://emlak-production.up.railway.app/ilan-ver.html</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
-  <url><loc>https://emlak-production.up.railway.app/giris.html</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>
-  <url><loc>https://emlak-production.up.railway.app/magaza.html</loc><changefreq>weekly</changefreq><priority>0.3</priority></url>
-  <url><loc>https://emlak-production.up.railway.app/kullanim-kosullari.html</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
-  <url><loc>https://emlak-production.up.railway.app/kvkk.html</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
-  <url><loc>https://emlak-production.up.railway.app/cerez-politikasi.html</loc><changefreq>yearly</changefreq><priority>0.2</priority></url>
+  <url><loc>https://www.ilanai.info/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>
+  <url><loc>https://www.ilanai.info/ilanlar.html</loc><changefreq>daily</changefreq><priority>0.9</priority></url>
+  <url><loc>https://www.ilanai.info/ihaleler.html</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>https://www.ilanai.info/rehber.html</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://www.ilanai.info/eids.html</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://www.ilanai.info/ilan-ver.html</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://www.ilanai.info/giris.html</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://www.ilanai.info/magaza.html</loc><changefreq>weekly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://www.ilanai.info/kullanim-kosullari.html</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://www.ilanai.info/kvkk.html</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://www.ilanai.info/cerez-politikasi.html</loc><changefreq>yearly</changefreq><priority>0.2</priority></url>
 </urlset>
