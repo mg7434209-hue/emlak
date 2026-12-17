@@ -201,6 +201,8 @@ function noSecrets(obj, secrets, label) {
     assert.strictEqual(w.otp.peek("YOK"), null);
     const b = otpWorld({ brand: "Deneme" }); await b.otp.request("U1", TEL);
     assert.ok(/^Deneme doğrulama kodunuz: \d{6}$/.test(b.provider.outbox[0].text));
+    const c = otpWorld({ site: "ilanai.info" }); await c.otp.request("U1", TEL);
+    assert.ok(/^İlan AI doğrulama kodunuz: \d{6} - ilanai\.info$/.test(c.provider.outbox[0].text), c.provider.outbox[0].text);
   });
 
   await t("OTP: doğru kod geçer, kayıt silinir, kod TEK kullanımlık; boşluklu yazım kabul", async () => {
