@@ -48,7 +48,7 @@ const robotsMeta = (html) => { const m = html.match(/<meta name="robots" content
     const groups = r.text.split(/\n(?=User-agent:)/).filter((g) => /^User-agent:/m.test(g));
     assert.ok(groups.length > 10, "bot grubu az: " + groups.length);
     for (const g of groups) {
-      for (const p of ["/admin.html", "/hesap.html", "/eids/", "/api/"]) {
+      for (const p of ["/admin.html", "/hesap.html", "/stil-rehberi.html", "/eids/", "/api/"]) {
         assert.ok(g.includes("Disallow: " + p), g.split("\n")[0] + " grubunda " + p + " yasağı yok");
       }
     }
@@ -89,12 +89,12 @@ const robotsMeta = (html) => { const m = html.match(/<meta name="robots" content
   await t("site haritası noindex sayfaları içermez", async () => {
     const r = await get("/sitemap.xml", { Accept: "application/xml" });
     assert.strictEqual(r.s, 200);
-    for (const p of ["favoriler.html", "giris.html", "magaza.html<", "hesap.html", "admin.html"]) {
+    for (const p of ["favoriler.html", "giris.html", "magaza.html<", "hesap.html", "admin.html", "stil-rehberi.html"]) {
       assert.ok(!r.text.includes(p), "sitemap " + p + " içeriyor");
     }
     assert.ok(r.text.includes("https://www.ilanai.info/rehber.html"));
     const st = fs.readFileSync(path.join(ROOT, "sitemap.xml"), "utf8");
-    assert.ok(!/giris\.html|magaza\.html|favoriler\.html/.test(st), "statik sitemap noindex sayfa içeriyor");
+    assert.ok(!/giris\.html|magaza\.html|favoriler\.html|stil-rehberi\.html/.test(st), "statik sitemap noindex sayfa içeriyor");
   });
 
   await t("yapay zekâ metinleri yayın kuralıyla tutarlı (yönetici onayı yok, EİDS var)", async () => {

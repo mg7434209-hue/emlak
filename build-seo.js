@@ -264,7 +264,7 @@ const AI_BOTS = [
 // DİKKAT (17 Ara 2026): robots.txt'de bir bot YALNIZ kendi adının geçtiği grubu
 // okur, "*" grubunu yok sayar. Bu yüzden yasak yollar HER bot grubuna yazılır;
 // yoksa GPTBot/Bingbot vb. /api/, /admin.html, /hesap.html, /eids/ adreslerini tarar.
-const DISALLOW = ["/admin.html", "/hesap.html", "/eids/", "/api/"].map((p) => "Disallow: " + p).join("\n");
+const DISALLOW = ["/admin.html", "/hesap.html", "/stil-rehberi.html", "/eids/", "/api/"].map((p) => "Disallow: " + p).join("\n");
 fs.writeFileSync(path.join(__dirname, "robots.txt"),
   `# ${C.brand.name} — klasik arama motorları ve AI tarayıcıları için
 # (favoriler.html noindex meta ile işaretlidir; taranabilir kalmalı ki

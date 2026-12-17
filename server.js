@@ -2745,6 +2745,8 @@ const server = http.createServer((req, res) => {
       "X-Frame-Options": "DENY",
     };
     if (etag) headers.ETag = etag;
+    // Yazı tipi dosyası içeriği değişmez (değişirse ADI değişir): bir yıl önbellek, her sayfada yeniden doğrulama yok
+    if (ext === ".woff2") headers["Cache-Control"] = "public, max-age=31536000, immutable";
     // HTTPS üzerinden servis ediliyorsa tarayıcıya kalıcı HTTPS talimatı
     if (xfp === "https") headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
 
