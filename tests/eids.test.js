@@ -132,7 +132,21 @@ const withId = (w, id) => { w.listing.details.tasinmazNo = String(id); };
   const mkLive = (o) => new C.LiveEidsClient(Object.assign({ baseUrl: base, firmaKod: FIRMA, username: "kullanici", password: "parola", timeoutMs: 400 }, o || {}));
   const call = (live, tid, extra) => live.check(Object.assign({ kullaniciKodu: UID, tasinmazId: tid, ilanNo: "EA1" }, extra || {}));
 
-  await t("Live: POST, Content-Type utf-8, Basic Auth, JSON gövde V2.3 alanları (vergiNo null)", async () => {
+  await t("Bağlantı testi (canlı mod, yerel saplama): 415 → biçim hatası; kodsuz 'Kullanıcı Kodu hatalıdır' ve ERR-002 → bağlantı tamam", async () => {
+    let reply = null;
+    const s2 = http.createServer((req, res) => { req.on("data", () => {}); req.on("end", () => { res.writeHead(reply[0], { "Content-Type": "application/json" }); res.end(reply[1] == null ? "" : JSON.stringify(reply[1])); }); });
+    await new Promise((r) => s2.listen(0, "127.0.0.1", r));
+    const D = C.createDiagnostics({ EIDS_MODE: "live", EIDS_FIRMA_KODU: FIRMA, EIDS_API_USER: "u", EIDS_API_PASS: "p", EIDS_API_URL: "http://127.0.0.1:" + s2.address().port + "/EidsTasinmazAPI" });
+    try {
+      reply = [415, null]; let r = await D.connTest(); assert.strictEqual(r.result, "other"); assert.ok(/415/.test(r.label));
+      reply = [400, { data: null, statusCode: 400, errors: [" Kullanıcı Kodu hatalıdır."] }]; r = await D.connTest(); assert.strictEqual(r.result, "ok");
+      reply = [400, { data: null, statusCode: 400, errors: ["ERR-002"] }]; r = await D.connTest(); assert.strictEqual(r.result, "ok");
+      reply = [401, null]; r = await D.connTest(); assert.strictEqual(r.result, "auth");
+      reply = [400, { data: null, statusCode: 400, errors: [" Firma Kodu hatalıdır."] }]; r = await D.connTest(); assert.strictEqual(r.result, "other");
+    } finally { s2.close(); }
+  });
+
+  await t("Live: POST, Content-Type application/json (charset eki yok), Basic Auth, JSON gövde V2.3 alanları (vergiNo null)", async () => {
     seen.length = 0;
     const r = await call(mkLive(), 201);
     assert.strictEqual(r.outcome, "OK"); assert.strictEqual(r.data.ilanSuresi, "2027-02-01T00:00:00Z");

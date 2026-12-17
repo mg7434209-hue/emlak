@@ -259,9 +259,13 @@ function createDiagnostics(env) {
     if (mode !== "live") return { mode, result: "ok", label: "Bağlantı tamam (MOCK — canlıya istek atılmadı)", httpStatus: 400, code: "ERR-002" };
     if (!UUID.test(String(e.EIDS_FIRMA_KODU || "")) || !a.username || !a.password) return { mode, result: "other", label: "Yapılandırma eksik (EIDS_FIRMA_KODU / EIDS_API_USER / EIDS_API_PASS)", httpStatus: null, code: "CONFIG" };
     const body = buildBody({ kullaniciKodu: PROBE_KULLANICI, vergiNo: null, tasinmazId: 1, ilanNo: "BAGLANTI-TESTI" }, e.EIDS_FIRMA_KODU);
-    const res = classify(await requestJson(e.EIDS_API_URL || DEFAULT_URL, { auth, body, timeoutMs: 30000 }));
+    const raw = await requestJson(e.EIDS_API_URL || DEFAULT_URL, { auth, body, timeoutMs: 30000 });
+    const res = classify(raw);
     const out = (result, label) => ({ mode, result, label, httpStatus: res.httpStatus, code: res.code });
     if (res.errCodes.indexOf("ERR-002") >= 0) return out("ok", "Bağlantı tamam");
+    // Faz 2 dokümanının (Kasım 2026) kodsuz metni: sahte kullanıcı kodu reddedildi = kimlik ve IP kabul edildi
+    const errs = raw && raw.body && Array.isArray(raw.body.errors) ? raw.body.errors.map(String) : [];
+    if (res.httpStatus === 400 && errs.some((x) => /Kullan[ıi]c[ıi]\s*Kodu\s*hatal/i.test(x))) return out("ok", "Bağlantı tamam");
     if (res.httpStatus === 401) return out("auth", "Şifre hatalı");
     if (res.httpStatus === 403 || res.outcome === "UNCERTAIN" || res.code === "NETWORK-UNREACHABLE") return out("ip", "IP yetkisi yok");
     if (res.code === "ERR-001") return out("other", "Firma kodu reddedildi (ERR-001)");
