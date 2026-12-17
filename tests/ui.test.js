@@ -7,6 +7,7 @@
  *  4) Yönetim: "Yayınla" düğmesi yok; EİDS kartı (mock); "Yetki düştü" ilanı yayından kaldırır
  *  5) Üyeler: süzgeç + CSV (formül kaçışı); tarayıcının alert/confirm/prompt kutusu HİÇ açılmaz
  *  6) AI Stüdyo: tapu ekran görüntüsü belge sayılır, fotoğraf sayılmaz
+ *  7) Stil rehberi: statik çipler EMLAK.chip() çıktısıyla aynı (simge + sözcük), Inter dosyadan yüklü, form alanı sınırı --border-strong
  */
 "use strict";
 let chromium;
@@ -53,7 +54,7 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
     await t("sayfalar açık/koyu tema × 1280/390 px: sayfa hatası yok, yatay taşma yok", async () => {
       for (const theme of ["light", "dark"]) for (const w of [1280, 390]) {
         const { ctx, pg } = await newCtx({ theme, w, user: true });
-        for (const p of ["", "ilanlar.html", "ilan-ver.html", "hesap.html", "ihaleler.html", "rehber.html", "eids.html", "kvkk.html", "cerez-politikasi.html", "giris.html", "favoriler.html"]) {
+        for (const p of ["", "ilanlar.html", "ilan-ver.html", "hesap.html", "ihaleler.html", "rehber.html", "eids.html", "kvkk.html", "cerez-politikasi.html", "giris.html", "favoriler.html", "stil-rehberi.html"]) {
           await pg.goto(BASE + p, { waitUntil: "load" }); await sleep(250);
           const over = await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
           assert.ok(over <= 1, `${p || "index"} ${theme} ${w}px yatay taşma ${over}px`);
@@ -152,6 +153,39 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
       });
       assert.deepStrictEqual(r, [true, true, false]);
       await ctx.close();
+    });
+
+    await t("stil rehberi: çipler EMLAK.chip() ile aynı (simge + sözcük); Inter dosyadan yüklü; alan sınırı --border-strong", async () => {
+      for (const theme of ["light", "dark"]) {
+        const { ctx, pg } = await newCtx({ theme });
+        await pg.goto(BASE + "stil-rehberi.html", { waitUntil: "load" }); await pg.evaluate(() => document.fonts.ready); await sleep(250);
+        const r = await pg.evaluate(() => {
+          const hex = (c) => { const d = document.createElement("i"); d.style.color = c; document.body.appendChild(d); const v = getComputedStyle(d).color; d.remove(); return v; };
+          const chips = [...document.querySelectorAll("[data-chip]")];
+          const dom = (html) => { const d = document.createElement("span"); d.innerHTML = html; return d.innerHTML; };   // aynı ayrıştırıcıdan geçir
+          return {
+            kinds: chips.map((e) => e.dataset.chip),
+            drift: chips.filter((e) => e.innerHTML !== dom(EMLAK.chip(e.dataset.chip))).map((e) => e.dataset.chip),
+            bare: chips.filter((e) => !e.querySelector("svg.ic") || !e.textContent.trim()).map((e) => e.dataset.chip),
+            esc: EMLAK.chip("durdu", '<b>"x"</b>').includes("&lt;b&gt;&quot;x&quot;&lt;/b&gt;") && EMLAK.chip("yok") === "",
+            fonts: [...document.fonts].filter((f) => /Inter/.test(f.family)).map((f) => f.status),
+            inter: document.fonts.check('600 16px "Inter"', "ğşıİöçü ₺"),
+            border: getComputedStyle(document.querySelector("#sgAd")).borderTopColor === hex("var(--border-strong)"),
+            noindex: !!document.querySelector('meta[name="robots"][content*="noindex"]'),
+          };
+        });
+        assert.deepStrictEqual(r.kinds, ["resmi", "beyan", "ai", "tamam", "sizde", "sirada", "durdu"]);
+        assert.deepStrictEqual(r.drift, [], "statik çip işaretlemesi EMLAK.chip() çıktısından sapmış");
+        assert.deepStrictEqual(r.bare, [], "simgesiz ya da sözcüksüz çip");
+        assert.ok(r.esc, "EMLAK.chip metni kaçırmıyor ya da bilinmeyen türde boş dönmüyor");
+        assert.deepStrictEqual(r.fonts, ["loaded", "loaded"], "Inter dosyaları yüklenmedi: " + r.fonts);
+        assert.ok(r.inter && r.border && r.noindex, JSON.stringify(r));
+        assert.deepStrictEqual(pg.__errs, [], theme);
+        await ctx.close();
+      }
+      const f = await fetch(BASE + "assets/fonts/inter-latin-ext-wght-normal.woff2");
+      assert.strictEqual(f.status, 200); assert.strictEqual(f.headers.get("content-type"), "font/woff2");
+      assert.strictEqual(f.headers.get("cache-control"), "public, max-age=31536000, immutable"); await f.arrayBuffer();
     });
   } finally {
     try { if (browser) await browser.close(); } catch (e) { /* kapalı */ }

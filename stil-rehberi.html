@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stil Rehberi | İlan AI</title>
+  <meta name="description" content="İlan AI tasarım temeli: renk rolleri, düğmeler, kaynak ve durum çipleri, form alanları, ilan kartı.">
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="assets/stil-rehberi.css">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
+</head>
+<body data-page="stil">
+  <header class="site-header">
+    <div class="container header-in">
+      <a class="logo" href="index.html"><span class="logo-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10.5V20h13v-9.5"/></svg></span>İlan<span class="ai">AI</span></a>
+      <nav class="main-nav" id="mainNav">
+        <a href="index.html">Ana Sayfa</a>
+        <a href="ilanlar.html">İlanlar</a>
+        <a href="ihaleler.html">İhale</a>
+        <a href="favoriler.html" style="position:relative">Favoriler<span class="fav-count" id="favCount">0</span></a>
+        <a href="ilan-ver.html" class="cta">+ İlan Ver</a>
+      </nav>
+      <button class="icon-btn" id="themeToggle" title="Tema değiştir" aria-label="Tema değiştir"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8 8 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500z"/></svg></button>
+      <button class="icon-btn menu-toggle" id="menuToggle" title="Menü" aria-label="Menü"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-head">
+      <h1>Stil Rehberi</h1>
+      <p>Sitenin ortak yapı taşları tek sayfada. Renkler yalnız <code>assets/style.css</code> içindeki iki palet bloğunda tanımlıdır; buradaki her örnek o değişkenleri kullanır ve açık/koyu temada aynı kuralla çalışır. Sağ üstteki düğmeyle temayı değiştirip ikisine de bakın.</p>
+    </div>
+
+    <div class="container section sg">
+
+      <section class="sg-sec" aria-labelledby="sgRenk">
+        <h2 id="sgRenk">Renk rolleri</h2>
+        <p class="sg-lead">Bir renk bir işe yarar. Renk tek başına anlam taşımaz: yanında her zaman simge ve sözcük bulunur. Kontrast oranlarını <code>tests/kontrast.test.js</code> denetler.</p>
+
+        <h3>Yüzey ve metin</h3>
+        <ul class="sg-swatches">
+          <li><span class="sg-sw" style="--sw:var(--bg)"></span><div><code>--bg</code><b>Sayfa zemini</b><span>Yalnız sayfanın arka planı.</span></div></li>
+          <li><span class="sg-sw" style="--sw:var(--surface)"></span><div><code>--surface</code><b>Kart yüzeyi</b><span>Kart, form, pencere zemini.</span></div></li>
+          <li><span class="sg-sw" style="--sw:var(--surface-2)"></span><div><code>--surface-2</code><b>İkincil yüzey</b><span>Not kutusu, nötr çip, tablo başlığı.</span></div></li>
+          <li><span class="sg-sw" style="--sw:var(--text)"></span><div><code>--text</code><b>Metin</b><span>Başlık ve gövde metni.</span></div></li>
+          <li><span class="sg-sw" style="--sw:var(--muted)"></span><div><code>--muted</code><b>İkincil metin</b><span>Etiket, açıklama, yardımcı bilgi.</span></div></li>
+          <li><span class="sg-sw" style="--sw:var(--border)"></span><div><code>--border</code><b>Ayırıcı çizgi</b><span>Kart kenarı ve bölüm çizgisi. Form alanında kullanılmaz.</span></div></li>
+          <li><span class="sg-sw" style="--sw:var(--border-strong)"></span><div><code>--border-strong</code><b>Form alanı sınırı</b><span>Giriş, seçim ve metin alanı kenarı; zeminde en az 3:1.</span></div></li>
+          <li><span class="sg-sw" style="--sw:var(--navy)"></span><div><code>--navy</code><b>Koyu lacivert</b><span>Üst bant, karşılama paneli, yer tutucu görsel.</span></div></li>
+        </ul>
+
+        <h3>Anlam taşıyan roller</h3>
+        <ul class="sg-swatches">
+          <li><span class="sg-sw sg-pair" style="--sw:var(--primary);--sw2:var(--info-bg)"></span><div><code>--primary</code> <code>--info-bg</code><b>Ana eylem ve bilgi</b><span>Bağlantı, ana düğme, kullanıcının yapacağı adım.</span></div></li>
+          <li><span class="sg-sw" style="--sw:var(--cta)"></span><div><code>--cta</code><b>Turuncu</b><span>Yalnız İlan Ver ve Teklif Ver.</span></div></li>
+          <li><span class="sg-sw sg-pair" style="--sw:var(--verified);--sw2:var(--verified-bg)"></span><div><code>--verified</code> <code>--verified-bg</code><b>Yeşil</b><span>Yalnız EİDS doğrulaması ve başarı durumu.</span></div></li>
+          <li><span class="sg-sw sg-pair" style="--sw:var(--ai);--sw2:var(--ai-bg)"></span><div><code>--ai</code> <code>--ai-bg</code><b>Mor</b><span>Yalnız yapay zekânın ürettiği ya da çıkardığı şey.</span></div></li>
+          <li><span class="sg-sw sg-pair" style="--sw:var(--over);--sw2:var(--danger-bg)"></span><div><code>--over</code> <code>--danger-bg</code><b>Kırmızı</b><span>Yalnız hata ve geri dönüşü olmayan işlem.</span></div></li>
+        </ul>
+      </section>
+
+      <section class="sg-sec" aria-labelledby="sgDugme">
+        <h2 id="sgDugme">Düğmeler</h2>
+        <p class="sg-lead">Bir ekranda tek ana eylem olur. Turuncu düğme yalnız İlan Ver ve Teklif Ver içindir; kırmızı düğme silme gibi geri alınamayan işlemde, onay penceresiyle birlikte kullanılır.</p>
+        <div class="sg-row">
+          <div class="sg-demo"><button class="btn" type="button">İlanları bul</button><code>.btn</code><span>Ana eylem</span></div>
+          <div class="sg-demo"><button class="btn cta" type="button">+ İlan Ver</button><code>.btn.cta</code><span>İlan Ver, Teklif Ver</span></div>
+          <div class="sg-demo"><button class="btn ghost" type="button">Vazgeç</button><code>.btn.ghost</code><span>İkincil eylem</span></div>
+          <div class="sg-demo"><button class="btn btn-danger" type="button">İlanı sil</button><code>.btn.btn-danger</code><span>Geri dönüşsüz işlem</span></div>
+          <div class="sg-demo"><button class="btn sm" type="button">Kaydet</button><code>.btn.sm</code><span>Dar yerde küçük boy</span></div>
+        </div>
+      </section>
+
+      <section class="sg-sec" aria-labelledby="sgKaynak">
+        <h2 id="sgKaynak">Kaynak çipleri</h2>
+        <p class="sg-lead">Bir bilginin nereden geldiğini söyler. Köşeli etikettir; durum çipiyle karışmaz. JavaScript'te <code>EMLAK.chip("resmi")</code> aynı işaretlemeyi üretir.</p>
+        <div class="sg-row">
+          <div class="sg-demo"><span data-chip="resmi"><span class="src-chip src-resmi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19.500 6v6c0 4.500-3.200 7.500-7.500 9-4.300-1.500-7.500-4.500-7.500-9V6z"/><path d="m9 12 2.200 2.200L15.500 10"/></svg> Resmî kayıt</span></span><code>.src-chip.src-resmi</code><span>EİDS'den gelen, satıcının değiştiremediği bilgi</span></div>
+          <div class="sg-demo"><span data-chip="beyan"><span class="src-chip src-beyan"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg> Satıcı beyanı</span></span><code>.src-chip.src-beyan</code><span>Satıcının yazdığı, doğrulanmamış bilgi</span></div>
+          <div class="sg-demo"><span data-chip="ai"><span class="src-chip src-ai"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500 13.800 9l5.700 1.800-5.700 1.800L12 18.300l-1.800-5.700L4.500 10.800 10.200 9z"/></svg> AI çıkarımı</span></span><code>.src-chip.src-ai</code><span>Yapay zekânın metinden ya da fotoğraftan çıkardığı bilgi</span></div>
+        </div>
+      </section>
+
+      <section class="sg-sec" aria-labelledby="sgDurum">
+        <h2 id="sgDurum">Durum çipleri</h2>
+        <p class="sg-lead">Bir ilan ya da işlem dört durum ailesinden birindedir. Hap biçimlidir. Sözcük duruma göre değişir: <code>EMLAK.chip("tamam", "Yayında")</code>.</p>
+        <div class="sg-row">
+          <div class="sg-demo"><span data-chip="tamam"><span class="state-chip st-tamam"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19.500 6v6c0 4.500-3.200 7.500-7.500 9-4.300-1.500-7.500-4.500-7.500-9V6z"/><path d="m9 12 2.200 2.200L15.500 10"/></svg> Tamamlandı</span></span><code>.state-chip.st-tamam</code><span>İş bitti, yapılacak bir şey yok</span></div>
+          <div class="sg-demo"><span data-chip="sizde"><span class="state-chip st-sizde"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8M13 8.500l3.500 3.500-3.500 3.500"/></svg> Sıra sizde</span></span><code>.state-chip.st-sizde</code><span>Kullanıcının yapacağı bir adım var</span></div>
+          <div class="sg-demo"><span data-chip="sirada"><span class="state-chip st-sirada"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5.200l3.300 2"/></svg> Sırada</span></span><code>.state-chip.st-sirada</code><span>Bekliyor; beklemek hata değildir</span></div>
+          <div class="sg-demo"><span data-chip="durdu"><span class="state-chip st-durdu"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg> Durdu</span></span><code>.state-chip.st-durdu</code><span>Durdu ya da reddedildi; nedeni yanında yazılır</span></div>
+        </div>
+      </section>
+
+      <section class="sg-sec" aria-labelledby="sgForm">
+        <h2 id="sgForm">Form alanları</h2>
+        <p class="sg-lead">Alan kenarı <code>--border-strong</code> ile çizilir. Etiket alanın üstünde durur, ipucu altında. Hatalı alan kırmızı kenarın yanında nedenini de yazar.</p>
+        <div class="form-card">
+          <div class="form-grid">
+            <div><label for="sgAd">Ad Soyad</label><input id="sgAd" type="text" placeholder="örn. Ayşe Kaya" autocomplete="off"></div>
+            <div><label for="sgTur">İlan Türü</label><select id="sgTur"><option>Seçiniz</option><option>Satılık</option><option>Kiralık</option></select></div>
+            <div><label for="sgNo">Taşınmaz Numarası <span class="req">*</span></label><input id="sgNo" type="text" inputmode="numeric" placeholder="örn. 103555719" autocomplete="off"><small class="kf-hint">Tapu senedinin üzerinde yazar. Yalnız rakam.</small></div>
+            <div><label for="sgHata">Fiyat (₺)</label><input id="sgHata" class="invalid" type="text" value="0" aria-invalid="true" aria-describedby="sgHataMsg" autocomplete="off"><small class="kf-hint sg-err" id="sgHataMsg">Fiyat sıfırdan büyük olmalı.</small></div>
+            <div class="full"><label for="sgAciklama">Açıklama</label><textarea id="sgAciklama" rows="3" placeholder="İlanınızı kısaca anlatın"></textarea></div>
+            <div class="full check-grid"><label><input type="checkbox" checked> Otopark</label><label><input type="checkbox"> Asansör</label><label><input type="checkbox"> Balkon</label></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="sg-sec" aria-labelledby="sgKart">
+        <h2 id="sgKart">İlan kartı</h2>
+        <p class="sg-lead">Örnek kart statik işaretlemedir, gerçek bir ilan değildir. Fotoğraf 16:10 kutuya oturur; fotoğrafsız ilanda lacivert yer tutucu ve tür simgesi görünür.</p>
+        <div class="grid sg-cards">
+          <article class="card">
+            <div class="thumb">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Daire">
+                <rect width="480" height="300" style="fill:var(--navy)"/>
+                <svg x="198" y="100" width="84" height="84" viewBox="0 0 24 24" fill="none" style="stroke:var(--on-navy)" stroke-opacity="0.9" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 7.5h2M13 7.5h2M9 11.5h2M13 11.5h2M9 15.5h2M13 15.5h2"/></svg>
+              </svg>
+              <span class="badge badge-cat">Satılık</span>
+            </div>
+            <div class="body">
+              <div class="price">4.750.000 ₺</div>
+              <h3>Örnek ilan başlığı</h3>
+              <div class="meta">3+1 · 120 m² · 5 yaş</div>
+              <div class="loc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6 7-11.500a7 7 0 0 0-14 0C5 15 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg> İl / İlçe</div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-links">
+        <a href="rehber.html">Yardım ve İletişim</a>
+        <a data-c-tel href="#" hidden>—</a>
+        <a data-c-mail href="#">—</a>
+      </div>
+      <div class="footer-legal"><a href="kvkk.html">KVKK Aydınlatma Metni</a><a href="kullanim-kosullari.html">Kullanım Koşulları</a><a href="cerez-politikasi.html">Çerez ve Cihaz Depolama</a></div>
+      <!-- COMPANY:START -->
+      <div class="footer-company"><b>Gespa Enerji San. Tic. Ltd. Şti.</b> | Örnek Mah. 1551 Sk. No:10/Z1 Manavgat/ANTALYA | Manavgat V.D. 3941259669 | MERSİS 0394125966900001 | E-posta: <a href="mailto:gesmarketim@gmail.com">gesmarketim@gmail.com</a></div>
+      <!-- COMPANY:END -->
+      <div class="copyright">© 2026 Gespa Enerji San. Tic. Ltd. Şti. · İlan AI</div>
+    </div>
+  </footer>
+
+  <script src="assets/config.js"></script>
+  <script src="assets/data.js"></script>
+  <script src="assets/ai.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>

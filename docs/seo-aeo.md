@@ -77,7 +77,7 @@ Kurum + WebSite şeması sunucuda (`siteJsonLd()`) basılır; FAQPage `rehber.ht
 `assets/img/og.png` (1200×630).
 ## 17 Ara 2026 — dizin hijyeni ve tutarlılık (tests/seo.test.js denetler)
 - **robots.txt:** bir bot yalnız kendi adının geçtiği grubu okur, `*` grubunu YOK SAYAR. Yasak yollar (`/admin.html`, `/hesap.html`,
-  `/eids/`, `/api/`) bu yüzden `build-seo.js` `DISALLOW` ile HER bot grubuna yazılır. Yeni yasak yol = `DISALLOW` dizisine ekle.
+  `/stil-rehberi.html`, `/eids/`, `/api/`) bu yüzden `build-seo.js` `DISALLOW` ile HER bot grubuna yazılır. Yeni yasak yol = `DISALLOW` dizisine ekle.
 - **noindex, follow** (sayfa kullanıcıya aynı görünür; `sendHtml` ayrıca `X-Robots-Tag` yazar): ilanı OLMAYAN kategori/bölge rotası,
   yayında olmayan/bilinmeyen `ilan.html?id=`, geçerli satıcısız `magaza.html`, `giris.html` (statik meta). İlan gelince rota kendiliğinden açılır.
 - **Site haritası** noindex sayfa İÇERMEZ (favoriler, giriş, `?u=`'suz mağaza çıkarıldı) — Search Console "noindex ile işaretli gönderilen URL" hatası vermesin.
