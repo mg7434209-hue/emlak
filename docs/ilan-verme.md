@@ -6,7 +6,7 @@
 Form 30+ alan taşıyabildiği için tek ekranda gösterilmez:
 1. **Adım 1 — `#catWizard`**: sahibinden tarzı kayan sütunlar
    (İlan Türü → Kategori/grup → Tür → Satılık/Kiralık) + "Devam" kartı.
-   `app.js` içindeki `katalogSihirbazi()` IIFE'si çizer; seçim yolu `#wzCrumb`
+   `sayfa-ilan-ver.js` içindeki `katalogSihirbazi()` IIFE'si çizer; seçim yolu `#wzCrumb`
    içinde kırıntı olarak yazılır. Sırası gelmemiş sütun dar ekranda gizlenir
    (`.pick-col--bos`).
 2. **Adım 2 — `#ilanVerForm`**: seçim `#pSeg`/`#pKind`/`#pCat` alanlarına

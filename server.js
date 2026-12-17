@@ -2241,7 +2241,7 @@ function renderHomeHtml(html) {
     if (!kd) return "";
     const n = countOf({ category: cat, kind: k });
     if (!n) return "";                       // ilanı olmayan kategori listelenmez ("İlan bekleniyor" kartları boş görünüyordu)
-    // "Diğer" segmentinde kategori öneki yazılmaz (bkz. app.js pageIndex)
+    // "Diğer" segmentinde kategori öneki yazılmaz (bkz. sayfa-anasayfa.js pageIndex)
     const label = kd.segment === "diger" ? "" : (cat === "satilik" ? "Satılık " : "Kiralık ");
     return `<a class="cat-card" href="/${cat}-${slugify(kd.label)}"><b>${htmlEsc(label + kd.label)}</b>` +
       `<span>${n ? trNum(n) + " ilan" : "İlan bekleniyor"}</span></a>`;

@@ -27,9 +27,9 @@ Nav/footer değişince TÜM sayfalarda + `build-seo.js` iskeletinde güncelle.
 ## Ana sayfa (`index.html`)
 İki kolonlu açılış: solda başlık + arama kutusu (segment sekmeleri, `#aiQuery` doğal dil, `#aiMic` sesli arama, örnek çipler; form
 `ilanlar.html?q=` ile JS'siz de çalışır), sağda `#heroShow` (yayındaki en iyi fotoğraflı ilan büyük kart; yoksa lacivert karşılama paneli —
-statik metin kilitli durumu anlatır, yayın açıkken `app.js` "yayına hazırla" diline çevirir). Altında YALNIZ tek ilan akışı `#homeFeed`
+statik metin kilitli durumu anlatır, yayın açıkken `sayfa-anasayfa.js` "yayına hazırla" diline çevirir). Altında YALNIZ tek ilan akışı `#homeFeed`
 (`home.js feedOf()`; sunucu `renderHomeHtml()` AYNI sırayı botlar için basar) ve `#catGrid` + `#regionGrid` bağlantıları. Yeni vitrin bölümü
-EKLEME. Kategori kartları dizisi `app.js pageIndex()` ve `server.js renderHomeHtml` içinde AYNIDIR. Üst duyuru bandı (`initLaunchBar`,
+EKLEME. Kategori kartları dizisi `sayfa-anasayfa.js pageIndex()` ve `server.js renderHomeHtml` içinde AYNIDIR. Üst duyuru bandı (`initLaunchBar`,
 `config.launch`) yayın kilitliyken görünür.
 TUZAK: `<link rel="icon">` satırındaki tırnak bozulursa `<body data-page>` yutulur (favicon artık `assets/img/favicon.svg` dosyası).
 
@@ -54,7 +54,7 @@ türlere ayrılır; `data.js` KINDS'ı bu ağaçtan üretir, form/filtre optgrou
   oda/yaş/ısıtma sorulmaz; kira getirisi hesaplanmaz. Birim fiyat parsel
   büyüdükçe düşer (`config.valuation.landSize`: refArea 1000 m², decay 0.35) —
   yoksa 5 dönüm tarla, daire m² fiyatıyla çarpılıp saçma değer veriyordu.
-- Kategori kartları listesi `app.js pageIndex()` ve `server.js renderHomeHtml`
+- Kategori kartları listesi `sayfa-anasayfa.js pageIndex()` ve `server.js renderHomeHtml`
   içinde AYNI dizidir — birini değiştirirsen diğerini de değiştir. "diger"
   türlerinde kart başlığına "Satılık/Kiralık" öneki YAZILMAZ.
 
@@ -76,7 +76,7 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
   ÜRETİLMEZ (404) — yanlış şehrin sayfasını açmaktansa doğrusu budur.
 - `ai.js parseQuery()` aynı kuralı uygular: çakışan ilçe adı ancak il de
   yazılmışsa kabul edilir ("gölbaşı satılık villa" → il/ilçe boş).
-- Ana sayfa bölge kartları (hem `app.js` hem `renderHomeHtml`) aynı kanonik
+- Ana sayfa bölge kartları (hem `sayfa-anasayfa.js` hem `renderHomeHtml`) aynı kanonik
   slug'ı üretir — birini değiştirirsen diğerini de değiştir.
 ## Dosya mimarisi
 - `assets/config.js` — konfig (yukarıda).
@@ -110,7 +110,17 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
     kira getirisi, amortisman).
   - `chat` site bilgisi niyetlerini de yanıtlar (üyelik, onay süreci, fotoğraf
     kuralları, güvenlik, favoriler, bölge fiyatları, kira getirisi).
-- `assets/app.js`    — arayüz; sayfa yönlendirmesi `<body data-page="...">`.
+- `assets/app.js`    — arayüz ÇEKİRDEĞİ (her sayfa yükler, ~58 KB): ortak yardımcılar, chrome (`initChrome`, `injectAuthLink`,
+  `initLaunchBar`), `EMLAK.ui` pencereleri, kart/görsel (`cardHTML`, `thumbHTML`), EİDS ortakları, fotoğraf yükleme, türe özel alanlar
+  (`renderKindFields`), ilan düzenleme penceresi (`openListingEditor`) ve `<body data-page="...">` yönlendiricisi.
+- `assets/sayfa-*.js` — SAYFA KODU (17 Ara 2026 bölmesi; her HTML çekirdek + YALNIZ kendi dosyasını yükler, `app.js`'ten SONRA):
+  `sayfa-anasayfa.js` (index) · `sayfa-ilanlar.js` (ilanlar + kategori rotaları) · `sayfa-ilan.js` (detay) · `sayfa-ilan-ver.js` (stüdyo,
+  sihirbaz, form; en büyüğü) · `sayfa-giris.js` · `sayfa-hesap.js` · `sayfa-magaza.js` · `sayfa-favoriler.js` · `sayfa-admin.js`.
+  Her dosya tek IIFE'dir: ortak yardımcıları `const { … } = EMLAK.app;` ile alır (YENİ GLOBAL AÇMA) ve kendini
+  `EMLAK.app.pages["<data-page>"]` olarak kaydeder. Birden çok sayfanın kullandığı kod çekirdekte kalır; sayfa dosyasının ihtiyaç duyduğu
+  yeni çekirdek yardımcısı `app.js` sonundaki `EMLAK.app = { … }` listesine eklenir. Yeni sayfa = yeni `sayfa-x.js` + HTML'de `app.js`'in
+  hemen altına `<script>` (test `seo.test.js` bağlantıyı denetler; bağlanmazsa sayfa SESSİZCE boş kalır). Sayfa kodu çekirdek
+  değişkenine yazmaz; bir sayfa başka sayfanın işlevini çağırmaz.
   İlan listesinde: aktif filtre çipleri (`#activeChips`, tek tek kaldırılır),
   "Aramayı Kaydet" (üye girişinde görünür), "son gezdiğiniz ilanlar"
   (localStorage `emlakai.recent`, 8 kayıt). Detayda: fiyat geçmişi grafiği

@@ -1,7 +1,7 @@
 /**
  * Arayüz (tarayıcı) testleri:  npm run test:ui   (Playwright + Chromium gerekir; yoksa ATLANIR)
  * Sunucuyu geçici veriyle mock EİDS/SMS modunda açar; canlı servislere istek ATILMAZ.
- *  1) Sayfalar açık/koyu temada, 1280 ve 390 px'te sayfa hatası ve yatay taşma olmadan açılır
+ *  1) Sayfalar açık/koyu temada, 1280 ve 390 px'te sayfa hatası ve yatay taşma olmadan açılır; sayfa dosyası (assets/sayfa-*.js) kayıtlıdır
  *  2) Telefon OTP → e-Devlet (mock) → ilan EİDS ile yayında → detayda rozet, listede kalkan
  *  3) TB hata dönüşü Türkçe metin + kodla gösterilir
  *  4) Yönetim: "Yayınla" düğmesi yok; EİDS kartı (mock); "Yetki düştü" ilanı yayından kaldırır
@@ -57,6 +57,8 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
           await pg.goto(BASE + p, { waitUntil: "load" }); await sleep(250);
           const over = await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
           assert.ok(over <= 1, `${p || "index"} ${theme} ${w}px yatay taşma ${over}px`);
+          // sayfa kodu ayrı dosyada (assets/sayfa-*.js): bağlanmamışsa sayfa hata vermeden BOŞ kalır, o yüzden kayıt denetlenir
+          if (/^(|ilanlar|ilan-ver|hesap|giris|favoriler)(\.html)?$/.test(p)) assert.strictEqual(await pg.evaluate(() => typeof EMLAK.app.pages[document.body.dataset.page]), "function", `${p || "index"}: sayfa dosyası yüklenmedi`);
         }
         assert.deepStrictEqual(pg.__errs, [], theme + " " + w);
         await ctx.close();

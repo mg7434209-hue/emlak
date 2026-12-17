@@ -123,6 +123,29 @@ const robotsMeta = (html) => { const m = html.match(/<meta name="robots" content
     }
   });
 
+  await t("sayfa dosyaları: her <body data-page> kendi assets/sayfa-*.js dosyasını çekirdekten (app.js) SONRA yükler", async () => {
+    // sayfa dosyası kendini EMLAK.app.pages["<data-page>"] olarak kaydeder; HTML onu bağlamazsa sayfa SESSİZCE boş kalır
+    const owner = {};
+    for (const js of fs.readdirSync(path.join(ROOT, "assets")).filter((f) => /^sayfa-[\w-]+\.js$/.test(f))) {
+      const m = fs.readFileSync(path.join(ROOT, "assets", js), "utf8").match(/EMLAK\.app\.pages\["([\w-]+)"\] = /);
+      assert.ok(m, js + " kendini EMLAK.app.pages'e kaydetmiyor");
+      assert.ok(!owner[m[1]], m[1] + " iki dosyada kayıtlı");
+      owner[m[1]] = "assets/" + js;
+    }
+    assert.ok(Object.keys(owner).length >= 9, "sayfa dosyası az: " + Object.keys(owner).join(","));
+    const used = new Set();
+    for (const f of rootHtml) {
+      const html = fs.readFileSync(path.join(ROOT, f), "utf8");
+      const page = (html.match(/<body[^>]*\sdata-page="([^"]*)"/) || [])[1] || "";
+      const scripts = refsOf(html).map((r) => r.rel).filter((r) => /\.js$/.test(r));
+      for (const r of scripts) assert.ok(fs.existsSync(path.join(ROOT, r)), f + ": " + r + " dosyası yok");
+      const pageFiles = scripts.filter((r) => /^assets\/sayfa-/.test(r));
+      assert.deepStrictEqual(pageFiles, owner[page] ? [owner[page]] : [], f + " (data-page=" + page + ") yanlış sayfa dosyası bağlıyor");
+      if (owner[page]) { assert.ok(scripts.indexOf("assets/app.js") >= 0 && scripts.indexOf("assets/app.js") < scripts.indexOf(owner[page]), f + ": sayfa dosyası app.js'ten önce"); used.add(page); }
+    }
+    assert.deepStrictEqual([...used].sort(), Object.keys(owner).sort(), "hiçbir HTML'in bağlamadığı sayfa dosyası var");
+  });
+
   await t("sunulan HTML damgalı: her assets/*.js|css bağlantısı ?v=<içerik özeti> taşır ve dosya 200 döner", async () => {
     const pages = rootHtml.filter((f) => f !== "404.html").map((f) => (f === "index.html" ? "/" : "/" + f)).concat(["/antalya", "/ilanlar", "/boyle-bir-sayfa-yok.html", "/yasak/yol.js"]);
     const seen = new Set();
