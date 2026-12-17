@@ -18,7 +18,8 @@ Sayfalar (kök dizinde, `.html` uzantılı): `index.html` (ana sayfa) · `ilanla
 `giris.html` · `hesap.html` (Hesabım: ilanlarım · mesajlarım · aramalarım · hesap bilgileri + Doğrulamalar; `/hesabim` buraya 302) ·
 `favoriler.html` · `magaza.html?u=` (satıcı profili, sunucuda ön işlenir) · `ihaleler.html` `ihale.html?id=` `ihale-olustur.html` `ihale-yonetim.html` ·
 `rehber.html` (Yardım ve İletişim, SSS + FAQPage JSON-LD) · `eids.html` (emlakçı/malik EİDS rehberi) · `kvkk.html` `kullanim-kosullari.html`
-`cerez-politikasi.html` (taslak, hukukçu onayı gerekir) · `404.html` · `admin.html` (menüde yok, robots'ta engelli).
+`cerez-politikasi.html` (taslak, hukukçu onayı gerekir) · `404.html` · `admin.html` (menüde yok, robots'ta engelli) ·
+`stil-rehberi.html` (bileşen başvuru sayfası: renk rolleri, düğmeler, çipler, form alanları, kart; menüde yok, noindex, robots'ta engelli, sitemap dışı).
 KALDIRILDI (server.js GONE → 301): `degerleme.html`, `asistan.html`, `bolge-fiyatlari.html`.
 Nav: Ana Sayfa · İlanlar · İhale · Favoriler · + İlan Ver (CTA); oturum bağlantısı, ✉ Mesajlar ve hesap menüsü `app.js injectAuthLink()`
 ile ENJEKTE edilir (sayfalara elle eklenmez). Footer: Yardım ve İletişim · e-posta · yasal bağlantılar · `<!-- COMPANY -->` künyesi (build doldurur).
@@ -122,7 +123,21 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
   yazıda 4,30:1 kaldığı için 4,57:1'e koyulaştırıldı) · doğrulama yeşili #15803D (`--verified`,
   YALNIZ EİDS rozeti/başarı) · zemin #F5F7FA · kart #FFF · çizgi #E2E8F0 · ikincil metin #5B6B7F.
   Koyu: zemin #0B1524 · kart #13233A · ana #5B9BFF · CTA #FF7A3D. Dolu renk üstü yazı `--on-color`
-  (açıkta beyaz, koyuda lacivert). `--accent` = `--primary` takma adıdır. KREM, ALTIN VE BRONZ
+  (açıkta beyaz, koyuda lacivert). `--accent` = `--primary` takma adıdır.
+  ROLLER (17 Ara 2026): `--ai` mor #8A22BF / koyu #D6A4FF + zemin `--ai-bg` (YALNIZ yapay zekânın ürettiği ya da çıkardığı şey) ·
+  `--border-strong` #7D8DA3 / koyu #6F86A6 (form alanı sınırı; kartta ≥ 3:1 — `input, select, textarea` bunu kullanır, `--border`
+  yalnız ayırıcı çizgidir) · açık zeminler `--verified-bg` (#EAF8EF; istenen #E7F6EC'de yeşil 4,49:1 kaldı) · `--info-bg` (ana mavi
+  yazının zemini) · `--danger-bg`. KURAL: yeşil yalnız EİDS/başarı, mor yalnız AI, kırmızı yalnız hata/geri dönüşsüz işlem, turuncu
+  yalnız İlan Ver/Teklif Ver; renk tek başına anlam taşımaz (simge + sözcük). Rol çiftlerini `tests/kontrast.test.js` denetler
+  (metin ≥ 4,5:1, alan sınırı ≥ 3:1, iki tema); palete rol eklersen çiftini teste yaz.
+  `--deal` HÂLÂ `--verified` takma adı: fiyat yargısı (AI çıkarımı, `--ai` olmalı) dışında ~25 başarı durumunda da kullanılıyor
+  ("Yayında", `.eids-ok`, `.license-line`, onay tikleri…); başarı kullanımları `--verified`'a taşınmadan `--ai` yapma, hepsi mor olur.
+  ÇİPLER: kaynak dili `.src-chip` + `.src-resmi|.src-beyan|.src-ai` (köşeli), durum `.state-chip` + `.st-tamam|.st-sizde|.st-sirada|
+  .st-durdu` (hap); JS'te `EMLAK.chip("resmi")` / `EMLAK.chip("tamam", "Yayında")` (config.js `EMLAK.CHIPS`: sınıf + simge + sözcük
+  tek yerde). Örnekler `stil-rehberi.html`; oradaki statik işaretleme `EMLAK.chip()` çıktısıyla AYNI olmalı (ui testi denetler).
+  YAZI TİPİ: Inter kendi sunucumuzdan (`assets/fonts/`, değişken ağırlık woff2: latin + latin-ext; `@font-face` style.css başında,
+  lisans `LICENSE-Inter.txt`). Dış yazı tipi/CDN YOK. `.woff2` bir yıl önbellekte: dosya değişirse ADI da değişmeli.
+  KREM, ALTIN VE BRONZ
   YOKTUR, geri ekleme; ana sayfa koyu temayı DA izler (eski "açık kalsın" tercihi kalktı).
   "+ İlan Ver" / "Ücretsiz ilan ver" = `.btn.cta`; "İlanları bul" = ana renk. Sayfalara, JS'e ve
   `home.css`'e sabit renk (hex) YAZMA — `var(--…)` kullan; WhatsApp düğmesi de `btn ghost`
@@ -175,7 +190,7 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
 ## Çalıştırma & test (commit öncesi)
 - `npm test` = `tests/smoke.js` (sunucuyu geçici veriyle açar) + `tests/eids.test.js` + `tests/identity.test.js` + `tests/arac.test.js`. Birleştirmeden önce yeşil.
 - `npm run build` → SEO çıktıları + varlık damgaları; `npm start` → build + sunucu (http://localhost:3000).
-- `npm test` ayrıca `tests/ihale.test.js`. Arayüz: `npm run test:ui` (`tests/ui.test.js`, Playwright; yoksa atlanır) — sayfalar açık/koyu ×
+- `npm test` ayrıca `tests/ihale.test.js`, `tests/seo.test.js`, `tests/kontrast.test.js` (palet rol çiftleri, tarayıcısız). Arayüz: `npm run test:ui` (`tests/ui.test.js`, Playwright; yoksa atlanır) — sayfalar açık/koyu ×
   1280/390 px hatasız ve taşmasız, OTP → e-Devlet → EİDS yayını + rozet, TB hata metni, yönetim (Yayınla yok, Yetki düştü), üye CSV,
   tarayıcı alert/confirm/prompt kutusunun HİÇ açılmaması (yeni kod `EMLAK.ui.notice/confirm/prompt` kullanır), belge tespiti.
 - Görsel değişiklikte ayrıca ekran görüntüsüyle bak (kontrast ≥ 4,5:1).
