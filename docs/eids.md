@@ -5,16 +5,20 @@
 
 Sözleşme ve alan adları: `docs/eids-sozlesme.md`. `EIDS_MODE` varsayılan **mock**; canlıya KULLANICI geçirir. Testlerde canlı adrese istek YOK.
 - ENV (yalnız ENV; koda/loga/repoya yazılmaz): `EIDS_MODE` · `EIDS_FIRMA_KODU` · `EIDS_API_USER` · `EIDS_API_PASS` (eski `EIDS_BASIC_*` de okunur) ·
-  `EIDS_GSM_FORMAT` (10|11|12; GetKullaniciKodu `gsmNo` biçimi, dokümanda yok → ilk canlı testte ayarlanır) · `SMS_API_USER` · `SMS_API_PASS` · `SMS_SENDER` ·
-  `LISTINGS_PUBLISH_ENABLED` (ana anahtar). Adres geçersiz kılma: `EIDS_API_URL`, `EIDS_ARAC_URL`, `EIDS_KULLANICI_URL`, `EIDS_HEALTH_URL`, `EIDS_OTURUM_URL`.
+  `EIDS_GSM_FORMAT` (10|11|12; GetKullaniciKodu `gsmNo` biçimi, dokümanda yok → ilk canlı testte ayarlanır) · `SMS_PROVIDER` (şimdilik yalnız `netgsm`) · `SMS_API_USER` · `SMS_API_PASS` · `SMS_SENDER` (onaylı SMS başlığı) ·
+  `LISTINGS_PUBLISH_ENABLED` (ana anahtar). Adres geçersiz kılma: `EIDS_API_URL`, `EIDS_ARAC_URL`, `EIDS_KULLANICI_URL`, `EIDS_HEALTH_URL`, `EIDS_OTURUM_URL`, `SMS_API_URL`.
   Yalnız test: `EIDS_ALLOW_MOCK_PUBLISH=1`, `SMS_TEST_ECHO=1` — CANLIDA TANIMLAMA.
 - YAYIN KURALI — TEK KAPI (`server.js publishIfEligible`; `status = "active"` ataması YALNIZ orada): ana anahtar açık + EİDS olumlu yanıtı (`eidsCheck.state=ONAYLI`) +
   `publishUntil` geçmemiş + segment emlak/vasıta. Yönetici "approve" her zaman 403 (`eidsOnly`); yönetici ön incelemesi YOK (işletme kararı), sonradan müdahale:
   şikayet, Yayından Kaldır, "Yetki düştü". `PUBLISH_ENABLED` = `LISTINGS_PUBLISH_ENABLED=true` VE (`EIDS_MODE=live` ya da test bayrağı): mock onayıyla canlıda yayın OLMAZ;
   mock modda alınmış ilan onayı (`eidsCheck.mode`) ve kullanıcı kodu (`eidsVia`) canlıda geçersiz sayılır. "Diğer" segmenti: yayın KAPALI (taslak kalır).
   Sahipsiz (yönetici şifresiyle girilen) ilan yayına giremez.
-- TELEFON (`sms/index.js`): SMS-OTP (6 hane, 5 dk, 5 deneme, 60 sn bekleme, saatte 5; yalnız HMAC özeti bellekte). SAĞLAYICI SEÇİLMEDİ: mock gerçek SMS göndermez;
-  `EIDS_MODE=live` iken sağlayıcı "unconfigured" olur ve kod isteği hata verir → canlıdan ÖNCE `LiveSmsProvider` yazılmalı (`// TODO sağlayıcı`).
+- TELEFON (`sms/index.js`): SMS-OTP (6 hane, 5 dk, 5 deneme, 60 sn bekleme, saatte 5; yalnız HMAC özeti bellekte). Bakanlık Faz 1 dokümanı `gsmNo` için
+  "firma tarafından OTP ile doğrulanmış" numara ister → canlıda gerçek SMS ŞART. Sağlayıcı: `NetgsmSmsProvider` (OTP SMS, XML POST
+  `https://api.netgsm.com.tr/sms/send/otp`; dönüş `<code>0</code>` başarı). Seçim: `EIDS_MODE=live` + `SMS_PROVIDER=netgsm` + `SMS_API_USER/PASS/SENDER`
+  üçü birlikte; biri eksikse "unconfigured" (kod isteği hata verir, "gönderildi" DENMEZ). Mock kipte gerçek SMS ASLA gitmez. Netgsm hatasında kullanıcıya genel
+  mesaj; neden (Netgsm kodu + açıklama, gizli değer yok) `GET /api/admin/eids/status` → `smsLastError`. Netgsm hesabında OTP paketi ve API IP kısıtı varsa
+  Railway çıkış IP'leri tanımlı olmalı (30 = kimlik/IP, 40/41 = başlık, 60 = OTP paketi yok). Testler 127.0.0.1 saplamasına gider.
   Telefon değişirse `phoneVerified` ve EİDS kimliği düşer. Uçlar: `POST /api/my/phone/otp|verify`.
 - KİMLİK (Faz 1, `eids/identity.js`): `POST /api/eids/start` (telefon doğrulanmış olmalı; tüzelde VKN) → tek kullanımlık state + sitenin TEK çerezi
   `eids_state` (Path=/eids, 10 dk, HttpOnly, SameSite=Lax, https'te Secure) → `https://eids.ticaret.gov.tr/oturum?firmaKodu=…[&vergiNo=…]` (mock'ta doğrudan

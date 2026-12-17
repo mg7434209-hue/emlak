@@ -51,6 +51,70 @@ function noSecrets(obj, secrets, label) {
     assert.strictEqual(S.createSmsProvider({ EIDS_MODE: "live", SMS_TEST_ECHO: "1" }).mode, "mock");
   });
 
+  await t("createSmsProvider: Netgsm yalnız EIDS_MODE=live + SMS_PROVIDER=netgsm + üç bilgi birlikteyken seçilir", async () => {
+    const full = { SMS_API_USER: "8501112233", SMS_API_PASS: "netgsmParola!7", SMS_SENDER: "ILANAI" };
+    assert.strictEqual(S.createSmsProvider(Object.assign({ SMS_PROVIDER: "netgsm" }, full)).mode, "mock", "mock kipte gerçek gönderim olmamalı");
+    assert.strictEqual(S.createSmsProvider(Object.assign({ EIDS_MODE: "live", SMS_PROVIDER: "netgsm", SMS_SENDER: "" }, full, { SMS_SENDER: "" })).mode, "unconfigured");
+    assert.strictEqual(S.createSmsProvider(Object.assign({ EIDS_MODE: "live", SMS_PROVIDER: "baska" }, full)).mode, "unconfigured");
+    assert.strictEqual(S.createSmsProvider(Object.assign({ EIDS_MODE: "live", SMS_PROVIDER: "netgsm", SMS_TEST_ECHO: "1" }, full)).mode, "mock");
+    const n = S.createSmsProvider(Object.assign({ EIDS_MODE: "live", SMS_PROVIDER: " NetGSM " }, full));
+    assert.strictEqual(n.mode, "netgsm"); assert.strictEqual(n.configured, true); assert.ok(!("outbox" in n));
+    noSecrets(n, ["netgsmParola!7", "8501112233"], "netgsm sağlayıcı");
+  });
+
+  await t("Netgsm: XML gövde doğru, kod 0 → ok; hata kodları kullanıcıya genel mesaj, yöneticiye neden; kod/şifre sızmaz", async () => {
+    const seen = []; let reply = "<xml><main><code>0</code><jobID>123456789</jobID></main></xml>"; let status = 200;
+    const srv = http.createServer((req, res) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => { seen.push({ url: req.url, method: req.method, ct: req.headers["content-type"], body: b }); res.writeHead(status, { "Content-Type": "text/xml" }); res.end(reply); }); });
+    await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+    const url = "http://127.0.0.1:" + srv.address().port + "/sms/send/otp";
+    try {
+      const p = S.createSmsProvider({ EIDS_MODE: "live", SMS_PROVIDER: "netgsm", SMS_API_USER: "8501112233", SMS_API_PASS: "p<&>\"x", SMS_SENDER: "ILANAI", SMS_API_URL: url });
+      const otp = S.createOtp({ provider: p, now: () => Date.parse("2026-12-08T10:00:00Z"), secret: "k" });
+      const r = await otp.request("U1", "0532 123 45 67");
+      assert.strictEqual(r.ok, true);
+      assert.strictEqual(seen.length, 1); assert.strictEqual(seen[0].method, "POST"); assert.strictEqual(seen[0].url, "/sms/send/otp");
+      assert.ok(/xml/.test(seen[0].ct));
+      const b = seen[0].body;
+      assert.ok(b.includes("<usercode>8501112233</usercode>"));
+      assert.ok(b.includes("<password>p&lt;&amp;&gt;&quot;x</password>"), "şifre XML kaçışlı gitmeli");
+      assert.ok(b.includes("<msgheader>ILANAI</msgheader>"));
+      assert.ok(b.includes("<no>" + TEL + "</no>"));
+      const code = /doğrulama kodunuz: (\d{6})\]\]><\/msg>/.exec(b);
+      assert.ok(code, "mesaj CDATA içinde, 6 haneli kodla gitmeli");
+      noSecrets(r, [code[1], "p<&>"], "istek sonucu");
+      assert.strictEqual(otp.verify("U1", TEL, code[1]).ok, true);
+      assert.strictEqual(p.lastError, null);
+      // hata kodları
+      for (const [rep, c] of [["<xml><main><code>30</code></main></xml>", "30"], ["<xml><main><code>40</code></main></xml>", "40"], ["60", "60"], ["<html>bozuk</html>", null]]) {
+        reply = rep;
+        const x = await p.send(TEL, "İlan AI doğrulama kodunuz: 987654");
+        assert.strictEqual(x.ok, false); assert.ok(/SMS gönderilemedi/.test(x.error));
+        noSecrets(x, ["987654", "p<&>"], "hata sonucu");
+        assert.strictEqual(p.lastError.code, c);
+        assert.ok(typeof p.lastError.reason === "string" && p.lastError.reason.length > 3);
+        noSecrets(p.lastError, ["987654", "p<&>", "8501112233", TEL], "lastError");
+      }
+      status = 500; reply = "x";
+      const h = await p.send(TEL, "x"); assert.strictEqual(h.ok, false); assert.strictEqual(p.lastError.code, "HTTP 500");
+      // başarılı gönderim son hatayı temizler
+      status = 200; reply = "<xml><main><code>00</code><jobID>1</jobID></main></xml>";
+      assert.deepStrictEqual(await p.send(TEL, "x"), { ok: true }); assert.strictEqual(p.lastError, null);
+      // geçersiz numara Netgsm'e hiç gitmez
+      const before = seen.length; assert.strictEqual((await p.send("123", "x")).ok, false); assert.strictEqual(seen.length, before);
+    } finally { await new Promise((r) => srv.close(r)); }
+  });
+
+  await t("Netgsm: zaman aşımı/bağlantı hatası → ok:false (gönderildi denmez), OTP kaydı silinir", async () => {
+    const p = new S.NetgsmSmsProvider({ user: "u", pass: "p", sender: "S", url: "http://127.0.0.1:9/x", timeoutMs: 300,
+      fetch: (u, o) => new Promise((_, rej) => { o.signal.addEventListener("abort", () => { const e = new Error("aborted"); e.name = "AbortError"; rej(e); }); }) });
+    const otp = S.createOtp({ provider: p, now: () => 1, secret: "k" });
+    const r = await otp.request("U1", TEL);
+    assert.strictEqual(r.ok, false); assert.strictEqual(otp.size(), 0);
+    assert.ok(/zaman aşımı/.test(p.lastError.reason));
+    const q = new S.NetgsmSmsProvider({ user: "u", pass: "p", sender: "S", fetch: async () => { throw new Error("ECONNREFUSED"); } });
+    assert.strictEqual((await q.send(TEL, "x")).ok, false); assert.ok(/bağlantı/.test(q.lastError.reason));
+  });
+
   await t("mock sağlayıcı: outbox en çok 50 ileti, geçersiz numara reddedilir, konsola KOD yazılmaz", async () => {
     const p = S.createSmsProvider({});
     const lines = []; const orig = { log: console.log, warn: console.warn, error: console.error, info: console.info };

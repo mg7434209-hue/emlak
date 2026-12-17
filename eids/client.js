@@ -130,6 +130,8 @@ class MockEidsClient {
     this.scenarios = Object.assign({}, MOCK_SCENARIOS, (opts && opts.scenarios) || {});
     this.calls = new Map();   // ilanNo|tasinmazId → çağrı sayısı ("…sonra-ok" senaryoları için)
     this.requests = [];       // testler için: gövdeler (yalnız mock'ta tutulur, hiçbir yere yazılmaz)
+    // ilanSuresi senaryoları için saat (testler sahte saat verir; varsayılan gerçek saat)
+    this.now = opts && typeof opts.now === "function" ? opts.now : Date.now;
   }
   async check(input) {
     const body = buildBody(input, MOCK_FIRMA);
@@ -142,8 +144,8 @@ class MockEidsClient {
     const err = (status, code) => ({ httpStatus: status, body: { statusCode: status, errors: [code + ": mock hata"] } });
     let raw;
     switch (sc) {
-      case "ok-kisa": raw = ok({ ilanSuresi: new Date(Date.now() + 10 * 86400000).toISOString() }); break;
-      case "ok-tarihli": raw = ok({ ilanSuresi: new Date(Date.now() + 45 * 86400000).toISOString() }); break;
+      case "ok-kisa": raw = ok({ ilanSuresi: new Date(this.now() + 10 * 86400000).toISOString() }); break;
+      case "ok-tarihli": raw = ok({ ilanSuresi: new Date(this.now() + 45 * 86400000).toISOString() }); break;
       case "err-002": raw = err(400, "ERR-002"); break;
       case "err-004": raw = err(400, "ERR-004"); break;
       case "err-101": raw = err(404, "ERR-101"); break;

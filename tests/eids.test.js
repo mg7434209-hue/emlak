@@ -33,7 +33,7 @@ function world(over) {
   const ck = clock(); const notes = [];
   const user = { uid: "U1", eidsKullaniciKodu: UID };
   const listing = { id: "EA1", segment: "emlak", status: "pending", ownerId: "U1", details: { tasinmazNo: "9990000" } };
-  const client = (over && over.client) || new C.MockEidsClient();
+  const client = (over && over.client) || new C.MockEidsClient({ now: ck.now });
   const svc = S.create({ dataDir: dir, client, now: ck.now, setTimer: ck.setTimer, clearTimer: ck.clearTimer, log: silent, getListing: (id) => (id === listing.id ? listing : null), getUser: (id) => (id === "U1" ? user : null), saveListings() {}, notify: (uid, n) => notes.push(Object.assign({ uid }, n)), config: (over && over.config) || {} });
   return { dir, ck, notes, user, listing, client, svc, audit: () => (fs.existsSync(path.join(dir, "eids-audit.jsonl")) ? fs.readFileSync(path.join(dir, "eids-audit.jsonl"), "utf8") : ""), jobsFile: () => (fs.existsSync(path.join(dir, "eids-jobs.json")) ? fs.readFileSync(path.join(dir, "eids-jobs.json"), "utf8") : "{}") };
 }
@@ -193,7 +193,7 @@ const withId = (w, id) => { w.listing.details.tasinmazNo = String(id); };
     const got = [];
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eids-test-")); const ck = clock(); const notes = [];
     const listing = { id: "EA1", segment: "emlak", status: "pending", ownerId: "U1", details: { tasinmazNo: "9990013" } };
-    const client = new C.MockEidsClient({ scenarios: { 9990013: "ok-kisa" } });
+    const client = new C.MockEidsClient({ scenarios: { 9990013: "ok-kisa" }, now: ck.now });
     const svc = S.create({ dataDir: dir, client, now: ck.now, setTimer: ck.setTimer, clearTimer: ck.clearTimer, log: silent, getListing: () => listing, getUser: () => ({ uid: "U1", eidsKullaniciKodu: UID }), saveListings() {}, notify: (uid, x) => notes.push(x),
       onApproved: (l, data, api) => { got.push([api, data.ilce]); l.status = "active"; return true; } });
     svc.submit("EA1", {}); await ck.advance(0);
