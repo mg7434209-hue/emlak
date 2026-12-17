@@ -75,3 +75,12 @@ Kurum + WebSite şeması sunucuda (`siteJsonLd()`) basılır; FAQPage `rehber.ht
 (görünen `<details class="faq-item">` metniyle AYNI olmalı; soruyu değiştirince JSON-LD'yi de değiştir).
 `bolge-fiyatlari.html` artık ÜRETİLMEZ (piyasa verisi kapalı; adres 301). OG görseli:
 `assets/img/og.png` (1200×630).
+## 17 Ara 2026 — dizin hijyeni ve tutarlılık (tests/seo.test.js denetler)
+- **robots.txt:** bir bot yalnız kendi adının geçtiği grubu okur, `*` grubunu YOK SAYAR. Yasak yollar (`/admin.html`, `/hesap.html`,
+  `/eids/`, `/api/`) bu yüzden `build-seo.js` `DISALLOW` ile HER bot grubuna yazılır. Yeni yasak yol = `DISALLOW` dizisine ekle.
+- **noindex, follow** (sayfa kullanıcıya aynı görünür; `sendHtml` ayrıca `X-Robots-Tag` yazar): ilanı OLMAYAN kategori/bölge rotası,
+  yayında olmayan/bilinmeyen `ilan.html?id=`, geçerli satıcısız `magaza.html`, `giris.html` (statik meta). İlan gelince rota kendiliğinden açılır.
+- **Site haritası** noindex sayfa İÇERMEZ (favoriler, giriş, `?u=`'suz mağaza çıkarıldı) — Search Console "noindex ile işaretli gönderilen URL" hatası vermesin.
+- **Yayın kuralı metinleri:** AI/SSS metinlerinde "yönetici onayı/incelemesi" YAZILMAZ; doğrusu "EİDS yetki doğrulaması olumlu sonuçlanınca yayına girer"
+  (`docs/eids.md`: yönetici ön incelemesi YOK). llms dosyaları, `seoFaq`, `llmsFullTxt`, `rehber.html` (görünen + JSON-LD), ana sayfa description.
+- **Önbellek:** `?v=` damgalı `assets/*.js|css` → `public, max-age=31536000, immutable`; damgasız istek `no-cache` + ETag (önbellek tuzağı kuralı korunur).

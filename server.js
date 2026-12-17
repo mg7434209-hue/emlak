@@ -1817,6 +1817,13 @@ function siteJsonLd() {
   });
 }
 
+// İnce/boş sayfa dizine girmesin (soft-404 ve ince içerik cezası): sayfa
+// kullanıcıya aynı görünür, yalnız arama motorlarına "dizine ekleme, bağlantıları izle" denir.
+function noindexHtml(html) {
+  if (/<meta name="robots"/i.test(html)) return html.replace(/<meta name="robots"[^>]*>/i, '<meta name="robots" content="noindex, follow">');
+  return html.replace("</head>", '<meta name="robots" content="noindex, follow">\n</head>');
+}
+
 // Ön işlenmiş HTML'i (gerekirse gzip'leyerek) gönderir
 function sendHtml(req, res, html) {
   if (html.indexOf(SITE + "/#kurum") < 0) html = html.replace("</head>", siteJsonLd() + "\n</head>");
@@ -1828,6 +1835,7 @@ function sendHtml(req, res, html) {
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "X-Frame-Options": "DENY",
   };
+  if (/<meta name="robots" content="noindex/i.test(html)) headers["X-Robots-Tag"] = "noindex, follow";
   if (req.headers["x-forwarded-proto"] === "https") {
     headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
   }
@@ -1982,10 +1990,10 @@ function llmsFullTxt() {
   L.push("## Site hakkında");
   L.push("");
   L.push("- Ad: " + CONF.brand.name + " (" + SITE + ")");
-  L.push("- Ne yapar: satılık ve kiralık taşınmaz (konut, iş yeri, arsa), araç ve diğer ilanları yayınlar.");
+  L.push("- Ne yapar: satılık ve kiralık taşınmaz (konut, iş yeri, arsa), ve araç ilanlarını yayınlar.");
   L.push("- Ücretsiz araçlar: doğal dil arama; ilan verirken yapay zekâ metinden ve fotoğraflardan ilanı hazırlar.");
   L.push("- Emlak ilanlarında tapudaki taşınmaz numarası zorunludur; emlak ofisleri yetki belgesi numarasını belirtir.");
-  L.push("- İlan vermek ÜCRETSİZDİR; ilanlar yayına alınmadan önce yönetici onayından geçer.");
+  L.push("- İlan vermek ÜCRETSİZDİR; emlak ve araç ilanları Ticaret Bakanlığı'nın e-Devlet tabanlı EİDS yetki doğrulaması olumlu sonuçlanınca yayına girer (elle yayına alma yoktur).");
   if (CONF.company.legalName) L.push("- İşletmeci: " + CONF.company.legalName + " (" + CONF.company.taxOffice + " V.D. " + CONF.company.taxNo + " · MERSİS " + CONF.company.mersis + ")");
   L.push("- İletişim: " + (CONF.company.phone ? CONF.company.phone.display + " · " : "") + CONF.company.email);
   if (CONF.company.address) L.push("- Adres: " + CONF.company.address);
@@ -1994,9 +2002,9 @@ function llmsFullTxt() {
   L.push("");
   const sss = [
     ["İlan AI nedir?", CONF.brand.name + ", satılık ve kiralık taşınmaz ile araç ilanlarının yayınlandığı bir ilan platformudur; ilan sahibi ile alıcı arasındaki sözleşmenin tarafı değildir."],
-    ["İlan vermek ücretli mi?", "Hayır, ücretsizdir. Ücretsiz üyelik açıp ilan formunu doldurmak yeterlidir; yapay zekâ metinden ve fotoğraflardan ilanı hazırlamaya yardım eder. İlanlar yönetici onayından sonra yayınlanır."],
+    ["İlan vermek ücretli mi?", "Hayır, ücretsizdir. Ücretsiz üyelik açıp ilan formunu doldurmak yeterlidir; yapay zekâ metinden ve fotoğraflardan ilanı hazırlamaya yardım eder. İlanlar, Ticaret Bakanlığı'nın e-Devlet tabanlı EİDS yetki doğrulaması olumlu sonuçlanınca yayına girer."],
     ["Doğal dille arama yapabilir miyim?", "Evet. \"Manavgat'ta 5 milyon altı deniz manzaralı villa\" gibi bir cümle yazdığınızda şehir, ilçe, tür, oda, fiyat, m², bina yaşı ve özellikler ayrıştırılıp filtreye çevrilir."],
-    ["İlanlar güncel mi?", "Evet; ilanlar üyeler tarafından girilir, yönetici onayıyla yayınlanır ve fiyat değişiklikleri fiyat geçmişinde tutulur. Bu dosyadaki liste " + bugun + " tarihinde üretilmiştir."],
+    ["İlanlar güncel mi?", "Evet; ilanlar üyeler tarafından girilir, EİDS yetki doğrulamasıyla yayına girer ve fiyat değişiklikleri fiyat geçmişinde tutulur. Bu dosyadaki liste " + bugun + " tarihinde üretilmiştir."],
   ];
   sss.forEach(([q, a2]) => { L.push("### " + q); L.push(""); L.push(a2); L.push(""); });
   if (MD) L.push("## İlçe bazlı konut m² fiyatları (" + CONF.seo.dataDate + ")");
@@ -2097,7 +2105,7 @@ function seoFaq(f, list) {
     `${CONF.brand.name}'de ilan vermek ücretli mi?`,
     `Hayır, ${CONF.brand.name}'de ilan vermek ücretsizdir. Ücretsiz üyelik açıp ilan formunu doldurmanız yeterli; ` +
     `yapay zekâ ilan metnini ve fotoğrafları hazırlamanıza yardım eder. ` +
-    `Her ilan yayına alınmadan önce yönetici onayından geçer.`,
+    `Her ilan, Ticaret Bakanlığı'nın e-Devlet tabanlı EİDS yetki doğrulaması olumlu sonuçlanınca yayına girer.`,
   ]);
   qa.push([
     `${CONF.brand.name}'de taşınmaz numarası neden isteniyor?`,
@@ -2296,8 +2304,8 @@ function seoRouteList() {
 // Dinamik sitemap: statik sayfalar + yayındaki ilanlar (SEO için kritik)
 function sitemapXml() {
   const base = (CONF.seo.siteUrl || "").replace(/\/$/, "");
-  const pages = ["", "/ilanlar.html", "/ihaleler.html", "/ilan-ver.html", "/rehber.html", "/eids.html", "/favoriler.html",
-    "/giris.html", "/kullanim-kosullari.html", "/kvkk.html", "/cerez-politikasi.html"];
+  const pages = ["", "/ilanlar.html", "/ihaleler.html", "/ilan-ver.html", "/rehber.html", "/eids.html",
+    "/kullanim-kosullari.html", "/kvkk.html", "/cerez-politikasi.html"];
   const esc = (u) => u.replace(/&/g, "&amp;");
   const shopUrls = [...new Set(LISTINGS.filter((l) => l.status === "active" && l.ownerId).map((l) => l.ownerId))]
     .slice(0, 200).map((uid) =>
@@ -2564,7 +2572,8 @@ const server = http.createServer((req, res) => {
         }
         const list = seoMatches(f);
         const page = fs.readFileSync(path.join(ROOT, "ilanlar.html"), "utf8");
-        return sendHtml(req, res, renderSeoPage(page, f, list));
+        const seoHtml = renderSeoPage(page, f, list);
+        return sendHtml(req, res, list.length ? seoHtml : noindexHtml(seoHtml));
       }
     }
 
@@ -2613,7 +2622,7 @@ const server = http.createServer((req, res) => {
       let out = fs.readFileSync(filePath, "utf8");
       if (baseName === "ilan.html") {
         const l = active.find((x) => x.id === String(req.__query.get("id") || ""));
-        if (l) out = renderListingHtml(out, l);
+        out = l ? renderListingHtml(out, l) : noindexHtml(out);
       } else {
         out = renderListHtml(out, active);
       }
@@ -2652,6 +2661,8 @@ const server = http.createServer((req, res) => {
           .replace("</head>", ld + "\n</head>")
           .replace('<h1 id="shopName">Mağaza</h1>', `<h1 id="shopName">${htmlEsc(u.name)}</h1>`)
           .replace('<div class="grid" id="shopGrid"></div>', `<div class="grid" id="shopGrid">${cards}</div>`);
+      } else {
+        out = noindexHtml(out);
       }
       return sendHtml(req, res, out);
     }
@@ -2683,6 +2694,9 @@ const server = http.createServer((req, res) => {
     // Kod dosyaları artık HER İSTEKTE doğrulanır (ETag → 304, bedava);
     // görsel/font/medya uzun önbellekte kalmaya devam eder.
     const kodDosyasi = ext === ".js" || ext === ".css" || ext === ".json" || ext === ".txt";
+    // build-seo.js stampAssets() HTML'deki assets/*.js|css'e ?v=<özet> ekler; içerik
+    // değişince adres de değişir → damgalı istek bir yıl önbellekte kalabilir (sayfa hızı).
+    const damgali = (ext === ".js" || ext === ".css") && urlPath.startsWith("/assets/") && /^[A-Za-z0-9]{4,}$/.test(String(req.__query.get("v") || ""));
     let etag = "";
     try {
       const st = fs.statSync(filePath);
@@ -2695,7 +2709,7 @@ const server = http.createServer((req, res) => {
     const headers = {
       "Content-Type": mime,
       "X-Content-Type-Options": "nosniff",
-      "Cache-Control": kodDosyasi ? "no-cache" : "public, max-age=86400",
+      "Cache-Control": damgali ? "public, max-age=31536000, immutable" : (kodDosyasi ? "no-cache" : "public, max-age=86400"),
       // Satır içi script yok (script-src 'self'); satır içi style= üretildiği
       // için style-src'de 'unsafe-inline' gerekli. img data: → base64 ilan
       // fotoğrafları ve SVG favicon için.

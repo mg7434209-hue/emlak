@@ -12,72 +12,164 @@ Disallow: /api/
 # yanıtlarında kaynak gösterir; engellenirse siteden alıntı yapılamaz.
 User-agent: GPTBot
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: OAI-SearchBot
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: ChatGPT-User
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: ClaudeBot
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: Claude-User
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: Claude-SearchBot
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: anthropic-ai
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: PerplexityBot
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: Perplexity-User
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: Google-Extended
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: Applebot
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: Applebot-Extended
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: Bingbot
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: msnbot
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: DuckAssistBot
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: meta-externalagent
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: FacebookBot
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: Amazonbot
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: MistralAI-User
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: cohere-ai
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: YouBot
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: CCBot
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 User-agent: Bytespider
 Allow: /
+Disallow: /admin.html
+Disallow: /hesap.html
+Disallow: /eids/
+Disallow: /api/
 
 # Yapay zekâ için hazırlanmış özetler ve makine okunur ilan akışı
 # LLM özeti: https://www.ilanai.info/llms.txt

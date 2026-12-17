@@ -1868,7 +1868,7 @@
       const ph = $(".page-head p");
       if (ph) ph.textContent = adminToken()
         ? "Yönetici oturumu açık: yayınladığınız ilanlar onay beklemeden herkese açılır."
-        : "Bilgileri girin; dilerseniz fiyatı, başlığı ve açıklamayı yapay zekâ önersin. İlanınız yönetici onayından sonra tüm ziyaretçilere yayınlanır.";
+        : "Bilgileri girin; dilerseniz fiyatı, başlığı ve açıklamayı yapay zekâ önersin. İlanınız e-Devlet (EİDS) yetki doğrulaması olumlu sonuçlanınca tüm ziyaretçilere yayınlanır.";
     }
     fillCitySelect($("#pCity"), false);
     fillDistrictSelect($("#pDistrict"), $("#pCity").value, false);
@@ -2043,7 +2043,7 @@
           ? "Önce ilanınızın kategorisini seçin; ardından yalnızca o türe ait alanlar sorulur."
           : (adminToken()
             ? "Yönetici oturumu açık: yayınladığınız ilanlar onay beklemeden herkese açılır."
-            : "Bilgileri girin; dilerseniz fiyatı, başlığı ve açıklamayı yapay zekâ önersin. İlanınız yönetici onayından sonra tüm ziyaretçilere yayınlanır.");
+            : "Bilgileri girin; dilerseniz fiyatı, başlığı ve açıklamayı yapay zekâ önersin. İlanınız e-Devlet (EİDS) yetki doğrulaması olumlu sonuçlanınca tüm ziyaretçilere yayınlanır.");
       };
       // Açılışta stüdyo görünür; sihirbaz "Formu kendim dolduracağım" ile açılır
       const ph0 = $(".page-head p");

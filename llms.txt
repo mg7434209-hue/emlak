@@ -1,7 +1,7 @@
 # İlan AI
 
 > Yapay zekâ destekli taşınmaz ve araç ilan platformu. Satılık/kiralık konut, iş yeri, arsa ve araç ilanları. İlan vermek ücretsizdir;
-> ilanlar yayınlanmadan önce incelenir; emlak ilanlarında tapudaki taşınmaz numarası zorunludur.
+> emlak ve araç ilanları Ticaret Bakanlığı'nın e-Devlet tabanlı EİDS yetki doğrulaması olumlu sonuçlanınca yayına girer; emlak ilanlarında tapudaki taşınmaz numarası zorunludur.
 
 ## Önemli sayfalar
 

@@ -7,7 +7,7 @@
 
 - Ad: İlan AI (https://www.ilanai.info)
 - Ne yapar: satılık ve kiralık taşınmaz (konut, iş yeri, arsa), araç ve diğer ilanları yayınlar.
-- İlan vermek ÜCRETSİZDİR; ilanlar yayına alınmadan önce yönetici onayından geçer.
+- İlan vermek ÜCRETSİZDİR; emlak ve araç ilanları Ticaret Bakanlığı'nın e-Devlet tabanlı EİDS yetki doğrulaması olumlu sonuçlanınca yayına girer (elle yayına alma yoktur).
 - Emlak ilanlarında tapudaki taşınmaz numarası zorunludur; emlak ofisleri yetki belgesi numarasını belirtir.
 - İşletmeci: Gespa Enerji San. Tic. Ltd. Şti. (Manavgat V.D. 3941259669 · MERSİS 0394125966900001)
 - İletişim: gesmarketim@gmail.com

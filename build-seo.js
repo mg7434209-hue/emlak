@@ -242,8 +242,6 @@ const staticPages = [
   ["rehber.html", "0.8", "weekly"],
   ["eids.html", "0.6", "monthly"],
   ["ilan-ver.html", "0.7", "monthly"],
-  ["giris.html", "0.4", "monthly"],
-  ["magaza.html", "0.3", "weekly"],
   ["kullanim-kosullari.html", "0.3", "yearly"],
   ["kvkk.html", "0.3", "yearly"],
   ["cerez-politikasi.html", "0.2", "yearly"],
@@ -274,20 +272,21 @@ const AI_BOTS = [
   "MistralAI-User", "cohere-ai", "YouBot", "CCBot",    // diğer LLM tarayıcıları
   "Bytespider",                                        // TikTok/Doubao
 ];
+// DİKKAT (17 Ara 2026): robots.txt'de bir bot YALNIZ kendi adının geçtiği grubu
+// okur, "*" grubunu yok sayar. Bu yüzden yasak yollar HER bot grubuna yazılır;
+// yoksa GPTBot/Bingbot vb. /api/, /admin.html, /hesap.html, /eids/ adreslerini tarar.
+const DISALLOW = ["/admin.html", "/hesap.html", "/eids/", "/api/"].map((p) => "Disallow: " + p).join("\n");
 fs.writeFileSync(path.join(__dirname, "robots.txt"),
   `# ${C.brand.name} — klasik arama motorları ve AI tarayıcıları için
 # (favoriler.html noindex meta ile işaretlidir; taranabilir kalmalı ki
 #  noindex okunabilsin — bu yüzden Disallow YOK)
 User-agent: *
 Allow: /
-Disallow: /admin.html
-Disallow: /hesap.html
-Disallow: /eids/
-Disallow: /api/
+${DISALLOW}
 
 # AI arama/asistan tarayıcıları açıkça hoş karşılanır (AEO) — bu botlar
 # yanıtlarında kaynak gösterir; engellenirse siteden alıntı yapılamaz.
-${AI_BOTS.map((b) => "User-agent: " + b + "\nAllow: /\n").join("\n")}
+${AI_BOTS.map((b) => "User-agent: " + b + "\nAllow: /\n" + DISALLOW + "\n").join("\n")}
 # Yapay zekâ için hazırlanmış özetler ve makine okunur ilan akışı
 # LLM özeti: ${URL0}/llms.txt
 # Ayrıntılı LLM özeti: ${URL0}/llms-full.txt
@@ -306,7 +305,7 @@ fs.writeFileSync(path.join(__dirname, "llms.txt"),
   `# ${C.brand.name}
 
 > ${C.brand.tagline}. Satılık/kiralık konut, iş yeri, arsa ve araç ilanları. İlan vermek ücretsizdir;
-> ilanlar yayınlanmadan önce incelenir; emlak ilanlarında tapudaki taşınmaz numarası zorunludur.
+> emlak ve araç ilanları Ticaret Bakanlığı'nın e-Devlet tabanlı EİDS yetki doğrulaması olumlu sonuçlanınca yayına girer; emlak ilanlarında tapudaki taşınmaz numarası zorunludur.
 
 ## Önemli sayfalar
 
@@ -343,7 +342,7 @@ fs.writeFileSync(path.join(__dirname, "llms-full.txt"),
 
 - Ad: ${C.brand.name} (${URL0})
 - Ne yapar: satılık ve kiralık taşınmaz (konut, iş yeri, arsa), araç ve diğer ilanları yayınlar.
-- İlan vermek ÜCRETSİZDİR; ilanlar yayına alınmadan önce yönetici onayından geçer.
+- İlan vermek ÜCRETSİZDİR; emlak ve araç ilanları Ticaret Bakanlığı'nın e-Devlet tabanlı EİDS yetki doğrulaması olumlu sonuçlanınca yayına girer (elle yayına alma yoktur).
 - Emlak ilanlarında tapudaki taşınmaz numarası zorunludur; emlak ofisleri yetki belgesi numarasını belirtir.
 - İşletmeci: ${C.company.legalName} (${C.company.taxOffice} V.D. ${C.company.taxNo} · MERSİS ${C.company.mersis})
 - İletişim: ${C.company.phone ? C.company.phone.display + " · " : ""}${C.company.email}${C.company.address ? "\n- Adres: " + C.company.address : ""}
