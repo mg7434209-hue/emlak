@@ -1053,7 +1053,7 @@ EMLAK.config = {
   // Tarih SÖZÜ VERİLMEZ: EİDS onayı Bakanlığa bağlıdır. Kapatmak: enabled:false.
   // EİDS Taşınmaz API V2.3 — istemci/servis ayarları (kimlik bilgileri YALNIZ ENV: EIDS_*).
   eids: {
-    defaultListingDays: 30,            // platform varsayılan ilan süresi (gün, işletme onaylı); publish_until = min(bu, EİDS ilanSuresi)
+    defaultListingDays: 90,            // platform varsayılan ilan süresi (gün, işletme onaylı); publish_until = min(bu, EİDS ilanSuresi)
     retry500Sec: [60, 180, 420],       // HTTP 500: artan aralıkla en çok 3 tekrar
     uncertainMin: [3, 7, 15],          // 504 / zaman aşımı: sonuç belirsiz, 3., 7., 15. dakikada en çok 3 tekrar
     renewBeforeDays: 7,                // ilan bitişine bu kadar gün kala "Yenile" açılır

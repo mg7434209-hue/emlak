@@ -3075,6 +3075,34 @@ sweepOrphanPhotos(); // boyut defterini kur + yetim fotoğrafları temizle
   console.log("Tek seferlik taşıma: " + l.id + " ilanı yeni hesaba geçti.");
 })();
 
+// Platform süresi uzarsa (config.eids.defaultListingDays) yayındaki ilanların bitişi de uzar: yalnız süresi PLATFORMDAN gelenler
+// (publishUntilSource "default"); Bakanlığın verdiği süre ("eids") aşılmaz. Bitiş = doğrulama günü + platform süresi; kısalmaz.
+// TEK SEFERLİK DÜZELTME (18 Ara 2026, işletme isteği): Susuz daire ilanında yanlış girilmiş eski fiyat (155.000.000) geçmişten silinir;
+// sahte "fiyat düştü %97" rozeti kalkar. Kayıt yoksa ya da temizse hiçbir şey yapmaz.
+(function fixPriceTypoOnce() {
+  const l = LISTINGS.find((x) => x.id === "EAMW2DHOK7E283");
+  if (!l || !Array.isArray(l.priceHistory)) return;
+  const kept = l.priceHistory.filter((h) => !(h && Number(h.price) >= 100000000));
+  if (kept.length === l.priceHistory.length) return;
+  l.priceHistory = kept;
+  saveListings(LISTINGS);
+  console.log("Tek seferlik düzeltme: " + l.id + " fiyat geçmişindeki hatalı kayıt silindi.");
+})();
+
+(function extendPlatformDays() {
+  const days = (CONF.eids && CONF.eids.defaultListingDays) || 30;
+  let n = 0;
+  for (const l of LISTINGS) {
+    const c = l.eidsCheck;
+    if (!c || c.state !== "ONAYLI" || c.publishUntilSource === "eids" || !l.publishUntil) continue;
+    const base = Date.parse(c.checkedAt || l.eidsVerifiedAt || "");
+    if (!base) continue;
+    const want = new Date(base + days * 86400000).toISOString();
+    if (Date.parse(want) > Date.parse(l.publishUntil)) { l.publishUntil = want; c.publishUntil = want; n++; }
+  }
+  if (n) { saveListings(LISTINGS); console.log("İlan süresi " + days + " güne uzatıldı: " + n + " ilan."); }
+})();
+
 expireEids();
 setInterval(expireEids, 60 * 60 * 1000).unref();
 setInterval(expirePublished, 60 * 60 * 1000).unref();

@@ -188,9 +188,9 @@ const CO = C.company;
 const coEsc = (v) => String(v == null ? "" : v).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const coMail = () => `<a href="mailto:${coEsc(CO.email)}">${coEsc(CO.email)}</a>`;
 const coTel = () => CO.phone ? `<a href="tel:${coEsc(CO.phone.intl)}">${coEsc(CO.phone.display)}</a>` : "";
-const coFooter = () => '<!-- COMPANY:START -->\n      <div class="footer-company"><b>' + coEsc(CO.legalName) + "</b> | " + coEsc(CO.address) + " | " +
-  coEsc(CO.taxOffice) + " V.D. " + coEsc(CO.taxNo) + " | MERSİS " + coEsc(CO.mersis) + (CO.kep ? " | KEP: " + coEsc(CO.kep) : "") +
-  (CO.phone ? " | Tel: " + coTel() : "") + " | E-posta: " + coMail() + "</div>\n      <!-- COMPANY:END -->";
+// Alt bilgi yalnız künye BAĞLANTISI taşır (işletme kararı 18 Ara 2026: emlak sitesinde işletmecinin enerji unvanı öne çıkmasın);
+// tam künye (unvan, adres, vergi, MERSİS, KEP) kullanim-kosullari.html#kunye ve KVKK/çerez sayfalarında durur — yasal zorunluluk.
+const coFooter = () => '<!-- COMPANY:START -->\n      <div class="footer-company"><a href="kullanim-kosullari.html#kunye">İşletmeci bilgileri (künye)</a></div>\n      <!-- COMPANY:END -->';
 const coIdBlock = () => "<b>Adres:</b> " + coEsc(CO.address) + "<br>\n        <b>Vergi Dairesi / No:</b> " + coEsc(CO.taxOffice) + " V.D. " + coEsc(CO.taxNo) +
   "<br>\n        <b>MERSİS No:</b> " + coEsc(CO.mersis) + (CO.kep ? "<br>\n        <b>KEP:</b> " + coEsc(CO.kep) : "") + "<br>\n        <b>E-posta:</b> " + coMail() + (CO.phone ? " · <b>Telefon:</b> " + coTel() : "");
 const hydrateCompany = (html) => {
@@ -198,7 +198,7 @@ const hydrateCompany = (html) => {
   if (/<!-- COMPANY:START -->/.test(html)) html = html.replace(/<!-- COMPANY:START -->[\s\S]*?<!-- COMPANY:END -->/, () => coFooter());
   else html = html.replace(/<div class="copyright">/, () => coFooter() + '\n      <div class="copyright">');
   // telif satırı: işletmeci tüzel kişi
-  html = html.replace(/<div class="copyright">© (\d{4}) (?:[^<·]*? · )?(İlan AI)/, (m, y, b) => `<div class="copyright">© ${y} ${coEsc(CO.legalName)} · ${b}`);
+  html = html.replace(/<div class="copyright">© (\d{4}) (?:[^<·]*? · )?(İlan AI)/, (m, y, b) => `<div class="copyright">© ${y} ${b}`);
   // hukuki sayfalardaki yer tutucular
   html = html.replace(/(<span data-c-legal>)[^<]*(<\/span>)/g, (m, a, z) => a + coEsc(CO.legalName) + z)
     .replace(/(<span data-c-idblock>)[\s\S]*?(<\/span><!--\/idblock-->)/g, (m, a, z) => a + coIdBlock() + z);

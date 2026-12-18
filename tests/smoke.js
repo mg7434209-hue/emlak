@@ -307,7 +307,7 @@ const daire = (over) => Object.assign({
     let l = await yayinla(a.id, hY);
     assert.deepStrictEqual([l.city, l.district], ["Antalya", "Manavgat"], "EİDS konumu ilana yazılmadı");
     assert.deepStrictEqual(l.eidsLock, ["city", "district", "locality", "details.adaNo", "details.parselNo"]);
-    assert.ok(l.publishUntil && Date.parse(l.publishUntil) <= Date.now() + 30 * 86400000 + 5000);
+    assert.ok(l.publishUntil && Date.parse(l.publishUntil) <= Date.now() + 90 * 86400000 + 5000);
     const pubL = (await call("api/listings")).j.listings.find((x) => x.id === a.id);
     assert.strictEqual(pubL.eidsVerified, true); assert.ok(pubL.publishUntil && !("eidsCheck" in pubL) && !("eidsLock" in pubL));
     // kilitli alan düzenlemeyle değişmez; ilan yayında kalır
