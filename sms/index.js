@@ -264,6 +264,7 @@ function createSmsProvider(env, opts) {
 // ── OTP ────────────────────────────────────────────────────────────────
 const OTP_DEFAULTS = {
   brand: "İlan AI",
+  site: "",                // SMS sonuna eklenen site adı (ör. "ilanai.info"); başlık firma unvanı olduğunda kullanıcı kaynağı görsün
   ttlMs: 5 * 60000,        // kod 5 dk geçerli
   resendMs: 60000,         // tekrar gönderim 60 sn bekleme
   maxAttempts: 5,          // en çok 5 yanlış deneme
@@ -317,7 +318,7 @@ function createOtp(opts) {
     // yeni kod eskisini geçersiz kılar; bellekte yalnız özet
     codes.set(id, { hash: digest(id, phone, code), phone, exp: t + cfg.ttlMs, wrong: 0 });
     let res;
-    try { res = await provider.send(phone, cfg.brand + " doğrulama kodunuz: " + code); } catch (e) { res = null; }
+    try { res = await provider.send(phone, cfg.brand + " doğrulama kodunuz: " + code + (cfg.site ? " - " + cfg.site : "")); } catch (e) { res = null; }
     if (!res || !res.ok) {
       codes.delete(id);
       return { ok: false, error: (res && res.error) || "SMS gönderilemedi. Lütfen daha sonra tekrar deneyin." };

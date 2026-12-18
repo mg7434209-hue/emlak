@@ -638,7 +638,7 @@ const IDENTITY_CLIENT = safeCreate(() => IDENTITY.createIdentityClient(process.e
 const EIDS_DIAG = EIDS_LIB.createDiagnostics(process.env);
 const EIDS_STATE = IDENTITY.createStateStore({ ttlMs: 10 * 60 * 1000 });
 const SMS_PROVIDER = SMS.createSmsProvider(process.env);
-const OTP = SMS.createOtp({ provider: SMS_PROVIDER, secret: SESSION_SECRET, config: { brand: CONF.brand.name } });
+const OTP = SMS.createOtp({ provider: SMS_PROVIDER, secret: SESSION_SECRET, config: { brand: CONF.brand.name, site: String(CONF.seo.siteUrl || "").replace(/^https?:\/\/(www\.)?/i, "").replace(/\/.*$/, "") } });
 const GSM_FORMAT = [10, 11, 12].indexOf(Number(process.env.EIDS_GSM_FORMAT)) >= 0 ? Number(process.env.EIDS_GSM_FORMAT) : 10;
 const NOTIFS_FILE = path.join(DATA_DIR, "notifications.json");
 let NOTIFS = [];

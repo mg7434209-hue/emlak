@@ -19,7 +19,7 @@ Sözleşme ve alan adları: `docs/eids-sozlesme.md`. `EIDS_MODE` varsayılan **m
   `SMS_API_USER/PASS/SENDER` üçü birlikte; biri eksikse "unconfigured" (kod isteği hata verir, "gönderildi" DENMEZ). Mock kipte gerçek SMS ASLA gitmez.
   Hata olursa kullanıcıya genel mesaj; neden (firma kodu + açıklama, gizli değer yok) `GET /api/admin/eids/status` → `smsLastError`.
   * `VerimorSmsProvider` (seçili, 17 Ara): JSON POST `https://sms.verimor.com.tr/v2/send.json`, `username` = 12 haneli hesap no (90850…),
-    `password` = OİM'de belirlenen API şifresi, `source_addr` = onaylı başlık, `is_commercial:false` (OTP, İYS gerekmez), `valid_for` 10 dk,
+    `password` = OİM'de belirlenen API şifresi, `source_addr` = onaylı başlık (Verimor başlık başvurusu GESPAENERJI, Ticari Unvan; SMS metnine site adı eklenir: "… doğrulama kodunuz: 123456 - ilanai.info"), `is_commercial:false` (OTP, İYS gerekmez), `valid_for` 10 dk,
     `datacoding` otomatik (ş/ğ/ı/İ → 1). Başarı HTTP 200 + kampanya no. 400 → hata kodu metni (INSUFFICIENT_CREDITS, INVALID_SOURCE_ADDRESS…),
     401 → şifre ya da "izinli IP ayarları yapılmamış": Verimor OİM > API ayarlarında Railway çıkış IP'leri (Bakanlığa bildirilen üç IP) tanımlı olmalı. 429 = 240 istek/dk.
   * `NetgsmSmsProvider`: OTP SMS, XML POST `https://api.netgsm.com.tr/sms/send/otp`; `<code>0</code>` başarı (30 = kimlik/IP, 40/41 = başlık, 60 = OTP paketi yok).
