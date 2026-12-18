@@ -10,6 +10,10 @@
  *   POST /api/auth/login         {email,password} → {token,user}
  *   GET  /api/auth/me            (X-User-Token) → {user}
  *   POST /api/auth/update        (X-User-Token) profil / şifre değiştirme
+ *   POST /api/auth/forgot        {email} → şifre sıfırlama bağlantısı e-postası (yanıt hesabın varlığını söylemez)
+ *   POST /api/auth/reset         {token, password} → e-postadaki tek kullanımlık jetonla yeni şifre
+ *   GET|POST /eposta-iptal?s=&k= → kayıtlı arama e-posta bildirimini kapat (imzalı bağlantı, giriş gerekmez)
+ *   GET  /api/admin/mail/status  (token) · POST /api/admin/mail/test · POST /api/admin/mail/alerts-run
  *   GET  /api/my/listings        (X-User-Token) → kendi ilanları (tüm durumlar)
  *   POST /api/my/action          (X-User-Token) {id, action: edit|remove}
  *   GET  /api/my/messages        (X-User-Token) → kendi ilanlarına gelen mesajlar
@@ -658,7 +662,7 @@ const MSG_MAIL_GAP = (MAILC.messageGapMinutes || 30) * 60 * 1000;
 const ALERT_EVERY = (MAILC.alertEveryHours || 24) * 60 * 60 * 1000;
 const ALERT_ITEMS = MAILC.alertItems || 10;
 console.log("E-posta gönderimi: " + (MAIL.ready() ? "açık" : "kapalı (eksik: " + MAIL.status().missing.join(", ") + ")"));
-const MAIL_FOOT = CONF.company.title + " · " + CONF.company.legalName + ". Bu ileti hesabınızla ilgili bir hizmet bildirimidir.";
+const MAIL_FOOT = CONF.company.title + " · " + String(CONF.company.legalName || "").replace(/\.$/, "") + ". Bu ileti hesabınızla ilgili bir hizmet bildirimidir.";
 const MAIL_OFF_MSG = "E-posta gönderimi şu an kullanılamıyor.";
 let mailTestAt = 0;   // deneme e-postası: dakikada bir
 /** Üyeye hizmet iletisi. Dönüş: kuyruğa alındı mı (gönderildi demek DEĞİLDİR; sonuç cb ile gelir). */
@@ -705,6 +709,8 @@ function notifyMessageMail(m, l, toRole, wasRead) {
   const now = Date.now();
   m.mailAt = m.mailAt || {};
   if (!wasRead && m.mailAt[toRole] && now - m.mailAt[toRole] < MSG_MAIL_GAP) return false;
+  // Üst sınır: her yeni ileti ayrı konuşma açabildiği için alıcı başına saatlik tavan (site, e-posta yağdırma aracı olmasın)
+  if (!addrLimit("mesaj", u.email, MAILC.messageMaxPerHour || 20, 60 * 60 * 1000)) return false;
   m.mailAt[toRole] = now;
   const title = str(m.listingTitle || (l && l.title) || "", 80);
   return mailUser(u, "mesaj", "Yeni mesajınız var" + (title ? ": " + title : ""), "Yeni mesajınız var", [
@@ -1329,7 +1335,7 @@ async function handleApi(req, res, urlPath) {
     return sendJson(res, 200, { ok: true, url });
   }
 
-  // GET/POST /api/my/notifications — site içi bildirimler (EİDS sonucu vb.); e-posta için SMTP yok
+  // GET/POST /api/my/notifications — site içi bildirimler (EİDS sonucu vb.); bunlar e-postayla gönderilmez
   if (urlPath === "/api/my/notifications") {
     const me = currentUser(req);
     if (!me) return sendJson(res, 401, { error: "Giriş gerekli." });

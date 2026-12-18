@@ -363,7 +363,7 @@
       $("#mySearchTable").innerHTML = '<tr><th>Arama</th><th>Sonuç</th><th style="text-align:right">İşlem</th></tr>' +
         (searches.length ? searches.map((x) => `<tr>
           <td><b>${esc(x.name)}</b><br><small style="color:var(--muted)">${new Date(x.created).toLocaleDateString("tr-TR")} tarihinde kaydedildi</small>
-            <label class="auc-check" style="margin-top:8px;font-size:.88rem"><input type="checkbox" data-alert="${esc(x.sid)}"${x.alert && x.alert.on ? " checked" : ""}${mailReady || (x.alert && x.alert.on) ? "" : " disabled"}> Bu aramaya uyan yeni ilanları e-postayla bildir</label></td>
+            <label class="auc-check" style="margin-top:8px;font-size:.88rem;max-width:250px"><input type="checkbox" data-alert="${esc(x.sid)}"${x.alert && x.alert.on ? " checked" : ""}${mailReady || (x.alert && x.alert.on) ? "" : " disabled"}> Bu aramaya uyan yeni ilanları e-postayla bildir</label></td>
           <td>${fmt(x.total || 0)} ilan${x.newCount ? ` <span class="badge badge-deal" style="position:static;display:inline-block">${x.newCount} yeni</span>` : ""}</td>
           <td style="text-align:right;white-space:nowrap">
             <a class="btn sm" href="ilanlar.html?${esc(x.qs)}" data-seen="${esc(x.sid)}">Sonuçları Aç</a>

@@ -1069,6 +1069,7 @@ EMLAK.config = {
     forgotPerIpHour: 5,        // "şifremi unuttum" isteği: IP başına saatlik sınır
     forgotPerAddressHour: 3,   // aynı adrese saatte en çok bu kadar bağlantı
     messageGapMinutes: 30,     // yeni mesaj bildirimi: alıcı okumadıkça konuşma başına en çok bir e-posta / bu süre
+    messageMaxPerHour: 20,     // bir üyeye saatte gönderilecek en çok yeni mesaj bildirimi (tüm konuşmalar toplamı)
     alertEveryHours: 24,       // kayıtlı arama bildirimi: üye başına en çok bir özet e-postası / bu süre
     alertItems: 10,            // bir özet e-postasındaki en çok ilan sayısı
   },
