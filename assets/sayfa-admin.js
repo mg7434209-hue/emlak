@@ -288,6 +288,51 @@
     //    askıdaki sorgular, alarmlar, denetim kaydı, destek kaydı kopyala
     const E_MODE = { mock: "MOCK — canlı EİDS'e istek atılmıyor", live: "CANLI", "live-yapilandirma-eksik": "CANLI mod yapılandırması eksik (EIDS_* ENV)", unconfigured: "Yapılandırılmadı" };
     const modeLabel = (m) => (m == null || m === "" ? "—" : (E_MODE[m] || String(m)));
+    // ── E-posta durumu kartı (EİDS sekmesinde): yapılandırma var/yok, kuyruk, son hata METNİ. Değerler (sunucu,
+    //    kullanıcı, parola, gönderen adresi) panele HİÇ gelmez. Deneme e-postası yalnız yöneticinin kendi adresine gider.
+    const M_SEC = { tls: "Örtük TLS", starttls: "STARTTLS", "test-duz-metin": "TEST — düz metin (yalnız yerel sunucu)" };
+    async function loadMail(note) {
+      const card = $("#mailStatusCard");
+      if (!card) return;
+      const r = await apiS("api/admin/mail/status", { method: "GET" });
+      if (!r || r.error) { card.innerHTML = `<h3>${EMLAK.icon("mail")} E-posta</h3><p class="notice"><span class="eids-err">${EMLAK.icon("warn")} E-posta durumu alınamadı.${r && r.error ? " " + esc(r.error) : ""}</span></p>`; return; }
+      const when = (v) => { const d = new Date(v); return v && !isNaN(d) ? d.toLocaleString("tr-TR") : "—"; };
+      const cell = (k, v, cls) => `<div class="es-cell"><span>${esc(k)}</span><b${cls ? ` class="${cls}"` : ""}>${esc(v)}</b></div>`;
+      const le = r.lastError;
+      card.innerHTML = `<h3>${EMLAK.icon("mail")} E-posta</h3>
+        <div class="es-grid">
+          ${cell("Yapılandırma", r.configured ? "Tanımlı" : "Eksik" + (r.missing && r.missing.length ? " (" + r.missing.join(", ") + ")" : ""), r.configured ? "" : "es-bad")}
+          ${cell("Bağlantı güvenliği", r.configured ? (M_SEC[r.secure] || String(r.secure || "—")) : "—", r.secure === "test-duz-metin" ? "es-bad" : "")}
+          ${cell("Kuyrukta bekleyen", String(r.queue == null ? "—" : r.queue))}
+          ${cell("Gönderilen (bu açılıştan beri)", String(r.sent == null ? "—" : r.sent))}
+          ${cell("Gönderilemeyen", String(r.failed == null ? "—" : r.failed), r.failed ? "es-bad" : "")}
+          ${cell("Son gönderim", when(r.lastSentAt))}
+          ${cell("Bildirimi açık kayıtlı arama", String(r.alertSearches == null ? "—" : r.alertSearches))}
+        </div>
+        ${le ? `<p class="notice"><span class="eids-err">${EMLAK.icon("warn")} Son hata (${esc(when(le.at))}${le.final ? "" : ", yeniden denenecek"}): ${esc(le.reason || "")}</span> <span class="muted">tür: ${esc(le.kind || "")} · alıcı: ${esc(le.to || "")}</span></p>` : ""}
+        ${r.configured ? "" : '<p class="muted">E-posta ayarı yokken şifre sıfırlama, yeni mesaj ve kayıtlı arama e-postaları gönderilmez; site bunu kullanıcıya açıkça söyler.</p>'}
+        <div class="es-tools">
+          <button class="btn ghost sm" id="mailTestBtn" type="button"${r.configured && r.testTo ? "" : " disabled"}>Deneme e-postası gönder</button>
+          <button class="btn ghost sm" id="mailAlertsBtn" type="button"${r.configured ? "" : " disabled"}>Arama bildirimlerini şimdi çalıştır</button>
+          <button class="btn ghost sm" id="mailRefreshBtn" type="button">Yenile</button>
+        </div>
+        <p class="muted">${r.testTo ? "Deneme e-postası yalnız şu adrese gider: " + esc(r.testTo) : "Deneme e-postası için yönetici hesabınızla giriş yapın ya da ADMIN_EMAIL tanımlayın (serbest alıcı yoktur)."}</p>
+        <p class="notice" id="mailToolOut" role="status"${note ? "" : " hidden"}>${note || ""}</p>`;
+      $("#mailRefreshBtn").addEventListener("click", () => loadMail().catch(() => {}));
+      $("#mailTestBtn").addEventListener("click", async (ev) => {
+        ev.currentTarget.disabled = true;
+        const x = await apiS("api/admin/mail/test", { method: "POST", body: "{}" });
+        if (!x || !x.ok) return loadMail(`<span class="eids-err">${EMLAK.icon("warn")} ${esc((x && x.error) || "Deneme e-postası gönderilemedi.")}</span>`);
+        // Kuyruğa alındı ≠ gönderildi: sonuç birkaç saniye sonra durumdan okunur
+        await loadMail(`Deneme e-postası kuyruğa alındı (${esc(x.to || "")}). Sonuç birkaç saniye içinde bu kartta görünür.`);
+        setTimeout(() => { if ($("#mailStatusCard")) loadMail("Durum yenilendi: gönderim sonucu için “Gönderilen” sayısına ve varsa “Son hata” satırına bakın.").catch(() => {}); }, 5000);
+      });
+      $("#mailAlertsBtn").addEventListener("click", async (ev) => {
+        ev.currentTarget.disabled = true;
+        const x = await apiS("api/admin/mail/alerts-run", { method: "POST", body: "{}" });
+        loadMail(x && x.ok ? `Arama bildirimi işi çalıştı: ${esc(x.queued)} özet e-postası kuyruğa alındı.` : `<span class="eids-err">${EMLAK.icon("warn")} ${esc((x && x.error) || "İş çalıştırılamadı.")}</span>`).catch(() => {});
+      });
+    }
     async function loadEids() {
       const box = $("#eidsAdmin");
       const r = await apiS("api/admin/eids/status");
@@ -323,6 +368,7 @@
           </div>
           <p class="notice" id="eidsToolOut" role="status" hidden></p>
         </div>
+        <div class="detail-card eids-status" id="mailStatusCard"><h3>${EMLAK.icon("mail")} E-posta</h3><p class="muted">Yükleniyor…</p></div>
         <div class="detail-card eids-status" id="eidsRevokeCard">
           <h3>${EMLAK.icon("ban")} Yetki düştü</h3>
           <p class="muted">Taşınmaz sahibi ya da araç sahibi yetkiyi geri aldıysa ilanı bulun ve yayından düşürün. İlan silinmez.</p>
@@ -338,6 +384,7 @@
         <div class="es-scroll"><table class="admin-table"><tr><th>Zaman</th><th>İlan</th><th>Taşınmaz / plaka</th><th>HTTP</th><th>ERR</th><th>Sonuç</th><th></th></tr>${recent.length ? recent.map((e, i) =>
           `<tr><td><small>${esc(when(e.at))}</small></td><td>${esc(e.ilanNo || "")}</td><td>${esc(e.tasinmazId == null ? (e.plaka || "") : e.tasinmazId)}</td><td>${esc(e.httpStatus == null ? "" : e.httpStatus)}</td><td>${esc(e.err || "")}</td><td>${esc(e.outcome || e.type || "")}</td><td style="text-align:right">${e.support ? `<button class="btn ghost sm" data-eids-copy="${i}" type="button">Destek kaydını kopyala</button>` : ""}</td></tr>`).join("") : '<tr><td colspan="7" style="color:var(--muted)">Henüz sorgu yok.</td></tr>'}</table></div>`;
 
+      loadMail().catch(() => {});
       const toolOut = (html) => { const o = $("#eidsToolOut"); o.hidden = false; o.innerHTML = html; };
       const mockNote = (m) => (m === "mock" ? ' <span class="muted">MOCK — canlıya istek atılmadı</span>' : "");
       const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } };

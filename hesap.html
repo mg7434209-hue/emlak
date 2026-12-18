@@ -70,9 +70,10 @@
         <div class="detail-card" style="margin-top:12px">
           <table class="spec-table admin-table" id="mySearchTable"></table>
         </div>
+        <p class="notice" id="mySearchOut" role="status" style="margin-top:14px" hidden></p>
         <p class="notice" style="margin-top:14px">Bir aramayı kaydetmek için <a href="ilanlar.html">İlanlar</a>
         sayfasında filtreleri ayarlayıp <b>Aramayı Kaydet</b> düğmesine basın. Kriterlerinize uyan yeni ilan
-        yayınlandığında burada <b>yeni</b> rozetiyle görürsünüz.</p>
+        yayınlandığında burada <b>yeni</b> rozetiyle görürsünüz. <span id="mySearchAlertHint"></span></p>
       </div>
 
       <div id="myProfileTab" style="display:none">
@@ -110,6 +111,9 @@
             <div class="full"><label for="uAlias">Takma ad <small>isteğe bağlı</small></label><input id="uAlias" type="text" maxlength="40" placeholder="Örn. Bireysel Satıcı"></div>
             <div class="full"><label class="auc-check"><input type="checkbox" id="uHidePhone"> Telefonumu gizle (arama/WhatsApp düğmesi çıkmaz)</label></div>
             <div class="full"><label class="auc-check"><input type="checkbox" id="uShowEmail"> E-posta adresimi göster (alıcı doğrudan e-posta gönderebilsin)</label></div>
+            <div class="full"><h2 style="font-size:1.05rem;margin-top:10px">E-posta bildirimleri</h2></div>
+            <div class="full"><label class="auc-check"><input type="checkbox" id="uNotifyMsg"> Yeni mesajlarda e-posta gönder</label>
+              <small class="kf-hint" id="uNotifyHint">E-postada yalnızca ilan başlığı ve Mesajlarım bağlantısı yer alır; mesajın metni ve karşı tarafın iletişim bilgisi yazılmaz.</small></div>
             <div class="full"><button class="btn" id="uSave" type="button">Bilgileri Kaydet</button></div>
             <div class="full notice" id="uOut"></div>
             <div class="full"><h2 style="font-size:1.05rem;margin-top:10px">Şifre Değiştir</h2></div>

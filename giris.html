@@ -54,7 +54,19 @@
           <div class="full"><label for="lPass">Şifre</label>
             <input id="lPass" type="password" autocomplete="current-password"></div>
           <div class="full"><button class="btn" id="loginSubmit" type="button" style="width:100%">Giriş Yap</button></div>
+          <div class="full" style="text-align:center"><a href="#sifremi-unuttum" id="forgotLink">Şifremi unuttum</a></div>
           <div class="full notice" id="loginOut">Hesabınız yoksa “Üye Ol” sekmesinden 30 saniyede oluşturabilirsiniz.</div>
+        </div>
+
+        <!-- Şifremi unuttum: e-postaya tek kullanımlık sıfırlama bağlantısı -->
+        <div id="forgotForm" class="form-grid" style="margin-top:18px;display:none">
+          <div class="full"><h2 style="font-size:1.1rem;margin:0">Şifremi unuttum</h2>
+            <p class="kf-hint" style="margin:6px 0 0">Hesabınızın e-posta adresini yazın; şifre sıfırlama bağlantısını e-postayla gönderelim.</p></div>
+          <div class="full"><label for="fEmail">E-posta</label>
+            <input id="fEmail" type="email" autocomplete="username" maxlength="120"></div>
+          <div class="full"><button class="btn" id="forgotSubmit" type="button" style="width:100%">Sıfırlama bağlantısı gönder</button></div>
+          <div class="full notice" id="forgotOut" role="status" hidden></div>
+          <div class="full" style="text-align:center"><a href="#giris" id="forgotBack">Girişe dön</a></div>
         </div>
 
         <!-- Kayıt -->

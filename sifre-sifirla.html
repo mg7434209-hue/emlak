@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, follow">
+  <meta name="referrer" content="no-referrer">
+  <title>Yeni Şifre Belirle | İlan AI</title>
+  <meta name="description" content="İlan AI hesabınız için e-postanıza gelen bağlantıyla yeni şifre belirleyin.">
+  <link rel="canonical" href="https://www.ilanai.info/sifre-sifirla.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="İlan AI">
+  <meta property="og:title" content="Yeni Şifre Belirle | İlan AI">
+  <meta property="og:description" content="İlan AI hesabınız için e-postanıza gelen bağlantıyla yeni şifre belirleyin.">
+  <meta property="og:url" content="https://www.ilanai.info/sifre-sifirla.html">
+  <meta property="og:image" content="https://www.ilanai.info/assets/img/og.png">
+  <meta property="og:locale" content="tr_TR">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
+</head>
+<body data-page="sifre">
+  <header class="site-header">
+    <div class="container header-in">
+      <a class="logo" href="index.html"><span class="logo-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10.5V20h13v-9.5"/></svg></span>İlan<span class="ai">AI</span></a>
+      <nav class="main-nav" id="mainNav">
+        <a href="index.html">Ana Sayfa</a>
+        <a href="ilanlar.html">İlanlar</a>
+        <a href="ihaleler.html">İhale</a>
+        <a href="favoriler.html" style="position:relative">Favoriler<span class="fav-count" id="favCount">0</span></a>
+        <a href="ilan-ver.html" class="cta">+ İlan Ver</a>
+      </nav>
+      <button class="icon-btn" id="themeToggle" title="Tema değiştir"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8 8 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500z"/></svg></button>
+      <button class="icon-btn menu-toggle" id="menuToggle" title="Menü"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container page-head">
+      <h1>Yeni Şifre Belirle</h1>
+      <p>E-postanıza gelen bağlantıyla hesabınız için yeni bir şifre belirleyin.</p>
+    </div>
+
+    <div class="container section" style="padding-top:18px">
+      <div class="form-card" style="max-width:520px;margin-inline:auto">
+        <!-- Bağlantıdaki tek kullanımlık jeton adresin # kısmındadır; assets/sayfa-sifre.js okur ve adresten siler -->
+        <div id="resetForm" class="form-grid" style="display:none">
+          <div class="full"><label for="nPass1">Yeni şifre (en az 8 karakter)</label>
+            <input id="nPass1" type="password" autocomplete="new-password"></div>
+          <div class="full"><label for="nPass2">Yeni şifre (tekrar)</label>
+            <input id="nPass2" type="password" autocomplete="new-password"></div>
+          <div class="full"><button class="btn" id="resetSubmit" type="button" style="width:100%">Şifreyi Kaydet</button></div>
+          <div class="full notice" id="resetOut" role="status" hidden></div>
+        </div>
+        <div id="resetDone" style="display:none;text-align:center">
+          <p id="resetDoneText" role="status"></p>
+          <p style="margin-top:14px"><a class="btn" href="giris.html" id="resetLogin">Giriş Yap</a></p>
+        </div>
+        <div id="resetMissing" class="notice" role="status">
+          Bu sayfa, e-postanıza gönderilen şifre sıfırlama bağlantısıyla açılır.
+          Bağlantınız yoksa ya da süresi dolduysa <a href="giris.html#sifremi-unuttum">yeni bir bağlantı isteyin</a>.
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-links">
+        <a href="rehber.html">Yardım ve İletişim</a>
+        <a data-c-tel href="#" hidden>—</a>
+        <a data-c-mail href="#">—</a>
+      </div>
+      <div class="footer-legal"><a href="kvkk.html">KVKK Aydınlatma Metni</a><a href="kullanim-kosullari.html">Kullanım Koşulları</a><a href="cerez-politikasi.html">Çerez ve Cihaz Depolama</a></div>
+      <!-- COMPANY:START -->
+      <div class="footer-company"><b>Gespa Enerji San. Tic. Ltd. Şti.</b> | Örnek Mah. 1551 Sk. No:10/Z1 Manavgat/ANTALYA | Manavgat V.D. 3941259669 | MERSİS 0394125966900001 | E-posta: <a href="mailto:gesmarketim@gmail.com">gesmarketim@gmail.com</a></div>
+      <!-- COMPANY:END -->
+      <div class="copyright">© 2026 Gespa Enerji San. Tic. Ltd. Şti. · İlan AI — AI analizleri bilgi amaçlıdır, yatırım tavsiyesi değildir.</div>
+    </div>
+  </footer>
+
+  <script src="assets/config.js"></script>
+  <script src="assets/data.js"></script>
+  <script src="assets/ai.js"></script>
+  <script src="assets/app.js"></script>
+  <script src="assets/sayfa-sifre.js"></script>
+</body>
+</html>
