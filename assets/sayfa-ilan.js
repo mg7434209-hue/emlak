@@ -182,7 +182,7 @@
 
     root.innerHTML = `
       ${preview ? `<div class="container" style="padding-top:14px"><div class="notice" style="border:1px solid var(--accent);color:var(--accent)">
-        <b>Önizleme:</b> Bu ilan ${l.status === "pending" ? "yönetici onayı bekliyor" : "yayında değil"} — şu an yalnızca siz görüyorsunuz, ziyaretçilere görünmez.
+        <b>Önizleme:</b> Bu ilan ${l.status === "pending" ? "henüz yayında değil" : "yayında değil"} — şu an yalnızca siz görüyorsunuz, ziyaretçilere görünmez.
       </div></div>` : ""}
       <div class="breadcrumb container">
         <a href="index.html">Ana Sayfa</a> › <a href="ilanlar.html">İlanlar</a> ›

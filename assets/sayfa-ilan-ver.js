@@ -32,7 +32,7 @@
     if (D.hasServer()) {
       const ph = $(".page-head p");
       if (ph) ph.textContent = adminToken()
-        ? "Yönetici oturumu açık: yayınladığınız ilanlar onay beklemeden herkese açılır."
+        ? "Yönetici oturumu açık. Yönetici dahil kimse ilanı elle yayına alamaz; ilan e-Devlet (EİDS) yetki doğrulaması olumlu sonuçlanınca yayınlanır."
         : "Bilgileri girin; dilerseniz fiyatı, başlığı ve açıklamayı yapay zekâ önersin. İlanınız e-Devlet (EİDS) yetki doğrulaması olumlu sonuçlanınca tüm ziyaretçilere yayınlanır.";
     }
     fillCitySelect($("#pCity"), false);
@@ -207,12 +207,12 @@
         ph.textContent = adim1
           ? "Önce ilanınızın kategorisini seçin; ardından yalnızca o türe ait alanlar sorulur."
           : (adminToken()
-            ? "Yönetici oturumu açık: yayınladığınız ilanlar onay beklemeden herkese açılır."
+            ? "Yönetici oturumu açık. Yönetici dahil kimse ilanı elle yayına alamaz; ilan e-Devlet (EİDS) yetki doğrulaması olumlu sonuçlanınca yayınlanır."
             : "Bilgileri girin; dilerseniz fiyatı, başlığı ve açıklamayı yapay zekâ önersin. İlanınız e-Devlet (EİDS) yetki doğrulaması olumlu sonuçlanınca tüm ziyaretçilere yayınlanır.");
       };
       // Açılışta stüdyo görünür; sihirbaz "Formu kendim dolduracağım" ile açılır
       const ph0 = $(".page-head p");
-      if (ph0) ph0.textContent = "Bilgilerinizi karışık halde AI İlan Stüdyosu'na verin ya da formu adım adım kendiniz doldurun. İlanınız yönetici onayına gönderilir; ilan yayınlama kapalıyken taslak olarak bekler.";
+      if (ph0) ph0.textContent = "Bilgilerinizi karışık halde AI İlan Stüdyosu'na verin ya da formu adım adım kendiniz doldurun. İlanınız e-Devlet (EİDS) yetki doğrulaması olumlu sonuçlanınca yayınlanır; ilan yayınlama kapalıyken taslak olarak bekler.";
       $("#wzGo").addEventListener("click", formaGec);
       $("#crumbChange").addEventListener("click", () => {
         form.style.display = "none";
