@@ -53,7 +53,9 @@ EMLAK.ICONS = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5.200l3.300 2"/>',
   xcircle: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
   next: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8M13 8.500l3.500 3.500-3.500 3.500"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>'
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  dot: '<circle cx="12" cy="12" r="3.500"/>',
+  copy: '<rect x="8.500" y="8.500" width="11" height="11" rx="2"/><path d="M15.500 8.500V6a1.500 1.500 0 0 0-1.500-1.500H6A1.500 1.500 0 0 0 4.500 6v8A1.500 1.500 0 0 0 6 15.500h2.500"/>'
 };
 EMLAK.icon = function (name, cls) {
   var p = EMLAK.ICONS[name];
@@ -1064,6 +1066,85 @@ EMLAK.config = {
       "TB-0005": "Vergi kimlik numarası ve TC kimlik numarası eşleşmemektedir.",
     },
     identityGeneric: "e-Devlet doğrulaması tamamlanamadı. Lütfen tekrar deneyin.",
+    // ── YAYIN YOLCULUĞU: beş adım, HER YERDE aynı sırayla (app.js journeySteps/journeyHTML çizer) ──
+    // İlan Ver, Hesabım › Doğrulamalar ve Hesabım › İlanlarım satırları aynı çizgiyi gösterir. Adım adları burada,
+    // adım durumunun simgesi + sözcüğü `stepWords`'te (renk tek başına anlam taşımaz).
+    journey: [
+      { key: "telefon", label: "Telefon doğrulama", short: "Telefon" },
+      { key: "kimlik", label: "e-Devlet kimliği", short: "e-Devlet" },
+      { key: "bilgi", label: "İlan bilgileri", short: "İlan bilgileri" },
+      { key: "sorgu", label: "EİDS yetki sorgusu", short: "EİDS sorgusu" },
+      { key: "yayin", label: "Yayında", short: "Yayında" },
+    ],
+    stepWords: {           // durum → [simge, sözcük]
+      done: ["check", "Tamam"], now: ["next", "Sıra sizde"], busy: ["clock", "Sürüyor"],
+      wait: ["dot", "Bekliyor"], stop: ["xcircle", "Durdu"], off: ["ban", "Kapalı"],
+    },
+    // ── DURUM AİLELERİ: ilanın durumu → aile (EMLAK.chip: tamam | sizde | sirada | durdu) + kısa etiket + TEK sonraki adım ──
+    // Anahtarı app.js listingState() seçer: sunucunun eidsCheck.state değerleri (docs/eids.md) + ilanın status'u, yayın kilidi
+    // ve kategoriden türeyen dört ek durum. `action` → actions tablosundaki tek eylem; üyenin telefonu / e-Devlet kimliği
+    // eksikse listingState eylemi önce ona çevirir. `hint` düz açıklamadır; sunucunun verdiği neden (eidsCheck.message) varsa o gösterilir.
+    states: {
+      YAYINDA: { family: "tamam", label: "Yayında", action: null },
+      EIDS_BEKLIYOR: { family: "sirada", label: "EİDS sorgusunda", action: null,
+        hint: "Yetki sorgusu arka planda sürüyor; sizin yapacağınız bir şey yok. Sonuç burada ve bildirimlerinizde görünür." },
+      KULLANICI_KODU_GEREKLI: { family: "sizde", label: "e-Devlet doğrulaması gerekli", action: "kimlik",
+        hint: "İlanınız kaydedildi. Yetki sorgusunun yapılabilmesi için e-Devlet (EİDS) kimlik doğrulamanızı tamamlayın." },
+      DOGRULAMA_GEREKLI: { family: "sizde", label: "Yeniden doğrulama gerekli", action: "sorgu",
+        hint: "Bu ilanın yeniden yayınlanabilmesi için EİDS yetki sorgusunun yapılması gerekiyor." },
+      SORGU_GEREKLI: { family: "sizde", label: "Yetki sorgusu yapılmadı", action: "sorgu",
+        hint: "Bu ilan için henüz EİDS yetki sorgusu yapılmadı." },
+      HATALI_ALAN: { family: "sizde", label: "Bilgiyi düzeltin", action: "duzelt",
+        hint: "İlandaki bir bilgi EİDS tarafından kabul edilmedi. Düzeltip kaydedin; sorgu yeniden yapılır." },
+      SURESI_DOLDU: { family: "sizde", label: "Süresi doldu", action: "yenile",
+        hint: "İlanın yayın süresi bitti. Yenilerseniz EİDS yetki sorgusu yeniden yapılır." },
+      REDDEDILDI: { family: "durdu", label: "Yetki bulunamadı", action: "sorgu", owner: true,
+        hint: "EİDS bu ilan için adınıza kayıtlı bir ilan yetkisi bulamadı. İlan silinmedi; yetki verildikten sonra yeniden sorgulayabilirsiniz." },
+      YETKI_DUSTU: { family: "durdu", label: "Yetki sona erdi", action: "sorgu", owner: true,
+        hint: "Bu ilan için EİDS yetkisinin sona erdiği bildirildi. Yetki yeniden verilirse yeniden sorgulayabilirsiniz." },
+      KALDIRILDI: { family: "durdu", label: "Yayından kaldırıldı", action: "yardim",
+        hint: "Bu ilan yönetim tarafından yayından kaldırıldı. Nedenini öğrenmek için bize yazın." },
+      INCELEMEDE: { family: "sirada", label: "İncelemede", action: null,
+        hint: "İlan, gelen şikâyetler nedeniyle incelenmek üzere geçici olarak yayından alındı." },
+      YAYIN_BEKLIYOR: { family: "sirada", label: "Yayın bekliyor", action: null,
+        hint: "EİDS yetki sorgusu olumlu sonuçlandı; ilan şu an yayında değil." },
+      TASLAK_KILIT: { family: "sirada", label: "Taslak", action: null,
+        hint: "İlan yayınlama şu an kapalı. İlanınız taslak olarak duruyor; yayın açıldığında EİDS yetki sorgusu yapılabilir." },
+      TASLAK_DIGER: { family: "sirada", label: "Taslak", action: null,
+        hint: "Bu kategoride ilan yayını şimdilik kapalıdır; ilanınız taslak olarak kaydedilir." },
+    },
+    actions: {             // eylem → düğme metni
+      telefon: "Telefonu doğrula", kimlik: "e-Devlet ile doğrula", sorgu: "Yeniden sorgula", yenile: "İlanı yenile",
+      duzelt: "Bilgiyi düzelt", yardim: "Yardım ve İletişim",
+    },
+    // İlan Ver'in başındaki HAZIRLIK listesi (üç madde). `auto` olan madde üyenin gerçek durumundan işaretlenir;
+    // diğerleri kullanıcının kendi kontrolüdür (işaretlenmiş GÖSTERİLMEZ).
+    prep: [
+      { key: "numara", text: "Taşınmaz numarası (emlak) ya da plaka (araç) elinizde", hint: "Taşınmaz numarası tapu senedinizin üzerinde ya da e-Devlet › Tapu Bilgilerim ekranında yazar; plaka aracın ruhsatındadır." },
+      { key: "telefon", auto: "phone", text: "Telefonunuz SMS koduyla doğrulandı", todo: "Telefonunuzu SMS koduyla doğrulayın" },
+      { key: "malik", text: "Emlak ofisiyseniz: taşınmaz sahibi size e-Devlet üzerinden ilan yayınlama izni verdi", hint: "İzin yoksa EİDS yetki sorgusu olumsuz sonuçlanır ve ilan yayınlanmaz." },
+    ],
+    // MALİK YÖNERGESİ: emlak ofisinin taşınmaz sahibine göndereceği hazır ileti. Adımlar eids.html "Taşınmaz sahibi: izni
+    // nasıl verir?" bölümündeki metindir; birini değiştirirsen ötekini de değiştir (ui testi karşılaştırır). {no} = yetki belgesi
+    // numarası satırı (biliniyorsa), {url} = rehber adresi. Mevzuat iddiası, tarih, süre EKLEME.
+    ownerNote: {
+      title: "Taşınmaz sahibine gönderilecek ileti",
+      intro: "Merhaba, taşınmazınızın ilanını yayınlayabilmem için e-Devlet üzerinden bana ilan yayınlama izni vermeniz gerekiyor. Adımlar:",
+      steps: [
+        "e-Devlet’e giriş yapıp “Ticaret Bakanlığı › EİDS Taşınmaz İlanı Yayınlama İzni İşlemleri” hizmetini açın.",
+        "“İlan Yayınlama İzni Ver” düğmesine basın.",
+        "Listeden izin vereceğiniz taşınmazı seçip “Devam Et” deyin.",
+        "Emlak işletmesinin Yetki Belgesi Numarasını yazıp “Sorgula”ya basın; işletme unvanını kontrol edip izni onaylayın.",
+      ],
+      license: "Yetki Belgesi Numaram: {no}",
+      outro: "Bu izin yalnızca ilan platformlarında ilan verebilmemi sağlar; taşınmaz hakkında tapuda işlem yapma yetkisi vermez.",
+      more: "Ayrıntılı anlatım: {url}",
+    },
+    // İlan Ver taslağı (yalnız cihazda, localStorage `emlakai.ilanDraft`; fotoğraflar SAKLANMAZ): gönderilince silinir,
+    // gönderilmezse `draftDays` gün sonra silinir. e-Devlet'e İlan Ver'den gidildiyse dönüşte `returnMinutes` içinde forma geri dönülür.
+    draftDays: 7,
+    returnMinutes: 30,
+    donePollSec: [2, 3, 5],            // gönderim sonrası ekranı: sorgu sonucuna şu aralıklarla bakılır (sonra Hesabım'dan izlenir)
   },
   // E-POSTA (hizmet iletileri: şifre sıfırlama, yeni mesaj, kayıtlı arama bildirimi). SMTP ayarı YALNIZ ENV'dedir
   // (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM); buradakiler yalnız süre ve sınırlardır.

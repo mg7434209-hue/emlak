@@ -220,6 +220,267 @@
     return j || { error: msg };
   }
 
+  // ── YAYIN YOLCULUĞU ────────────────────────────────────────────────────────────────────
+  // Beş adım her yerde aynıdır (config.eids.journey): Telefon → e-Devlet kimliği → İlan bilgileri → EİDS yetki sorgusu →
+  // Yayında. Çizgi üyenin GERÇEK durumundan çizilir (publicUser: phoneVerified, eids.verified; ilanın status / eidsCheck.state).
+  // Sekiz teknik durum + kilit/taslak durumları dört aileye iner (config.eids.states); etiket ve TEK sonraki adım oradan gelir.
+  const EJ = C.eids || {};
+  let sitePromise = null;
+  /** GET /api/site/status — sayfa başına bir kez: { publishEnabled, mail }. Sunucu yoksa ya da ulaşılamazsa {}. */
+  function siteStatus() {
+    if (!D.hasServer()) return Promise.resolve({});
+    if (!sitePromise) {
+      sitePromise = fetch("api/site/status").then((r) => r.json())
+        .then((j) => { window.EMLAK_STATUS = j && typeof j === "object" ? j : {}; return window.EMLAK_STATUS; })
+        .catch(() => { sitePromise = null; return {}; });
+    }
+    return sitePromise;
+  }
+  /**
+   * İlanın üyeye gösterilecek durumu. ctx: { user (publicUser), publishEnabled (false = yayın kilidi kapalı) }
+   * Dönüş: { key, family (tamam|sizde|sirada|durdu), label, action, actionLabel, text, owner, until }
+   *  - text: sunucunun verdiği neden (eidsCheck.message) varsa o, yoksa config'teki düz açıklama
+   *  - action: TEK sonraki adım (telefon | kimlik | sorgu | tekrar | yenile | duzelt | yardim | null). Sorgu gerektiren adım,
+   *    üyenin telefonu / e-Devlet kimliği eksikse önce ona döner; yayın kilitliyken sorgu adımı sunulmaz.
+   *  - owner: malik yönergesi gösterilsin mi (emlak ofisi ilanında yetki bulunamadı / sona erdi)
+   */
+  function listingState(l, ctx) {
+    const S = EJ.states || {}, o = ctx || {}, u = o.user || {};
+    const locked = o.publishEnabled === false;
+    const seg = (l && l.segment) || "emlak";
+    const ec = (l && l.eidsCheck) || null;
+    const st = (ec && ec.state) || "";
+    const idOk = !!(u.eids && u.eids.verified === true);
+    let key;
+    if (l.status === "active") key = "YAYINDA";
+    else if (seg === "diger") key = "TASLAK_DIGER";
+    else if (l.status === "rejected" && (!st || st === "ONAYLI")) key = "KALDIRILDI";   // EİDS nedeni yok: yönetim kaldırdı
+    else if (l.reported) key = "INCELEMEDE";
+    else if (st === "REDDEDILDI" || st === "YETKI_DUSTU") key = st;                        // neden kilit kapalıyken de görünür
+    else if (locked) key = "TASLAK_KILIT";
+    else if (st === "ONAYLI") key = "YAYIN_BEKLIYOR";
+    else if (st === "KULLANICI_KODU_GEREKLI" && idOk) key = "SORGU_GEREKLI";             // kimlik sonradan doğrulanmış, sorgu açılmamış
+    else key = st && S[st] ? st : "SORGU_GEREKLI";
+    const d = S[key] || { family: "sirada", label: key };
+    let action = d.action || null;
+    const until = ec && ec.publishUntil ? new Date(ec.publishUntil).getTime() : NaN;
+    const renewDays = Number(EJ.renewBeforeDays) || 0;
+    if (key === "YAYINDA" && renewDays > 0 && !isNaN(until) && until - Date.now() <= renewDays * 86400000) action = "yenile";
+    if (["kimlik", "sorgu", "tekrar", "yenile"].indexOf(action) >= 0) {
+      if (locked) action = null;
+      else if (u.phoneVerified !== true) action = "telefon";
+      else if (!idOk) action = "kimlik";
+      else if (action === "kimlik") action = "sorgu";
+    }
+    return {
+      key, family: d.family, label: d.label, action, actionLabel: action ? ((EJ.actions || {})[action] || "") : "",
+      text: (key === st && ec && ec.message) ? String(ec.message) : (d.hint || ""),
+      owner: !!d.owner && seg === "emlak" && !!(l.seller && l.seller.type === "ofis"),
+      until: key === "YAYINDA" ? fmtDay(ec && ec.publishUntil) : "",
+    };
+  }
+  const stateChipHTML = (ls) => (ls ? EMLAK.chip(ls.family, ls.label) : "");
+  /**
+   * Beş adımın durumu. ctx: { user, listing (yoksa ilan henüz gönderilmedi), state (hazırsa listingState sonucu), publishEnabled }
+   * Adım durumu: done | now (sıra üyede) | busy (sürüyor) | wait | stop | off (yayın kapalı). Simge + sözcük config.eids.stepWords.
+   */
+  function journeySteps(ctx) {
+    const o = ctx || {}, u = o.user || {}, l = o.listing || null;
+    const off = o.publishEnabled === false || (l ? (l.segment || "emlak") === "diger" : false);
+    const k = l ? (o.state || listingState(l, o)).key : "";
+    const ec = l && l.eidsCheck;
+    const s = ["wait", "wait", "wait", "wait", "wait"];
+    const live = !!l && l.status === "active";             // yayındaki ilan beş adımı da geçmiştir (kimlik sonradan düşmüş olsa bile)
+    if (live || u.phoneVerified === true) s[0] = "done";
+    if (live || (u.eids && u.eids.verified === true)) s[1] = "done";
+    if (l) s[2] = k === "HATALI_ALAN" ? "now" : "done";
+    if (l && (l.status === "active" || (ec && ec.state === "ONAYLI"))) s[3] = "done";
+    else if (k === "EIDS_BEKLIYOR") s[3] = "busy";
+    else if (k === "REDDEDILDI" || k === "YETKI_DUSTU") s[3] = "stop";
+    else if (off) s[3] = "off";
+    if (l && l.status === "active") s[4] = "done";
+    else if (k === "KALDIRILDI") s[4] = "stop";
+    else if (k === "INCELEMEDE" || k === "YAYIN_BEKLIYOR") s[4] = "busy";
+    else if (off) s[4] = "off";
+    // Sıra üyede: tamamlanmamış İLK adım bekliyorsa (son adım "Yayında" hiçbir zaman üyenin adımı değildir)
+    const first = s.findIndex((x) => x !== "done");
+    if (first >= 0 && first < 4 && s[first] === "wait") s[first] = "now";
+    const W = EJ.stepWords || {};
+    return (EJ.journey || []).map((j, i) => {
+      const w = W[s[i]] || ["dot", ""];
+      return { key: j.key, label: j.label, short: j.short || j.label, status: s[i], icon: w[0], word: w[1] };
+    });
+  }
+  /** Çizginin HTML'i. compact: yalnız simgeler (adlar ekran okuyucuya ve ipucuna kalır); yanına journeySummary yazılır. */
+  function journeyHTML(steps, opts) {
+    const o = opts || {};
+    const done = steps.filter((x) => x.status === "done").length;
+    return `<ol class="yol${o.compact ? " yol-mini" : ""}" aria-label="Yayın yolculuğu: ${steps.length} adımdan ${done} tamam">` +
+      steps.map((x) => `<li class="yol-s is-${x.status}" data-step="${esc(x.key)}"${x.status === "now" ? ' aria-current="step"' : ""}${o.compact ? ` title="${esc(x.label + ": " + x.word)}"` : ""}>` +
+        `<span class="yol-ic">${EMLAK.icon(x.icon)}</span>` +
+        `<span class="yol-t${o.compact ? " sr-only" : ""}"><b>${esc(x.label)}</b> <em>${esc(x.word)}</em></span></li>`).join("") + "</ol>";
+  }
+  /** Kısa özet: "3 / 5 adım · EİDS sorgusu: Sürüyor" (tamamlanmamış ilk adım). */
+  function journeySummary(steps) {
+    const done = steps.filter((x) => x.status === "done").length;
+    const nx = steps.find((x) => x.status !== "done");
+    return done + " / " + steps.length + " adım" + (nx ? " · " + nx.short + ": " + nx.word : "");
+  }
+
+  // ── Telefon doğrulama (SMS kodu) bileşeni: Hesabım › Doğrulamalar ve İlan Ver aynı kodu kullanır ──
+  // Uçlar: POST /api/my/phone/otp → POST /api/my/phone/verify. Durum (bekleme süresi, açık kod alanı, ileti) bileşende
+  // tutulur; mount(host) yeniden çizimde durumu korur. Sayfada aynı anda TEK örnek bulunur (kimlikler: otpSend, otpCode, otpVerify).
+  function createOtp(opts) {
+    const o = opts || {};
+    let host = null, timer = null, open = false, dev = "", msg = null, until = 0;
+    const left = () => Math.max(0, Math.ceil((until - Date.now()) / 1000));
+    const q = (sel) => (host ? host.querySelector(sel) : null);
+    function tick() {
+      clearInterval(timer);
+      const paint = () => {
+        const b = q("#otpSend"); if (!b) { clearInterval(timer); return; }
+        const n = left();
+        b.disabled = n > 0;
+        b.textContent = n > 0 ? "Yeniden gönder (" + n + " sn)" : (open ? "Kodu yeniden gönder" : "Kod gönder");
+        if (n <= 0) clearInterval(timer);
+      };
+      paint();
+      timer = setInterval(paint, 1000);
+    }
+    function draw() {
+      if (!host) return;
+      host.innerHTML = `<div class="verify-act">
+          <button class="btn sm" id="otpSend" type="button">${open ? "Kodu yeniden gönder" : "Kod gönder"}</button>
+          <span class="otp-row" id="otpRow"${open ? "" : " hidden"}>
+            <label class="sr-only" for="otpCode">6 haneli doğrulama kodu</label>
+            <input id="otpCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 haneli kod">
+            <button class="btn sm ghost" id="otpVerify" type="button">Doğrula</button>
+          </span></div>
+        <p class="kf-hint">Numaranıza SMS ile tek kullanımlık bir kod gönderilir.</p>
+        ${dev ? `<p class="kf-hint" id="otpDev">Test modu kodu: <b>${esc(dev)}</b></p>` : ""}
+        <p class="notice" id="otpOut" role="status"${msg ? "" : " hidden"}>${msg ? `<span class="${msg.bad ? "eids-err" : ""}">${esc(msg.text)}</span>` : ""}</p>`;
+      q("#otpSend").addEventListener("click", send);
+      q("#otpVerify").addEventListener("click", verify);
+      q("#otpCode").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); verify(); } });
+      if (left() > 0) tick();
+    }
+    async function send() {
+      const b = q("#otpSend"); if (b) b.disabled = true;
+      const { j } = await userPost("api/my/phone/otp", {});
+      if (j && j.ok) {
+        open = true;
+        dev = j.devCode ? String(j.devCode).slice(0, 12) : "";
+        until = Date.now() + (Number(j.cooldownSec) > 0 ? Number(j.cooldownSec) : 60) * 1000;
+        msg = { text: "Kod gönderildi. Telefonunuza gelen 6 haneli kodu girin." };
+      } else {
+        // Bekleme süresi dönüyorsa az önce bir kod gönderilmiştir (ör. sayfa yenilendi): kod girişi açık kalsın
+        if (j && Number(j.retryAfterSec) > 0) { until = Date.now() + Number(j.retryAfterSec) * 1000; open = true; }
+        msg = { text: (j && j.error) || "Kod gönderilemedi.", bad: true };
+      }
+      draw();
+      const c = q("#otpCode"); if (c && open) c.focus();
+    }
+    async function verify() {
+      const code = ((q("#otpCode") || {}).value || "").replace(/\D/g, "");
+      if (code.length !== 6) {
+        msg = { text: "6 haneli kodu girin.", bad: true };
+        const out = q("#otpOut"); if (out) { out.hidden = false; out.innerHTML = '<span class="eids-err">6 haneli kodu girin.</span>'; }
+        return;
+      }
+      const vb = q("#otpVerify"); if (vb) vb.disabled = true;
+      const { j } = await userPost("api/my/phone/verify", { code });
+      if (j && j.ok) {
+        reset();
+        await A.refresh();   // oturumdaki kullanıcı nesnesini tazeler (phoneVerified)
+        if (o.onVerified) o.onVerified();
+        return;
+      }
+      msg = { text: ((j && j.error) || "Kod doğrulanamadı.") + (j && j.left != null && !/kalan/i.test(j.error || "") ? " Kalan deneme: " + Number(j.left) + "." : ""), bad: true };
+      draw();
+    }
+    function reset() { open = false; dev = ""; msg = null; until = 0; clearInterval(timer); }
+    return { mount(el) { host = el || null; draw(); }, reset };
+  }
+
+  // ── Malik yönergesi: emlak ofisinin taşınmaz sahibine göndereceği hazır ileti (config.eids.ownerNote; adımlar eids.html ile aynı) ──
+  function ownerNoteText(license) {
+    const N = EJ.ownerNote || {};
+    const no = String(license || "").replace(/\D/g, "").slice(0, 12);
+    const url = String((C.seo && C.seo.siteUrl) || location.origin).replace(/\/+$/, "") + "/eids.html";
+    return [N.intro || ""].concat((N.steps || []).map((x, i) => (i + 1) + ") " + x),
+      no && N.license ? [N.license.replace("{no}", no)] : [], [N.outro || "", (N.more || "").replace("{url}", url)])
+      .filter(Boolean).join("\n");
+  }
+  /** İletiyi pencerede gösterir: düzenlenebilir metin + tek dokunuşla WhatsApp + kopyala. Hiçbir şey sunucuya gitmez. */
+  function openOwnerNote(license) {
+    const N = EJ.ownerNote || {};
+    const old = $("#ownerNote"); if (old) old.remove();
+    const host = document.createElement("div");
+    host.className = "modal-back ui-dialog"; host.id = "ownerNote";
+    host.innerHTML = `<div class="modal-card modal-note" role="dialog" aria-modal="true" aria-label="${esc(N.title || "")}">
+      <div class="modal-head"><b>${esc(N.title || "")}</b>
+        <button class="icon-btn" id="onClose" type="button" aria-label="Kapat">${EMLAK.icon("close")}</button></div>
+      <p class="cf-text">Taşınmazın sahibi siz değilseniz, sahibinin e-Devlet üzerinden size ilan yayınlama izni vermesi gerekir. Aşağıdaki iletiyi ona gönderebilirsiniz; göndermeden önce düzenleyebilirsiniz.</p>
+      <label for="onText">İleti</label>
+      <textarea id="onText" rows="12"></textarea>
+      <div class="cf-actions">
+        <a class="btn" id="onWa" target="_blank" rel="noopener" href="#">${EMLAK.icon("send")} WhatsApp ile gönder</a>
+        <button class="btn ghost" id="onCopy" type="button">${EMLAK.icon("copy")} Kopyala</button>
+      </div>
+      <p class="notice" id="onOut" role="status" hidden></p>
+      <p class="kf-hint"><a href="eids.html" target="_blank" rel="noopener">İzin adımlarının tamamı: e-Devlet (EİDS) ile ilan doğrulaması</a></p>
+    </div>`;
+    document.body.appendChild(host);
+    const ta = $("#onText", host), wa = $("#onWa", host), out = $("#onOut", host);
+    ta.value = ownerNoteText(license);
+    const sync = () => { wa.href = "https://wa.me/?text=" + encodeURIComponent(ta.value); };
+    sync();
+    ta.addEventListener("input", sync);
+    const close = () => { document.removeEventListener("keydown", onKey); host.remove(); };
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    document.addEventListener("keydown", onKey);
+    $("#onClose", host).addEventListener("click", close);
+    host.addEventListener("click", (e) => { if (e.target === host) close(); });
+    $("#onCopy", host).addEventListener("click", async () => {
+      let ok = false;
+      try { await navigator.clipboard.writeText(ta.value); ok = true; }
+      catch (e) { try { ta.focus(); ta.select(); ok = document.execCommand("copy"); } catch (e2) { ok = false; } }
+      out.hidden = false;
+      out.innerHTML = ok ? `<span class="eids-okmsg">${EMLAK.icon("check")} İleti kopyalandı.</span>`
+        : '<span class="eids-err">Kopyalanamadı; metni seçip elle kopyalayın.</span>';
+    });
+    wa.focus();
+  }
+
+  // ── İlan Ver taslağı (yalnız bu cihazda): localStorage `emlakai.ilanDraft` = { v, uid, at, eidsAt, sel, form } ──
+  // Fotoğraflar SAKLANMAZ. Taslak başka üyenin ise ya da config.eids.draftDays günden eskiyse okunurken silinir.
+  // eidsAt: e-Devlet'e İlan Ver'den gidildiği an; Hesabım dönüşte bunu görüp üyeyi forma geri getirir (returnMinutes).
+  const DRAFT_KEY = "emlakai.ilanDraft";
+  const ilanDraft = {
+    read() {
+      try {
+        const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+        const u = A.user();
+        const maxAge = (Number(EJ.draftDays) || 7) * 86400000;
+        if (!d || typeof d !== "object" || d.v !== 1 || !u || d.uid !== u.uid || !(Date.now() - Number(d.at) < maxAge) ||
+            !d.form || typeof d.form !== "object") { if (d) localStorage.removeItem(DRAFT_KEY); return null; }
+        return d;
+      } catch (e) { return null; }
+    },
+    write(d) {
+      const u = A.user();
+      if (!u) return false;
+      try { localStorage.setItem(DRAFT_KEY, JSON.stringify(Object.assign({}, d, { v: 1, uid: u.uid, at: Date.now() }))); return true; }
+      catch (e) { return false; }   // depolama kapalı / dolu: taslak tutulamaz
+    },
+    clear() { try { localStorage.removeItem(DRAFT_KEY); } catch (e) { /* depolama kapalı */ } },
+    /** e-Devlet'e İlan Ver'den gidilmiş ve dönüş süresi geçmemiş mi? */
+    returning() {
+      const d = ilanDraft.read();
+      return !!(d && Number(d.eidsAt) > 0 && Date.now() - Number(d.eidsAt) < (Number(EJ.returnMinutes) || 30) * 60000);
+    },
+  };
+
   // Telefon normalizasyonu: "05XX XXX XX XX" → {display, intl, wa}
   function normPhone(raw) {
     let d = String(raw || "").replace(/\D/g, "");
@@ -752,9 +1013,7 @@
     if (!L || L.enabled === false || !D.hasServer()) return;
     const page = document.body.dataset.page;
     if (["admin", "hesap", "eids-callback", "ihale", "ihale-yonetim"].indexOf(page) >= 0) return;
-    let st = null;
-    try { st = await (await fetch("api/site/status")).json(); } catch (e) { return; }
-    window.EMLAK_STATUS = st || {};
+    const st = await siteStatus();
     if (st && st.publishEnabled === true) {
       // Yayın açıkken ana sayfa karşılama paneli "yayına hazırla" diline döner (statik metin kilitli durumu anlatır)
       const hw = $("#hwTitle");
@@ -1021,7 +1280,8 @@
   EMLAK.app = {
     C, D, AI, A, $, $$, fmt, priceSuffix, fmtPrice, MD, favs, toggleFav, adminTokKey, adminLogoutKey, adminToken,
     recentIds, pushRecent, bumpViews, safePhoto, thumbHTML, esc, UI, safeJson, userPost, EIDS_BADGE_TEXT, fmtDay,
-    eidsStateInfo, eidsStateHTML, eidsStart, normPhone, LAND, floorPosOf, renderKindFields, collectKindFields,
+    eidsStateInfo, eidsStateHTML, eidsStart, siteStatus, listingState, stateChipHTML, journeySteps, journeyHTML, journeySummary,
+    createOtp, ownerNoteText, openOwnerNote, ilanDraft, normPhone, LAND, floorPosOf, renderKindFields, collectKindFields,
     fillKindSelect, UPC, UP_MAX, UP_TYPES, UP_LABEL, UP_MAX_MB, photoAccept, photoRuleText, addPhotoFiles,
     openConfirmModal, openListingEditor, renderCards, jsonLdStr, hasServerLd, setMetaProp, observeReveals, sparkline,
     fillCitySelect, fillDistrictSelect,
