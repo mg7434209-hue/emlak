@@ -1701,6 +1701,20 @@ async function handleApi(req, res, urlPath) {
         // YAYIN KURALI: ilan yalnız EİDS olumlu yanıtıyla yayına girer (publishIfEligible). Yönetici dahil kimse elle yayına alamaz.
         return sendJson(res, 403, { error: "İlanlar yalnız EİDS olumlu yanıtıyla yayına girer; elle yayına alma kapalıdır.", eidsOnly: true, locked: !PUBLISH_ENABLED });
       case "reject": l.status = "rejected"; l.adminRemoved = new Date().toISOString(); EIDS.cancel(l.id); break;
+      case "owner": {                                    // ilanı başka üyeye taşı; EİDS durumu sıfırlanır, yeni sahip kendi yetkisiyle sorgulatır
+        const em = String(b.value || "").trim().toLocaleLowerCase("tr-TR");
+        const nu = USERS.find((x) => String(x.email || "").toLocaleLowerCase("tr-TR") === em);
+        if (!nu) return sendJson(res, 404, { error: "Bu e-posta ile kayıtlı üye bulunamadı." });
+        if (nu.uid === l.ownerId) return sendJson(res, 400, { error: "İlan zaten bu üyeye ait." });
+        EIDS.cancel(l.id);
+        delete l.eidsCheck; delete l.eidsLock; delete l.publishUntil; delete l.eidsVerifiedAt; delete l.adminRemoved; delete l.reported;
+        l.ownerId = nu.uid;
+        l.seller = Object.assign({}, l.seller, { name: nu.name || (l.seller && l.seller.name) || "" });
+        l.phone = nu.phone || "";
+        l.status = "pending";
+        l.updated = new Date().toISOString();
+        break;
+      }
       case "remove": dropPhotos(l.photos); EIDS.cancel(l.id); LISTINGS.splice(i, 1); break;
       case "feature": l.featured = true; break;
       case "unfeature": l.featured = false; break;
