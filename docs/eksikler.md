@@ -104,6 +104,19 @@ Yap: işlenen veri, amaç, saklama süresi, aktarım bölümlerine ekle. Saklama
    (c) Railway "uygulama uykusu" (sleepApplication) kapatılmalı (arka plan EİDS tekrarları/saatlik süre kontrolü uyurken çalışmaz),
    (d) canlı deneme: yönetici `health` → `conntest` (ERR-002 = bağlantı tamam) → `egress-ip` (Bakanlığa bildirilen IP'lerle aynı mı) → kendi telefonu + e-Devlet ile kimlik akışı.
 
+10. **18 Ara 2026 devir notu (çalışma dalı `claude/emlak-app-completion-dq51jy`).** Canlıda: P0 (damga sunum anında, app.js bölmesi, Inter, rol
+   renkleri), P1 (telefon), P5 (e-posta; SMTP değişkenleri girilmedi → gönderim kapalı), KEP. ÇALIŞMA DALINDA, CANLIDA DEĞİL: P3 (yayın yolculuğu,
+   5 kayıt ileride; testler yeşil; canlıya almak için kullanıcı onayı bekleniyor). Sıradaki paketler: P2 (kaynak dili + renk rolü temizliği,
+   `--deal` → `--verified`/`--ai` ayrımı), P4 (keşif), P6 (anonim huni), sonra P7, P8. Plan: https://claude.ai/artifact/GJ7exzNWkZpBUtqS8Y25nc
+   - Canlı deneme sürüyor: Verimor ile OTP "SMS gönderilemedi" verdi (18 Ara); neden yönetim › EİDS kartında `smsLastError`
+     (olası: Verimor OİM'de izinli IP yok, ya da başlık onaysız). `LISTINGS_PUBLISH_ENABLED` henüz tanımlı değil.
+   - Kullanıcı Verimor API şifresini sohbette ekran görüntüsüyle paylaştı: şifre DEĞİŞTİRİLMELİ (Verimor OİM + Railway `SMS_API_PASS`).
+   - `claude/eids-canli-hazirlik` dalı ESKİ kopyadır (içeriği canlıda); birleştirme. `claude/verimor-sms`'te canlıda olmayan tek kayıt var (OTP metnine site adı).
+   - Fark edilen, düzeltilmeyen: `rateLimit()` istemcinin yazabildiği `X-Forwarded-For` ilk değerini kullanıyor (sınırlar atlatılabilir; Railway'in
+     başlığı nasıl ilettiği canlıda görülmeden değiştirme) · `data.js authApi` her 401'de oturumu siliyor (yanlış "mevcut şifre" üyeyi çıkarıyor) ·
+     404 sayfası göreli `assets/` yolu yüzünden iç içe adreste stilsiz · yöneticinin kaldırdığı ilanı üye `eids-submit` ile yeniden sorgulatabiliyor ·
+     `favCount` sunucuda hiç artmıyor · `assets/ihale.js:263` "onaylanmasını bekleyin" · SMS hata nedeni sunucu günlüğüne yazılmıyor (yalnız panelde).
+
 ## Önerilen sıra
 
 A1 → A2 → A3 → B1–B4 → C1+C2 → E3 → D3 → D1+D2 → F1 → F2 → F3 → F5 → F4 → G1.
