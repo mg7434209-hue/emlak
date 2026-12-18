@@ -105,8 +105,7 @@ Yap: işlenen veri, amaç, saklama süresi, aktarım bölümlerine ekle. Saklama
    (d) canlı deneme: yönetici `health` → `conntest` (ERR-002 = bağlantı tamam) → `egress-ip` (Bakanlığa bildirilen IP'lerle aynı mı) → kendi telefonu + e-Devlet ile kimlik akışı.
 
 10. **18 Ara 2026 devir notu (çalışma dalı `claude/emlak-app-completion-dq51jy`).** Canlıda: P0 (damga sunum anında, app.js bölmesi, Inter, rol
-   renkleri), P1 (telefon), P5 (e-posta; SMTP değişkenleri girilmedi → gönderim kapalı), KEP. ÇALIŞMA DALINDA, CANLIDA DEĞİL: P3 (yayın yolculuğu,
-   5 kayıt ileride; testler yeşil; canlıya almak için kullanıcı onayı bekleniyor). Sıradaki paketler: P2 (kaynak dili + renk rolü temizliği,
+   renkleri), P1 (telefon), P5 (e-posta; SMTP değişkenleri girilmedi → gönderim kapalı), KEP. P3 (yayın yolculuğu) da 18 Ara'da canlıya alındı (Railway yayını başarılı). Sıradaki paketler: P2 (kaynak dili + renk rolü temizliği,
    `--deal` → `--verified`/`--ai` ayrımı), P4 (keşif), P6 (anonim huni), sonra P7, P8. Plan: https://claude.ai/artifact/GJ7exzNWkZpBUtqS8Y25nc
    - Canlı deneme sürüyor: Verimor ile OTP "SMS gönderilemedi" verdi (18 Ara); neden yönetim › EİDS kartında `smsLastError`
      (olası: Verimor OİM'de izinli IP yok, ya da başlık onaysız). `LISTINGS_PUBLISH_ENABLED` henüz tanımlı değil.
