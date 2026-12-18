@@ -241,7 +241,7 @@
    * Dönüş: { key, family (tamam|sizde|sirada|durdu), label, action, actionLabel, text, owner, until }
    *  - text: sunucunun verdiği neden (eidsCheck.message) varsa o, yoksa config'teki düz açıklama
    *  - action: TEK sonraki adım (telefon | kimlik | sorgu | tekrar | yenile | duzelt | yardim | null). Sorgu gerektiren adım,
-   *    üyenin telefonu / e-Devlet kimliği eksikse önce ona döner; yayın kilitliyken sorgu adımı sunulmaz.
+   *    üyenin telefonu / e-Devlet kimliği eksikse önce ona döner; yayın kilitliyken sorgu adımı sunulmaz (yalnız hesap hazırlığı).
    *  - owner: malik yönergesi gösterilsin mi (emlak ofisi ilanında yetki bulunamadı / sona erdi)
    */
   function listingState(l, ctx) {
@@ -266,7 +266,9 @@
     const until = ec && ec.publishUntil ? new Date(ec.publishUntil).getTime() : NaN;
     const renewDays = Number(EJ.renewBeforeDays) || 0;
     if (key === "YAYINDA" && renewDays > 0 && !isNaN(until) && until - Date.now() <= renewDays * 86400000) action = "yenile";
-    if (["kimlik", "sorgu", "tekrar", "yenile"].indexOf(action) >= 0) {
+    // Yayın kapalıyken yapılabilecek tek şey hesabı hazırlamaktır (telefon, e-Devlet); ikisi de tamamsa eylem yoktur
+    if (action === "hazirlik") action = u.phoneVerified !== true ? "telefon" : !idOk ? "kimlik" : null;
+    else if (["kimlik", "sorgu", "tekrar", "yenile"].indexOf(action) >= 0) {
       if (locked) action = null;
       else if (u.phoneVerified !== true) action = "telefon";
       else if (!idOk) action = "kimlik";

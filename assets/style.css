@@ -1176,4 +1176,6 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   .prep > summary { padding-block: 11px; }
   .yol-more > summary { min-height: 44px; }
   .yol-sum small { font-size: 0.875rem; }
+  /* Gönderildi ekranında düğmeler yapışmaz: sıradaki adım (SMS kodu, e-Devlet) düğmelerin altında kalmasın */
+  .iv-done .iv-actions { position: static; }
 }

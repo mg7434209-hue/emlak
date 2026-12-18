@@ -362,9 +362,10 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
             redSahibinden: row(L("rejected", "REDDEDILDI", { seller: { type: "sahibinden" } })), redArac: row(L("rejected", "REDDEDILDI", { segment: "vasita" })),
           },
           // sorgu gerektiren adım: telefon yoksa önce telefon, kimlik yoksa önce e-Devlet; kilit kapalıyken sunulmaz
-          need: [row(L("rejected", "SURESI_DOLDU"), { user: none }), row(L("rejected", "SURESI_DOLDU"), { user: phone }), row(L("rejected", "REDDEDILDI"), { publishEnabled: false }), row(L("pending", "KULLANICI_KODU_GEREKLI"))],
+          need: [row(L("rejected", "SURESI_DOLDU"), { user: none }), row(L("rejected", "SURESI_DOLDU"), { user: phone }), row(L("rejected", "REDDEDILDI"), { publishEnabled: false }), row(L("pending", "KULLANICI_KODU_GEREKLI")),
+            row(L("pending", null), { user: none, publishEnabled: false }), row(L("pending", null), { user: phone, publishEnabled: false })],
           text: [LS(L("rejected", "REDDEDILDI"), { user: full }).text, LS(L("pending", null), { user: full, publishEnabled: false }).text],
-          families: Object.values(E.states).every((d) => EMLAK.chip(d.family, d.label).includes("svg") && d.label && (d.action === null || E.actions[d.action])),
+          families: Object.values(E.states).every((d) => EMLAK.chip(d.family, d.label).includes("svg") && d.label && (d.action === null || d.action === "hazirlik" || E.actions[d.action])),
           server: ["EIDS_BEKLIYOR", "REDDEDILDI", "KULLANICI_KODU_GEREKLI", "HATALI_ALAN", "SURESI_DOLDU", "YETKI_DUSTU", "DOGRULAMA_GEREKLI"].every((k) => E.states[k]),
           steps: [EMLAK.app.journeySteps({ user: none }), EMLAK.app.journeySteps({ user: full, listing: L("pending", "HATALI_ALAN") }), EMLAK.app.journeySteps({ user: none, listing: L("active", "ONAYLI") }),
             EMLAK.app.journeySteps({ user: full, publishEnabled: false }), EMLAK.app.journeySteps({ user: full, listing: L("rejected", "ONAYLI") })].map((a) => a.map((x) => x.status).join(",")),
@@ -380,7 +381,8 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
         kilit: "TASLAK_KILIT|sirada|Taslak||false", diger: "TASLAK_DIGER|sirada|Taslak||false",
         redSahibinden: "REDDEDILDI|durdu|Yetki bulunamadı|tekrar|false", redArac: "REDDEDILDI|durdu|Yetki bulunamadı|tekrar|false",
       });
-      assert.deepStrictEqual(r.need, ["SURESI_DOLDU|sizde|Süresi doldu|telefon|false", "SURESI_DOLDU|sizde|Süresi doldu|kimlik|false", "REDDEDILDI|durdu|Yetki bulunamadı||true", "SORGU_GEREKLI|sizde|Yetki sorgusu yapılmadı|sorgu|false"]);
+      assert.deepStrictEqual(r.need, ["SURESI_DOLDU|sizde|Süresi doldu|telefon|false", "SURESI_DOLDU|sizde|Süresi doldu|kimlik|false", "REDDEDILDI|durdu|Yetki bulunamadı||true", "SORGU_GEREKLI|sizde|Yetki sorgusu yapılmadı|sorgu|false",
+        "TASLAK_KILIT|sirada|Taslak|telefon|false", "TASLAK_KILIT|sirada|Taslak|kimlik|false"]);   // yayın kapalıyken yalnız hesap hazırlığı sunulur
       assert.strictEqual(r.text[0], "NEDEN", "sunucunun verdiği neden öncelikli değil"); assert.ok(/kapalı/.test(r.text[1]) && !/\d/.test(r.text[1]), "kilit metni tarih/süre sözü veriyor");
       assert.ok(r.families && r.server && r.words && r.n === 5, JSON.stringify([r.families, r.server, r.words, r.n]));
       assert.deepStrictEqual(r.steps, ["now,wait,wait,wait,wait", "done,done,now,wait,wait", "done,done,done,done,done", "done,done,now,off,off", "done,done,done,done,stop"]);

@@ -700,7 +700,7 @@
       if (l.ownerless) act = "";
       else if (ls.action === "telefon") act = `<b>${EMLAK.icon("next")} Sıradaki adım: telefonunuzu doğrulayın</b>${phoneHTML(u)}`;
       else if (ls.action === "kimlik") act = `<b>${EMLAK.icon("next")} Sıradaki adım: e-Devlet ile kimliğinizi doğrulayın</b>
-          <p>T.C. kimlik numaranız ve e-Devlet şifreniz İlan AI ile paylaşılmaz. Doğrulamadan sonra Hesabım sayfasına dönersiniz; bu ilan için yetki sorgusu kendiliğinden başlar.</p>
+          <p>T.C. kimlik numaranız ve e-Devlet şifreniz İlan AI ile paylaşılmaz. Doğrulamadan sonra Hesabım sayfasına dönersiniz${draft ? "." : "; bu ilan için yetki sorgusu kendiliğinden başlar."}</p>
           <div class="verify-act"><button class="btn sm" id="ivDoneEids" type="button"${vknMissing(u) ? " disabled" : ""}>${EMLAK.icon("shield")} ${esc(ls.actionLabel)}</button>
             <a href="eids.html" target="_blank" rel="noopener">Nasıl çalışır?</a></div>
           ${vknMissing(u) ? `<p>${EMLAK.icon("info")} Tüzel kişi hesabında önce vergi kimlik numaranızı kaydedin: <a href="hesap.html#profil">Hesabım › Doğrulamalar</a></p>` : ""}`;

@@ -1108,7 +1108,7 @@ EMLAK.config = {
         hint: "İlan, gelen şikâyetler nedeniyle incelenmek üzere geçici olarak yayından alındı." },
       YAYIN_BEKLIYOR: { family: "sirada", label: "Yayın bekliyor", action: null,
         hint: "EİDS yetki sorgusu olumlu sonuçlandı; ilan şu an yayında değil." },
-      TASLAK_KILIT: { family: "sirada", label: "Taslak", action: null,
+      TASLAK_KILIT: { family: "sirada", label: "Taslak", action: "hazirlik",   // hazirlik: telefon / e-Devlet eksikse o adım, yoksa eylem yok
         hint: "İlan yayınlama şu an kapalı. İlanınız taslak olarak duruyor; yayın açıldığında EİDS yetki sorgusu yapılabilir." },
       TASLAK_DIGER: { family: "sirada", label: "Taslak", action: null,
         hint: "Bu kategoride ilan yayını şimdilik kapalıdır; ilanınız taslak olarak kaydedilir." },
