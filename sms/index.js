@@ -100,6 +100,8 @@ class NetgsmSmsProvider {
   }
   _fail(code, reason) {
     this.lastError = { at: Date.now(), code: code == null ? null : String(code), reason };
+    // Günlüğe yalnız sağlayıcının hata kodu + açıklaması (telefon, kod, kimlik bilgisi YAZILMAZ)
+    console.error("SMS gönderilemedi (" + this.mode + "): " + (code == null ? "-" : String(code)) + " · " + reason);
     return { ok: false, error: "SMS gönderilemedi. Lütfen biraz sonra tekrar deneyin." };
   }
   async send(phone10, text) {
@@ -183,6 +185,8 @@ class VerimorSmsProvider {
   }
   _fail(code, reason) {
     this.lastError = { at: Date.now(), code: code == null ? null : String(code), reason };
+    // Günlüğe yalnız sağlayıcının hata kodu + açıklaması (telefon, kod, kimlik bilgisi YAZILMAZ)
+    console.error("SMS gönderilemedi (" + this.mode + "): " + (code == null ? "-" : String(code)) + " · " + reason);
     return { ok: false, error: "SMS gönderilemedi. Lütfen biraz sonra tekrar deneyin." };
   }
   async send(phone10, text) {
