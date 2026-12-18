@@ -17,7 +17,7 @@
     const has = (v) => v != null && v !== "" && v !== false;
     let f;
     if (l.segment === "vasita") {
-      f = [["Yıl", l.year], ["Kilometre", has(l.km) ? fmt(l.km) + " km" : null], ["Yakıt", l.fuel], ["Vites", l.gear]];
+      f = [["Yıl", l.year], ["Km", has(l.km) ? fmt(l.km) + " km" : null], ["Yakıt", l.fuel], ["Vites", l.gear]];
     } else {
       const m2 = l.m2 ? fmt(l.m2) + " m²" : null;
       if (l.segment === "emlak" && LAND.indexOf(l.kind) < 0) {
@@ -441,11 +441,13 @@
     // Alt çubuktaki "Mesaj": mesaj formuna kaydırır ve yazı alanına odaklanır (form zaten sayfada)
     const barMsg = $("#barMsg", root);
     if (barMsg) barMsg.addEventListener("click", (e) => {
-      const card = $("#msgCard", root), txt = $("#mText", root);
+      const card = $("#msgCard", root);
       if (!card || card.style.display === "none") return;
       e.preventDefault();
       card.scrollIntoView({ behavior: "smooth", block: "start" });
-      if (txt) txt.focus({ preventScroll: true });
+      // Ziyaretçide ilk alan ad, üyede (ad/telefon hesaptan gelir) mesaj kutusu
+      const first = [$("#mName", root), $("#mText", root)].find((el) => el && el.offsetParent !== null);
+      if (first) first.focus({ preventScroll: true });
     });
     // Şikayet
     const rOpen = $("#reportOpen", root);

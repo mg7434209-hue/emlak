@@ -439,6 +439,7 @@ button.chip { cursor: pointer; font: inherit; font-size: 0.8rem; }
 .site-footer a:hover { color: var(--primary); }
 .footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 26px; margin-bottom: 14px; }
 .copyright { border-top: 1px solid var(--border); padding-top: 16px; text-align: center; font-size: 0.82rem; }
+.visitor-counter { margin-top: 10px; font-size: .82rem; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
 
 /* ── Yönetim paneli ─────────────────────────────────── */
 .admin-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
@@ -996,8 +997,9 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
     padding: 8px max(12px, env(safe-area-inset-right, 0px)) 8px max(12px, env(safe-area-inset-left, 0px));
     background: var(--surface); border-top: 1px solid var(--border);
   }
-  .actbar .btn { flex: 1 1 0; min-width: 0; padding: 8px 10px; }
-  .actbar .btn[data-shown] { flex: 2 1 auto; }   /* numara açılınca sığsın */
+  .actbar .btn { flex: 1 1 auto; min-width: 0; padding: 8px; gap: 6px; font-size: 0.9375rem; }
+  .actbar .btn:first-child { flex-grow: 2; }   /* birincil eylem (Ara; telefon gizliyse Mesaj) en geniş */
+  .actbar:has([data-shown]) .ic { display: none; }   /* numara açılınca 320 px'e de sığsın: simgeler çekilir */
   /* Tam ekran pencere açıkken çubuklar görünmez; bildirim balonu çubukların üstünde durur */
   body:has(.modal-back) .tabbar, body:has(.modal-back) .actbar { display: none; }
   .toast { bottom: calc(var(--tabbar-h, 0px) + var(--actbar-h, 0px) + env(safe-area-inset-bottom, 0px) + 12px); }
@@ -1020,35 +1022,32 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   .sc-head, .sc-safety { background: none; border: 0; border-radius: 0; padding: 0; }
   .sc-head { gap: 8px; margin-top: 12px; }
   .sc-head .eids-badge { margin: 0; justify-self: start; }
-  .key-facts { display: flex; flex-wrap: wrap; gap: 8px; }
-  .key-facts > div { flex: 1 1 auto; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  .key-facts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .key-facts > div { flex: 1 1 auto; padding: 8px 7px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
   .key-facts dt { color: var(--muted); font-size: 0.875rem; line-height: 1.3; }
-  .key-facts dd { font-weight: 700; line-height: 1.3; }
+  .key-facts dd { font-size: 0.9375rem; font-weight: 700; line-height: 1.3; }
 
   /* ── 3) Dokunma hedefleri: en az 44 × 44 px ── */
   .btn, .tab-btn, a.chip, button.chip, .link-btn, .link-ai, .main-nav a, .pager .btn, .home-more, .h-quick a,
   .launch-bar .btn, .po-bar button, .st-ph-bar button, .user-menu a, .user-menu button, .iv-tips summary { min-height: 44px; }
-  a.chip, button.chip, .home-more, .link-btn, .link-ai, .main-nav a { display: inline-flex; align-items: center; }
+  a.chip, button.chip, .home-more, .link-btn, .link-ai { display: inline-flex; align-items: center; }
   a.chip, button.chip { padding-inline: 14px; }
-  .main-nav a { display: flex; }
+  .main-nav a { display: flex; align-items: center; }
   .pager .btn, .tab-btn { min-width: 44px; }
   .icon-btn, .launch-bar .lb-x, .toast button { width: 44px; height: 44px; }
   .toast button { top: 0; right: 0; }
   .toast { padding-right: 48px; }
   .check-grid label, label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) { min-height: 44px; }
   /* Kalp düğmesi: görünen daire aynı boyda kalır, dokunma alanı 44 px olur */
-  .fav-btn, .home-card-fav { width: 44px; height: 44px; background: none; }
-  .fav-btn { right: 5px; bottom: 5px; }
-  .home-card-fav { top: 4px; right: 4px; }
-  .fav-btn::before, .home-card-fav::before { content: ""; position: absolute; z-index: -1; border-radius: 999px; }
-  .fav-btn::before { inset: 5px; background: var(--glass); }
-  .home-card-fav::before { inset: 4px; background: color-mix(in srgb, var(--surface) 90%, transparent); }
+  .fav-btn { width: 44px; height: 44px; right: 5px; bottom: 5px; background: none; }
+  .fav-btn::before { content: ""; position: absolute; z-index: -1; inset: 5px; border-radius: 999px; background: var(--glass); }
+  .card .thumb .fav-btn .ic { inset: 5px; width: 34px; height: 34px; }   /* .card .thumb svg kuralı kalbi düğmeye yayıyor: eski 34 px'te kalsın */
   /* Küçük resim üstündeki kaldırma düğmeleri: görünen boy küçük kalır, dokunma alanı çevresine taşar */
   .po-rm::after, .st-in button::after { content: ""; position: absolute; inset: -11px; }
 
   /* ── 4) Yazı ölçeği: gövde 16 · ikincil 14 · rozet 12 ── */
   small, label, .notice, .chip, button.chip, .breadcrumb, .stat-line, .card .meta, .card .loc,
-  .footer-legal, .footer-company, .copyright, .eids-badge, .eids-state, .eids-msg, .kf-hint, .lock-note,
+  .footer-legal, .footer-company, .copyright, .visitor-counter, .eids-badge, .eids-state, .eids-msg, .kf-hint, .lock-note,
   .seller-shop, .safety-box, .link-btn, .link-ai, .price-drop, .price-table th, .admin-table th, .stat-box span,
   .pick-col li.pick-empty, .convo-who, .convo-last, .convo-item small, .cmsg small, .verify-state,
   .src-chip, .state-chip, .es-cell span, .st-mode, .st-voice-note, .st-fact small, .st-ph figcaption, .st-ph figcaption em,

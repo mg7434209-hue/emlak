@@ -1690,7 +1690,7 @@ function keyFacts(l) {
   const has = (v) => v != null && v !== "" && v !== false;
   let f;
   if (l.segment === "vasita") {
-    f = [["Yıl", l.year], ["Kilometre", has(l.km) ? trNum(l.km) + " km" : null], ["Yakıt", l.fuel], ["Vites", l.gear]];
+    f = [["Yıl", l.year], ["Km", has(l.km) ? trNum(l.km) + " km" : null], ["Yakıt", l.fuel], ["Vites", l.gear]];
   } else {
     const m2 = l.m2 ? trNum(l.m2) + " m²" : null;
     if ((l.segment || "emlak") === "emlak" && ["arsa", "tarla", "bagbahce"].indexOf(l.kind) < 0) {

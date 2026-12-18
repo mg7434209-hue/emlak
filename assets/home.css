@@ -139,3 +139,15 @@ body[data-page="index"] main { display: block; }
   .h-search .btn { order: 3; flex: 1; }
   .h-tabs { gap: 16px; }
 }
+
+/* ── Telefon (≤ 760 px): dokunma hedefi ≥ 44 px · ikincil metin 14 px · rozet 12 px (kural style.css "TELEFON" bölümünde) ── */
+@media screen and (max-width: 760px) {
+  .home-card-title, .home-card-meta, .home-card-location, .home-card-old-price, .home-more, .h-quick { font-size: .875rem; }
+  .home-card-badge { font-size: .75rem; }
+  /* Örnek aramalar: satır yüksekliği 44 px; ayırıcı çizgi kısa kalsın diye kenarlık yerine sözde öğe */
+  .h-quick a { position: relative; display: inline-flex; align-items: center; min-height: 44px; border-left: none; }
+  .h-quick a + a::before { content: ""; position: absolute; left: 0; top: 13px; bottom: 13px; width: 1px; background: var(--border); }
+  /* Kalp: görünen daire aynı (36 px), dokunma alanı 44 px */
+  .home-card-fav { width: 44px; height: 44px; top: 4px; right: 4px; background: none; }
+  .home-card-fav::before { content: ""; position: absolute; z-index: -1; inset: 4px; border-radius: 50%; background: color-mix(in srgb, var(--surface) 90%, transparent); }
+}
