@@ -988,7 +988,15 @@ input.invalid, select.invalid, textarea.invalid { border-color: var(--over); out
 .yol-mini .yol-ic .ic { width: 12px; height: 12px; }
 /* Çizgi kartı (İlan Ver başı, gönderim sonrası ekranı): çizgi + sıradaki adım + hazırlık listesi */
 .yol-card { display: grid; gap: 14px; }
-.yol-card > h2 { font-size: 1.05rem; }
+.yol-more > summary { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; cursor: pointer; list-style: none; }
+.yol-more > summary::-webkit-details-marker { display: none; }
+.yol-more > summary h2 { font-size: 1.05rem; display: inline-flex; align-items: center; gap: 6px; }
+.yol-more > summary h2::before { content: ""; width: 0; height: 0; border: 5px solid transparent; border-left-color: currentColor; border-right-width: 0; transition: transform .15s; }
+.yol-more[open] > summary h2::before { transform: rotate(90deg); }
+.yol-sum { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.yol-sum small { color: var(--muted); font-size: .82rem; }
+.yol-more[open] .yol-sum { display: none; }
+.yol-more > .kf-hint { margin: 8px 0 14px; }
 .yol-next { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); min-width: 0; }
 .yol-next > b { display: flex; align-items: center; gap: 6px; }
 .yol-next p { font-size: .9rem; color: var(--muted); line-height: 1.45; }
@@ -1165,5 +1173,7 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   .yol:not(.yol-mini) .yol-ic { width: 28px; height: 28px; }
   .yol:not(.yol-mini) .yol-t { display: flex; flex: 1; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 0.875rem; }
   .my-row { grid-template-columns: 88px minmax(0, 1fr); gap: 12px; padding: 12px; }
-  .prep > summary { min-height: 44px; display: flex; align-items: center; }
+  .prep > summary { padding-block: 11px; }
+  .yol-more > summary { min-height: 44px; }
+  .yol-sum small { font-size: 0.875rem; }
 }

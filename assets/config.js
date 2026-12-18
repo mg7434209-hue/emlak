@@ -1098,9 +1098,9 @@ EMLAK.config = {
         hint: "İlandaki bir bilgi EİDS tarafından kabul edilmedi. Düzeltip kaydedin; sorgu yeniden yapılır." },
       SURESI_DOLDU: { family: "sizde", label: "Süresi doldu", action: "yenile",
         hint: "İlanın yayın süresi bitti. Yenilerseniz EİDS yetki sorgusu yeniden yapılır." },
-      REDDEDILDI: { family: "durdu", label: "Yetki bulunamadı", action: "sorgu", owner: true,
+      REDDEDILDI: { family: "durdu", label: "Yetki bulunamadı", action: "tekrar", owner: true,
         hint: "EİDS bu ilan için adınıza kayıtlı bir ilan yetkisi bulamadı. İlan silinmedi; yetki verildikten sonra yeniden sorgulayabilirsiniz." },
-      YETKI_DUSTU: { family: "durdu", label: "Yetki sona erdi", action: "sorgu", owner: true,
+      YETKI_DUSTU: { family: "durdu", label: "Yetki sona erdi", action: "tekrar", owner: true,
         hint: "Bu ilan için EİDS yetkisinin sona erdiği bildirildi. Yetki yeniden verilirse yeniden sorgulayabilirsiniz." },
       KALDIRILDI: { family: "durdu", label: "Yayından kaldırıldı", action: "yardim",
         hint: "Bu ilan yönetim tarafından yayından kaldırıldı. Nedenini öğrenmek için bize yazın." },
@@ -1114,7 +1114,7 @@ EMLAK.config = {
         hint: "Bu kategoride ilan yayını şimdilik kapalıdır; ilanınız taslak olarak kaydedilir." },
     },
     actions: {             // eylem → düğme metni
-      telefon: "Telefonu doğrula", kimlik: "e-Devlet ile doğrula", sorgu: "Yeniden sorgula", yenile: "İlanı yenile",
+      telefon: "Telefonu doğrula", kimlik: "e-Devlet ile doğrula", sorgu: "Yetki sorgusunu başlat", tekrar: "Yeniden sorgula", yenile: "İlanı yenile",
       duzelt: "Bilgiyi düzelt", yardim: "Yardım ve İletişim",
     },
     // İlan Ver'in başındaki HAZIRLIK listesi (üç madde). `auto` olan madde üyenin gerçek durumundan işaretlenir;

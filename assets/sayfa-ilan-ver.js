@@ -9,7 +9,7 @@
     C, D, AI, A, $, $$, fmt, priceSuffix, adminToken, safePhoto, esc, UI, safeJson, eidsStart, normPhone, LAND,
     floorPosOf, renderKindFields, collectKindFields, fillKindSelect, UPC, UP_MAX, UP_TYPES, UP_LABEL, UP_MAX_MB,
     photoAccept, photoRuleText, addPhotoFiles, fillCitySelect, fillDistrictSelect, siteStatus, listingState, stateChipHTML,
-    journeySteps, journeyHTML, createOtp, openOwnerNote, ilanDraft
+    journeySteps, journeyHTML, journeySummary, createOtp, openOwnerNote, ilanDraft
   } = EMLAK.app;
   const EJ = C.eids || {};
 
@@ -145,6 +145,7 @@
     let site = {};               // /api/site/status
     let sentListing = null;      // ilan gönderildikten sonra: 4. adım ekranı bu ilanın durumunu gösterir
     let prepOpen = null;         // hazırlık listesi açık mı (null = ilk çizimde duruma göre)
+    let yolOpen = null;          // çizgi ayrıntısı açık mı
     const otp = createOtp({ onVerified: () => { syncEidsInfo(); if (sentListing) renderDone(); else renderYol(); } });
     const phoneHTML = (u) => ((u.phone && u.phone.display)
       ? `<p class="verify-val">${EMLAK.icon("phone")} ${esc(u.phone.display)}</p><div id="otpHost"></div>`
@@ -153,7 +154,7 @@
     function renderYol() {
       const wrap = $("#yolWrap"), card = $("#yolCard");
       const u = A.user();
-      if (!wrap || !card || !D.hasServer() || !u || sentListing) { if (wrap) wrap.hidden = true; return; }
+      if (!wrap || !card || !D.hasServer() || !u || sentListing) { if (wrap) wrap.hidden = true; if (card) card.innerHTML = ""; return; }
       wrap.hidden = false;
       const locked = site.publishEnabled === false;
       const steps = journeySteps({ user: u, publishEnabled: site.publishEnabled });
@@ -169,11 +170,11 @@
           <div class="verify-act"><button class="btn sm" id="yolEids" type="button"${vknMissing(u) ? " disabled" : ""}>${EMLAK.icon("shield")} e-Devlet ile doğrula</button>
             <a href="eids.html" target="_blank" rel="noopener">Nasıl çalışır?</a></div>
           <p class="notice" id="yolEidsOut" role="status" hidden></p>`;
-      } else {
-        next = `<b>${EMLAK.icon("check")} Hesabınız hazır</b>
-          <p>İlan bilgilerini girin. İlanı gönderdiğinizde EİDS yetki sorgusu kendiliğinden yapılır; sonuç olumluysa ilan yayına girer.</p>`;
-      }
-      if (prepOpen == null) prepOpen = !(u.phoneVerified === true && u.eids && u.eids.verified === true);
+      } else next = "";                          // hesap hazır: sıradaki adım ilan bilgileridir (form aşağıda), ayrı kutu gerekmez
+      const ready = u.phoneVerified === true && !!(u.eids && u.eids.verified === true);
+      if (prepOpen == null) prepOpen = !ready;
+      // Dar ekranda hesabı hazır üyede çizgi tek satıra kapanır (stüdyo ilk ekranda kalsın); dokununca açılır
+      if (yolOpen == null) yolOpen = !ready || !window.matchMedia("(max-width: 760px)").matches;
       const prep = (EJ.prep || []).map((it) => {
         const done = it.auto === "phone" ? u.phoneVerified === true : null;      // null: üyenin kendi kontrolü (işaretli GÖSTERİLMEZ)
         return `<li class="${done ? "is-done" : ""}">${EMLAK.icon(done ? "check" : done === false ? "next" : "dot")}
@@ -181,11 +182,14 @@
             ${it.hint ? `<small>${esc(it.hint)}</small>` : ""}
             ${it.key === "malik" ? '<div class="verify-act"><button class="btn ghost sm" data-owner-note type="button">Malike gönderilecek iletiyi hazırla</button> <a href="eids.html" target="_blank" rel="noopener">İzin nasıl verilir?</a></div>' : ""}</div></li>`;
       }).join("");
-      card.innerHTML = `<h2>Yayın yolculuğu</h2>
-        <p class="kf-hint">İlan bu beş adım tamamlanınca yayına girer. İlk iki adım hesabınız içindir ve bir kez yapılır.${locked ? " İlan yayınlama şu an kapalı: son iki adım yayın açıldığında yapılır." : ""}</p>
-        ${journeyHTML(steps)}
-        <div class="yol-next" id="yolNext">${next}</div>
+      card.innerHTML = `<details class="yol-more" id="yolMore"${yolOpen ? " open" : ""}>
+          <summary><h2>Yayın yolculuğu</h2><span class="yol-sum">${journeyHTML(steps, { compact: true })} <small>${esc(journeySummary(steps))}</small></span></summary>
+          <p class="kf-hint">İlan bu beş adım tamamlanınca yayına girer. İlk iki adım hesabınız içindir ve bir kez yapılır.${locked ? " İlan yayınlama şu an kapalı: son iki adım yayın açıldığında yapılır." : ""}${ready ? " Hesabınız hazır: ilan bilgilerini girin; gönderdiğinizde EİDS yetki sorgusu kendiliğinden yapılır." : ""}</p>
+          ${journeyHTML(steps)}
+        </details>
+        ${next ? `<div class="yol-next" id="yolNext">${next}</div>` : ""}
         <details class="prep" id="prepBox"${prepOpen ? " open" : ""}><summary>Başlamadan önce hazır olsun</summary><ul class="prep-list">${prep}</ul></details>`;
+      const ym = $("#yolMore"); ym.addEventListener("toggle", () => { yolOpen = ym.open; });
       if ($("#otpHost")) otp.mount($("#otpHost"));
       const eb = $("#yolEids"); if (eb) eb.addEventListener("click", () => goEids($("#yolEidsOut"), eb));
       const pb = $("#prepBox"); pb.addEventListener("toggle", () => { prepOpen = pb.open; });
@@ -834,7 +838,7 @@
       const setMode = () => {
         $("#stMode").textContent = stVision
           ? "Görsel AI açık: fotoğraflar ayrıca yapay zekâyla incelenir"
-          : "Analiz tarayıcınızda yapılır; fotoğraflarınız siz yayınlayana dek hiçbir yere gönderilmez.";
+          : "Analiz tarayıcınızda yapılır; fotoğraflarınız siz ilanı gönderene dek hiçbir yere gönderilmez.";
       };
       setMode();
       if (D.hasServer()) {

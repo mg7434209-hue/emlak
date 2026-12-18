@@ -11,6 +11,9 @@
  *  8) Telefon (390×844): ilan detayında fiyat ilk ekranda ve sıra doğru, iletişim çubuğu (Ara / WhatsApp / Mesaj; telefon gizliyse
  *     yalnız Mesaj; kendi ilanında ve önizlemede yok), alt sekme çubuğu (yönetim ve ilan-ver'de yok), 1280 px'te ikisi de görünmez
  *  9) Telefon dokunma hedefleri: ana sayfa, ilanlar, ilan detayı, hesabım — listedeki hiçbir öğe 44 px'in altında değil; 12 px altı yazı yok
+ * 10) Yayın yolculuğu: YENİ üye İlan Ver'de telefonu sayfadan ayrılmadan doğrular, e-Devlet'e (mock) gidip formu bozulmadan geri bulur,
+ *     ilanı gönderir ve doğru durum ailesi çipini görür; "gönderildi" ≠ "yayında"; durum → aile eşlemesi (her durum) ve beş adımlık çizgi;
+ *     Hesabım › İlanlarım satırı (aile çipi + tek birincil eylem), malik yönergesi (WhatsApp + eids.html ile aynı adımlar), bildirim gruplama
  */
 "use strict";
 let chromium;
@@ -46,7 +49,7 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
       const ctx = await browser.newContext({ viewport: { width: (opts && opts.w) || 1280, height: (opts && opts.h) || 900 }, acceptDownloads: true });
       await ctx.addInitScript((o) => { try { localStorage.setItem("emlakai.launchBarClosed", "1"); if (o.theme) localStorage.setItem("emlakai.theme", o.theme);
         if (o.session && !localStorage.getItem("emlakai.session")) localStorage.setItem("emlakai.session", o.session); if (o.admin) localStorage.setItem("emlakai.adminToken", o.admin); } catch (e) { /* */ } },
-      { theme: opts && opts.theme, session: opts && opts.user ? JSON.stringify({ token: reg.token, user: reg.user }) : "", admin: opts && opts.admin ? admTok : "" });
+      { theme: opts && opts.theme, session: opts && opts.sess ? JSON.stringify(opts.sess) : opts && opts.user ? JSON.stringify({ token: reg.token, user: reg.user }) : "", admin: opts && opts.admin ? admTok : "" });
       const pg = await ctx.newPage();
       pg.__errs = [];
       pg.on("pageerror", (e) => pg.__errs.push(String(e)));
@@ -229,6 +232,198 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
         assert.deepStrictEqual(pg.__errs, []);
         await ctx.close();
       }
+    });
+
+    // ── Yayın yolculuğu: beş adımlık çizgi, durum aileleri, İlan Ver'de yerinde doğrulama, e-Devlet dönüşü ──
+    // (Telefon paketinden SONRA çalışır: buradaki yayındaki ilanlar ilan detayındaki "benzer ilanlar" kartına girer.)
+    const yol = (pg, root) => pg.evaluate((root) => [...document.querySelectorAll(root + " .yol:not(.yol-mini) .yol-s")].map((e) => e.dataset.step + ":" + e.className.replace("yol-s is-", "")), root);
+    const fillForm = async (pg, no, title) => {
+      await pg.click("#stSkip"); await sleep(250);
+      await pg.click('#wzSeg li[data-v="emlak"]'); await pg.click("#wzGroup li >> nth=0"); await pg.click('#wzKind li[data-v="daire"]'); await pg.click('#wzCat li[data-v="satilik"]'); await pg.click("#wzGo"); await sleep(450);
+      await pg.selectOption("#pCity", "İzmir"); await pg.selectOption("#pDistrict", "Konak"); await pg.fill("#pPrice", "4250000"); await pg.fill("#pM2", "120"); await pg.selectOption("#pRooms", "3+1");
+      await pg.fill("#kf_tasinmazNo", no); await pg.fill("#pTitle", title); await pg.selectOption("#pSellerType", "ofis"); await pg.fill("#pLicense", "0700123");
+      await pg.check("#featBoxes input >> nth=1"); await sleep(700);   // taslak 0,5 sn sonra yazılır
+    };
+    const sendForm = async (pg, state) => {
+      await pg.click("#toPreview"); await sleep(400); await pg.click("#publishBtn");
+      await pg.waitForSelector(`#ivDoneState[data-state="${state}"]`, { timeout: 15000 });
+      return pg.evaluate(() => ({ h2: document.querySelector("#ivDoneBody h2").textContent, chip: document.querySelector("#ivDoneBody .state-chip").className + "|" + document.querySelector("#ivDoneBody .state-chip").textContent.trim(),
+        step4: [...document.querySelectorAll("#ivSteps li")].map((li) => li.textContent.trim() + (li.classList.contains("on") ? "*" : "")), text: document.querySelector("#ivDoneBody").innerText }));
+    };
+    // yeni bileşenlerin dokunma hedefi (≥ 44 px) ve yazı ölçeği (≥ 12 px): kök öğenin içinde ölç
+    const tapIn = (pg, root) => pg.evaluate(({ TAP, root }) => {
+      const host = document.querySelector(root); if (!host) return { n: 0, small: ["kök yok"], tiny: [] };
+      const vis = (e) => { const r = e.getBoundingClientRect(); const st = getComputedStyle(e); return r.width > 0 && r.height > 0 && st.visibility !== "hidden" && st.display !== "none"; };
+      const name = (e) => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className ? "." + e.className.trim().split(/\s+/).join(".") : "");
+      const els = [...host.querySelectorAll(TAP)].filter(vis);
+      return { n: els.length, small: els.filter((e) => { const r = e.getBoundingClientRect(); return r.width < 43.5 || r.height < 43.5; }).map((e) => { const r = e.getBoundingClientRect(); return name(e) + " " + Math.round(r.width) + "×" + Math.round(r.height); }),
+        tiny: [...host.querySelectorAll("*")].filter((e) => vis(e) && !e.closest("svg") && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 11.95).map(name) };
+    }, { TAP, root });
+    const reg2 = await post("api/auth/register", { name: "Yolculuk Üye", email: "yol" + Date.now() + "@ex.com", phone: "05367778899", password: "Sifre12345!", consent: true, userType: "emlak_isletmesi" }, { "X-Forwarded-For": "4.4.4.7" });
+    await t("yayın yolculuğu (390 px): yeni üye İlan Ver'de telefonu doğrular, e-Devlet'ten forma geri döner, gönderir; çip 'Yayında'", async () => {
+      const { ctx, pg } = await newCtx({ w: 390, h: 844, sess: { token: reg2.token, user: reg2.user } });
+      await pg.goto(BASE + "ilan-ver.html", { waitUntil: "load" }); await sleep(800);
+      assert.deepStrictEqual(await yol(pg, "#yolCard"), ["telefon:now", "kimlik:wait", "bilgi:wait", "sorgu:wait", "yayin:wait"], "yeni üyede çizgi");
+      assert.deepStrictEqual(await pg.locator("#ivSteps li span").allInnerTexts(), ["Kategori", "İlan Detayları", "Önizleme", "Gönderildi"], "4. adım 'Gönderildi' olmalı");
+      assert.strictEqual(await pg.locator("#prepBox .prep-list li").count(), 3, "hazırlık listesi üç madde");
+      assert.strictEqual(await pg.locator("#prepBox .prep-list li.is-done").count(), 0, "doğrulanmamış telefon 'tamam' görünüyor");
+      // her adımda simge + sözcük (renk tek başına anlam taşımaz)
+      assert.ok(await pg.evaluate(() => [...document.querySelectorAll("#yolCard .yol:not(.yol-mini) .yol-s")].every((li) => li.querySelector("svg.ic") && li.querySelector("b").textContent.trim() && li.querySelector("em").textContent.trim())), "adımda simge ya da sözcük eksik");
+      // 1) telefon: SAYFADAN AYRILMADAN
+      await pg.click("#otpSend"); await sleep(600);
+      let tp = await tapIn(pg, "#yolCard");
+      assert.ok(tp.n >= 5, "çizgi kartında ölçülecek öğe yok"); assert.deepStrictEqual([tp.small, tp.tiny], [[], []], "çizgi kartı: 44 px altı hedef / 12 px altı yazı");
+      const code = ((await pg.locator("#otpDev").innerText()).match(/\d{6}/) || [])[0]; assert.ok(code, "test kodu görünmedi");
+      await pg.fill("#otpCode", code); await pg.click("#otpVerify"); await sleep(800);
+      assert.ok(/ilan-ver\.html$/.test(pg.url()), "telefon doğrulaması sayfadan ayırdı");
+      assert.deepStrictEqual(await yol(pg, "#yolCard"), ["telefon:done", "kimlik:now", "bilgi:wait", "sorgu:wait", "yayin:wait"], "telefon sonrası çizgi");
+      assert.strictEqual(await pg.locator("#prepBox .prep-list li.is-done").count(), 1, "telefon maddesi işaretlenmedi");
+      // 2) form doldurulur; e-Devlet'e formun içinden gidilir, dönüşte form aynen durur
+      await fillForm(pg, "104000777", "Yolculuk deneme dairesi");
+      assert.ok(await pg.locator("#warnEids").isVisible(), "formda e-Devlet düğmesi yok");
+      const draft = await pg.evaluate(() => JSON.parse(localStorage.getItem("emlakai.ilanDraft") || "null"));
+      assert.ok(draft && draft.form.kf.tasinmazNo === "104000777" && !JSON.stringify(draft).includes("data:image"), "taslak yazılmadı ya da fotoğraf taşıyor");
+      await Promise.all([pg.waitForURL(/ilan-ver\.html$/, { timeout: 10000 }), pg.click("#warnEids")]); await sleep(1200);
+      const f = await pg.evaluate(() => ({ open: document.querySelector("#ilanVerForm").style.display !== "none", city: document.querySelector("#pCity").value, dist: document.querySelector("#pDistrict").value,
+        price: document.querySelector("#pPrice").value, m2: document.querySelector("#pM2").value, rooms: document.querySelector("#pRooms").value, no: document.querySelector("#kf_tasinmazNo").value,
+        title: document.querySelector("#pTitle").value, st: document.querySelector("#pSellerType").value, lic: document.querySelector("#pLicense").value,
+        feats: document.querySelectorAll("#featBoxes input:checked").length, note: document.querySelector("#ivError").innerText, warnHidden: document.querySelector("#eidsUserWarn").hidden,
+        mark: JSON.parse(localStorage.getItem("emlakai.ilanDraft") || "{}").eidsAt }));
+      assert.deepStrictEqual([f.open, f.city, f.dist, f.price, f.m2, f.rooms, f.no, f.title, f.st, f.lic, f.feats], [true, "İzmir", "Konak", "4250000", "120", "3+1", "104000777", "Yolculuk deneme dairesi", "ofis", "0700123", 1], "form e-Devlet dönüşünde bozuldu");
+      assert.ok(/kimlik doğrulamanız tamamlandı/i.test(f.note) && f.warnHidden && f.mark === 0, "dönüş iletisi / uyarı / tek kullanımlık işaret: " + JSON.stringify(f));
+      assert.deepStrictEqual(await pg.evaluate(() => [...document.querySelectorAll("#yolCard .yol:not(.yol-mini) .yol-s")].map((e) => e.className.replace("yol-s is-", ""))), ["done", "done", "now", "wait", "wait"], "e-Devlet sonrası çizgi ilerlemedi");
+      assert.deepStrictEqual((await ctx.cookies()).map((c) => c.name), [], "e-Devlet dönüşünden sonra çerez kaldı");
+      assert.strictEqual(await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, "390 px yatay taşma");
+      // 3) gönder → çip
+      const d = await sendForm(pg, "YAYINDA");
+      assert.strictEqual(d.h2, "İlanınız yayında"); assert.strictEqual(d.chip, "state-chip st-tamam|Yayında");
+      assert.strictEqual(d.step4[3], "4Gönderildi*");
+      assert.deepStrictEqual(await yol(pg, "#ivDoneBody"), ["telefon:done", "kimlik:done", "bilgi:done", "sorgu:done", "yayin:done"]);
+      assert.strictEqual(await pg.evaluate(() => localStorage.getItem("emlakai.ilanDraft")), null, "gönderilen ilanın taslağı silinmedi");
+      assert.strictEqual(await pg.locator("#tabBar").count(), 0, "ilan-ver'de alt sekme çubuğu olmamalı");
+      tp = await tapIn(pg, "#ivDone");
+      assert.deepStrictEqual([tp.small, tp.tiny], [[], []], "gönderim sonrası ekranı: 44 px altı hedef / 12 px altı yazı");
+      assert.strictEqual(await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, "gönderim sonrası ekranı 390 px yatay taşma");
+      assert.deepStrictEqual(pg.__errs, []);
+      await ctx.close();
+    });
+
+    await t("yayın yolculuğu: 'gönderildi' ≠ 'yayında' (sorgu sürerken 'EİDS sorgusunda'), ret 'Yetki bulunamadı' + malik yönergesi; yarım kalan taslak bandı", async () => {
+      const { ctx, pg } = await newCtx({ sess: { token: reg2.token, user: reg2.user } });
+      await pg.goto(BASE + "ilan-ver.html", { waitUntil: "load" }); await sleep(800);
+      await fillForm(pg, "9990012", "Sorgusu süren daire");                        // mock: hep HTTP 500 → sorgu beklemede kalır
+      let d = await sendForm(pg, "EIDS_BEKLIYOR");
+      assert.strictEqual(d.h2, "İlanınız gönderildi"); assert.strictEqual(d.chip, "state-chip st-sirada|EİDS sorgusunda");
+      assert.ok(/Henüz yayında değil/.test(d.text) && !/İlanınız yayında/.test(d.text), "gönderilen ilan yayında gibi anlatılıyor");
+      assert.deepStrictEqual(await yol(pg, "#ivDoneBody"), ["telefon:done", "kimlik:done", "bilgi:done", "sorgu:busy", "yayin:wait"]);
+      await pg.goto(BASE + "ilan-ver.html", { waitUntil: "load" }); await sleep(700);
+      await fillForm(pg, "9990004", "Yetkisi olmayan daire");                       // mock: ERR-004
+      // yarım bırakıp yeniden açınca: taslak kendiliğinden açılmaz, bant sorar
+      await pg.goto(BASE + "ilan-ver.html", { waitUntil: "load" }); await sleep(700);
+      assert.ok(await pg.locator("#draftBar").isVisible() && /Satılık Daire/.test(await pg.locator("#draftBar").innerText()), "yarım kalan ilan bandı yok");
+      assert.ok(!(await pg.locator("#ilanVerForm").isVisible()), "taslak sormadan açıldı");
+      await pg.click("#draftGo"); await sleep(500);
+      assert.strictEqual(await pg.locator("#kf_tasinmazNo").inputValue(), "9990004");
+      d = await sendForm(pg, "REDDEDILDI");
+      assert.strictEqual(d.h2, "İlanınız gönderildi"); assert.strictEqual(d.chip, "state-chip st-durdu|Yetki bulunamadı");
+      assert.ok(/ERR-004/.test(d.text), "sunucunun verdiği neden gösterilmiyor");
+      assert.deepStrictEqual((await yol(pg, "#ivDoneBody")).slice(3), ["sorgu:stop", "yayin:wait"]);
+      // malik yönergesi: tek dokunuşla WhatsApp + kopyala; adımlar eids.html ile aynı metin
+      await pg.click("#ivDoneOwner"); await sleep(300);
+      const note = await pg.evaluate(() => ({ href: document.querySelector("#onWa").href, text: document.querySelector("#onText").value, steps: EMLAK.config.eids.ownerNote.steps, copy: !!document.querySelector("#onCopy") }));
+      assert.ok(note.href.startsWith("https://wa.me/?text=") && decodeURIComponent(note.href.split("text=")[1]) === note.text && note.copy, "WhatsApp bağlantısı / kopyala düğmesi");
+      assert.ok(note.steps.every((x) => note.text.includes(x)) && note.text.includes("0700123") && /eids\.html/.test(note.text), "ileti adımları / yetki belge no / rehber bağlantısı");
+      const guide = (await (await fetch(BASE + "eids.html")).text()).replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+      const norm = (x) => x.replace(/[“”"’'.;,()]/g, "").replace(/\s+/g, " ").toLocaleLowerCase("tr-TR");
+      for (const key of ["EİDS Taşınmaz İlanı Yayınlama İzni İşlemleri", "İlan Yayınlama İzni Ver", "Devam Et", "Yetki Belgesi Numarası", "Sorgula", "tapuda işlem yapma yetkisi vermez"]) {
+        assert.ok(norm(note.text).includes(norm(key)) && norm(guide).includes(norm(key)), "ileti ile eids.html ayrışmış: " + key);
+      }
+      await pg.keyboard.press("Escape"); await sleep(150);
+      assert.strictEqual(await pg.locator("#ownerNote").count(), 0, "pencere Esc ile kapanmadı");
+      assert.deepStrictEqual(pg.__errs, []);
+      await ctx.close();
+    });
+
+    await t("durum → aile eşlemesi: sunucunun her durumu + kilit/taslak; tek sonraki adım üyenin eksiğine döner; çerez sayfası taslak süresini doğru yazar", async () => {
+      const { ctx, pg } = await newCtx({ user: true });
+      await pg.goto(BASE + "eids.html", { waitUntil: "load" }); await sleep(300);
+      const r = await pg.evaluate(() => {
+        const LS = EMLAK.app.listingState, E = EMLAK.config.eids;
+        const full = { phoneVerified: true, eids: { verified: true } }, none = { phoneVerified: false, eids: { verified: false } }, phone = { phoneVerified: true, eids: { verified: false } };
+        const L = (status, state, x) => Object.assign({ id: "EA1", segment: "emlak", status, seller: { type: "ofis", license: "0700123" }, eidsCheck: state ? { state, message: "NEDEN" } : null }, x || {});
+        const row = (l, ctx) => { const s = LS(l, Object.assign({ user: full, publishEnabled: true }, ctx || {})); return [s.key, s.family, s.label, s.action, s.owner].join("|"); };
+        return {
+          map: {
+            ONAYLI_active: row(L("active", "ONAYLI")), EIDS_BEKLIYOR: row(L("pending", "EIDS_BEKLIYOR")), hold: row(L("pending", "EIDS_BEKLIYOR", { eidsCheck: { state: "EIDS_BEKLIYOR", hold: "admin" } })),
+            KULLANICI_KODU_GEREKLI: row(L("pending", "KULLANICI_KODU_GEREKLI"), { user: phone }), HATALI_ALAN: row(L("pending", "HATALI_ALAN")),
+            SURESI_DOLDU: row(L("rejected", "SURESI_DOLDU")), REDDEDILDI: row(L("rejected", "REDDEDILDI")), YETKI_DUSTU: row(L("rejected", "YETKI_DUSTU")),
+            DOGRULAMA_GEREKLI: row(L("pending", "DOGRULAMA_GEREKLI")), yok: row(L("pending", null)), kaldirildi: row(L("rejected", "ONAYLI")), sikayet: row(L("pending", "ONAYLI", { reported: true })),
+            kilit: row(L("pending", null), { publishEnabled: false }), diger: row(L("pending", null, { segment: "diger" })),
+            redSahibinden: row(L("rejected", "REDDEDILDI", { seller: { type: "sahibinden" } })), redArac: row(L("rejected", "REDDEDILDI", { segment: "vasita" })),
+          },
+          // sorgu gerektiren adım: telefon yoksa önce telefon, kimlik yoksa önce e-Devlet; kilit kapalıyken sunulmaz
+          need: [row(L("rejected", "SURESI_DOLDU"), { user: none }), row(L("rejected", "SURESI_DOLDU"), { user: phone }), row(L("rejected", "REDDEDILDI"), { publishEnabled: false }), row(L("pending", "KULLANICI_KODU_GEREKLI"))],
+          text: [LS(L("rejected", "REDDEDILDI"), { user: full }).text, LS(L("pending", null), { user: full, publishEnabled: false }).text],
+          families: Object.values(E.states).every((d) => EMLAK.chip(d.family, d.label).includes("svg") && d.label && (d.action === null || E.actions[d.action])),
+          server: ["EIDS_BEKLIYOR", "REDDEDILDI", "KULLANICI_KODU_GEREKLI", "HATALI_ALAN", "SURESI_DOLDU", "YETKI_DUSTU", "DOGRULAMA_GEREKLI"].every((k) => E.states[k]),
+          steps: [EMLAK.app.journeySteps({ user: none }), EMLAK.app.journeySteps({ user: full, listing: L("pending", "HATALI_ALAN") }), EMLAK.app.journeySteps({ user: none, listing: L("active", "ONAYLI") }),
+            EMLAK.app.journeySteps({ user: full, publishEnabled: false }), EMLAK.app.journeySteps({ user: full, listing: L("rejected", "ONAYLI") })].map((a) => a.map((x) => x.status).join(",")),
+          words: EMLAK.app.journeySteps({ user: none }).every((x) => x.icon && EMLAK.ICONS[x.icon] && x.word), n: E.journey.length, days: E.draftDays,
+        };
+      });
+      assert.deepStrictEqual(r.map, {
+        ONAYLI_active: "YAYINDA|tamam|Yayında||false", EIDS_BEKLIYOR: "EIDS_BEKLIYOR|sirada|EİDS sorgusunda||false", hold: "EIDS_BEKLIYOR|sirada|EİDS sorgusunda||false",
+        KULLANICI_KODU_GEREKLI: "KULLANICI_KODU_GEREKLI|sizde|e-Devlet doğrulaması gerekli|kimlik|false", HATALI_ALAN: "HATALI_ALAN|sizde|Bilgiyi düzeltin|duzelt|false",
+        SURESI_DOLDU: "SURESI_DOLDU|sizde|Süresi doldu|yenile|false", REDDEDILDI: "REDDEDILDI|durdu|Yetki bulunamadı|tekrar|true", YETKI_DUSTU: "YETKI_DUSTU|durdu|Yetki sona erdi|tekrar|true",
+        DOGRULAMA_GEREKLI: "DOGRULAMA_GEREKLI|sizde|Yeniden doğrulama gerekli|sorgu|false", yok: "SORGU_GEREKLI|sizde|Yetki sorgusu yapılmadı|sorgu|false",
+        kaldirildi: "KALDIRILDI|durdu|Yayından kaldırıldı|yardim|false", sikayet: "INCELEMEDE|sirada|İncelemede||false",
+        kilit: "TASLAK_KILIT|sirada|Taslak||false", diger: "TASLAK_DIGER|sirada|Taslak||false",
+        redSahibinden: "REDDEDILDI|durdu|Yetki bulunamadı|tekrar|false", redArac: "REDDEDILDI|durdu|Yetki bulunamadı|tekrar|false",
+      });
+      assert.deepStrictEqual(r.need, ["SURESI_DOLDU|sizde|Süresi doldu|telefon|false", "SURESI_DOLDU|sizde|Süresi doldu|kimlik|false", "REDDEDILDI|durdu|Yetki bulunamadı||true", "SORGU_GEREKLI|sizde|Yetki sorgusu yapılmadı|sorgu|false"]);
+      assert.strictEqual(r.text[0], "NEDEN", "sunucunun verdiği neden öncelikli değil"); assert.ok(/kapalı/.test(r.text[1]) && !/\d/.test(r.text[1]), "kilit metni tarih/süre sözü veriyor");
+      assert.ok(r.families && r.server && r.words && r.n === 5, JSON.stringify([r.families, r.server, r.words, r.n]));
+      assert.deepStrictEqual(r.steps, ["now,wait,wait,wait,wait", "done,done,now,wait,wait", "done,done,done,done,done", "done,done,now,off,off", "done,done,done,done,stop"]);
+      const cerez = (await (await fetch(BASE + "cerez-politikasi.html")).text());
+      assert.ok(cerez.includes("emlakai.ilanDraft") && cerez.includes("en geç " + r.days + " gün sonra silinir"), "çerez sayfasında taslak anahtarı / süresi");
+      await ctx.close();
+    });
+
+    await t("Hesabım › İlanlarım: satırda aile çipi + tek birincil eylem + başarım; 'Yeniden sorgula'; aynı bildirim ×2; Doğrulamalar'da çizgi", async () => {
+      const R2 = { "X-User-Token": reg2.token };
+      const { ctx, pg } = await newCtx({ sess: { token: reg2.token, user: reg2.user } });
+      await pg.goto(BASE + "hesap.html", { waitUntil: "load" }); await sleep(900);
+      const rows = await pg.evaluate(() => Object.fromEntries([...document.querySelectorAll("#myList .my-row")].map((r) => [r.dataset.state, {
+        chip: r.querySelector(".state-chip").className.replace("state-chip ", "") + "|" + r.querySelector(".state-chip").textContent.trim(),
+        primary: [...r.querySelectorAll(".my-acts > .btn:not(.ghost)")].map((b) => b.textContent.trim()), thumb: !!r.querySelector(".my-thumb svg, .my-thumb img"),
+        perf: r.querySelector(".my-perf").textContent.replace(/\s+/g, " ").trim(), mini: r.querySelectorAll(".yol-mini .yol-s").length, owner: !!r.querySelector("[data-owner]") }])));
+      assert.deepStrictEqual(Object.keys(rows).sort(), ["EIDS_BEKLIYOR", "REDDEDILDI", "YAYINDA"]);
+      assert.deepStrictEqual([rows.YAYINDA.chip, rows.YAYINDA.primary], ["st-tamam|Yayında", []]);
+      assert.deepStrictEqual([rows.EIDS_BEKLIYOR.chip, rows.EIDS_BEKLIYOR.primary], ["st-sirada|EİDS sorgusunda", []]);
+      assert.deepStrictEqual([rows.REDDEDILDI.chip, rows.REDDEDILDI.primary, rows.REDDEDILDI.owner], ["st-durdu|Yetki bulunamadı", ["Yeniden sorgula"], true]);
+      assert.ok(Object.values(rows).every((x) => x.thumb && x.mini === 5 && /0 görüntülenme/.test(x.perf) && /0 mesaj/.test(x.perf) && !/favori/.test(x.perf)), "görsel / mini çizgi / başarım (favori sayısı sunucuda yoksa yazılmaz): " + JSON.stringify(rows));
+      assert.strictEqual(await pg.locator("#myList .my-row .my-acts > .btn:not(.ghost)").count(), 1, "birden çok birincil eylem");
+      // yeniden sorgula → aynı ret bildirimi ikinci kez gelir → tek satırda ×2
+      await pg.click('#myList .my-row[data-state="REDDEDILDI"] [data-act="tekrar"]');
+      await pg.waitForFunction(() => /sorgusu başlatıldı/.test((document.querySelector("#myOut") || {}).textContent || ""), null, { timeout: 8000 });
+      for (let i = 0; i < 40; i++) { const n = (await (await fetch(BASE + "api/my/notifications", { headers: R2 })).json()).notifications.filter((x) => x.type === "eids_red").length; if (n >= 2) break; await sleep(150); }
+      await pg.goto(BASE + "hesap.html", { waitUntil: "load" }); await sleep(900);
+      const nt = await pg.evaluate(() => [...document.querySelectorAll("#notifBox .notif-item")].map((p) => p.querySelector("b").textContent + (p.querySelector(".notif-x") ? p.querySelector(".notif-x").textContent : "")));
+      assert.ok(nt.includes("İlan reddedildi×2") && nt.filter((x) => /^İlan reddedildi/.test(x)).length === 1, "aynı bildirim gruplanmadı: " + nt);
+      await pg.click('#myTabs [data-tab="profile"]'); await sleep(250);
+      assert.deepStrictEqual(await yol(pg, "#vfLine"), ["telefon:done", "kimlik:done", "bilgi:now", "sorgu:wait", "yayin:wait"]);
+      assert.deepStrictEqual(pg.__errs, []);
+      await ctx.close();
+      // e-Devlet Hesabım'dan başlatıldıysa dönüş Hesabım'da kalır (forma yönlendirme yalnız İlan Ver'den gidildiyse); hata dönüşünde taslak bağlantısı
+      const two = await newCtx({ sess: { token: reg2.token, user: reg2.user } });
+      await two.pg.goto(BASE + "hesap.html?eids=ok", { waitUntil: "load" }); await sleep(700);
+      assert.ok(/hesap\.html\?eids=ok/.test(two.pg.url()) && /tamamlandı/.test(await two.pg.locator("#eidsReturn").innerText()));
+      await two.pg.evaluate((uid) => localStorage.setItem("emlakai.ilanDraft", JSON.stringify({ v: 1, uid, at: Date.now(), eidsAt: Date.now(), sel: null, form: {} })), reg2.user.uid);
+      await two.pg.goto(BASE + "hesap.html?eids=hata&kod=TB-0002", { waitUntil: "load" }); await sleep(700);
+      const et = await two.pg.locator("#eidsReturn").innerText();
+      assert.ok(et.includes("Yetki kodu hatalı veya geçerlilik süresi dolmuş!") && et.includes("TB-0002") && /İlanınıza dönün/.test(et), "hata dönüşü: Bakanlık metni + taslak bağlantısı: " + et);
+      await Promise.all([two.pg.waitForURL(/ilan-ver\.html$/, { timeout: 8000 }), two.pg.goto(BASE + "hesap.html?eids=ok")]);
+      await two.ctx.close();
     });
 
     await t("yönetim: 'Yayınla' yok; EİDS kartı mock; 'Yetki düştü' ilanı yayından kaldırır (site içi onay penceresi)", async () => {
