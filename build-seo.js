@@ -189,10 +189,10 @@ const coEsc = (v) => String(v == null ? "" : v).replace(/[&<>"]/g, (c) => ({ "&"
 const coMail = () => `<a href="mailto:${coEsc(CO.email)}">${coEsc(CO.email)}</a>`;
 const coTel = () => CO.phone ? `<a href="tel:${coEsc(CO.phone.intl)}">${coEsc(CO.phone.display)}</a>` : "";
 const coFooter = () => '<!-- COMPANY:START -->\n      <div class="footer-company"><b>' + coEsc(CO.legalName) + "</b> | " + coEsc(CO.address) + " | " +
-  coEsc(CO.taxOffice) + " V.D. " + coEsc(CO.taxNo) + " | MERSİS " + coEsc(CO.mersis) +
+  coEsc(CO.taxOffice) + " V.D. " + coEsc(CO.taxNo) + " | MERSİS " + coEsc(CO.mersis) + (CO.kep ? " | KEP: " + coEsc(CO.kep) : "") +
   (CO.phone ? " | Tel: " + coTel() : "") + " | E-posta: " + coMail() + "</div>\n      <!-- COMPANY:END -->";
 const coIdBlock = () => "<b>Adres:</b> " + coEsc(CO.address) + "<br>\n        <b>Vergi Dairesi / No:</b> " + coEsc(CO.taxOffice) + " V.D. " + coEsc(CO.taxNo) +
-  "<br>\n        <b>MERSİS No:</b> " + coEsc(CO.mersis) + "<br>\n        <b>E-posta:</b> " + coMail() + (CO.phone ? " · <b>Telefon:</b> " + coTel() : "");
+  "<br>\n        <b>MERSİS No:</b> " + coEsc(CO.mersis) + (CO.kep ? "<br>\n        <b>KEP:</b> " + coEsc(CO.kep) : "") + "<br>\n        <b>E-posta:</b> " + coMail() + (CO.phone ? " · <b>Telefon:</b> " + coTel() : "");
 const hydrateCompany = (html) => {
   // footer künye satırı (işaretli blok varsa yenilenir, yoksa copyright'ın önüne eklenir)
   if (/<!-- COMPANY:START -->/.test(html)) html = html.replace(/<!-- COMPANY:START -->[\s\S]*?<!-- COMPANY:END -->/, () => coFooter());

@@ -126,7 +126,7 @@ yanıt verilemez. Yeni mesajda üyeye e-posta bildirimi gider (aşağıda "E-POS
 düğmesi çıkmaz (`C.company.phone` tanımlıysa o site numarası görünür). Profil fotoğrafı `DATA_DIR/avatars/`, `/a/<dosya>`
 (ilan fotoğrafı süpürücüsüne girmez; ≤300 KB, istemci 256 px'e küçültür). Yeni public ilan çıktısı eklersen `pub()`'dan geçir.
 ## İŞLETMECİ KÜNYESİ (6 Kas 2026)
-Platformu işleten: **Gespa Enerji San. Tic. Ltd. Şti.** (`config.company.legalName/address/taxOffice/taxNo/mersis`; `title` MARKA
+Platformu işleten: **Gespa Enerji San. Tic. Ltd. Şti.** (`config.company.legalName/address/taxOffice/taxNo/mersis/kep`; KEP adresi künyede düz metindir, boşsa görünmez; `title` MARKA
 "İlan AI" kalır). Footer künye satırı (`<!-- COMPANY:START/END -->`), telif satırı, KVKK/kullanım koşulları/çerez sayfalarındaki
 `<span data-c-legal>` ve `<span data-c-idblock>…</span><!--/idblock-->` alanları, JSON-LD (`legalName`, `taxID`, adres) ve llms
 dosyaları BURADAN build ile (`build-seo.js hydrateCompany`) doldurulur — künyeyi HTML'de elle düzeltme. İletişim e-posta/telefon

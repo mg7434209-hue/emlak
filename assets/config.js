@@ -110,6 +110,8 @@ EMLAK.config = {
     taxOffice: "Manavgat",           // "Manavgat V.D."
     taxNo: "3941259669",
     mersis: "0394125966900001",
+    // KEP (kayıtlı elektronik posta) adresi: künyede düz metin olarak görünür (mailto DEĞİL: KEP'e sıradan e-postayla yazılamaz). Boşsa görünmez.
+    kep: "gespaenerjisanayi@hs01.kep.tr",
     // Şimdilik İLETİŞİM YALNIZCA E-POSTA. 0800 hattı alınınca şu satırı doldurmak yeterli:
     //   phone: { display: "0800 000 00 00", intl: "+908000000000", wa: "" }  (wa boşsa WhatsApp düğmesi çıkmaz)
     // Boş (null/"") alanlar sitede, JSON-LD'de ve llms.txt'te HİÇ görünmez.
