@@ -41,6 +41,10 @@ Sözleşme ve alan adları: `docs/eids-sozlesme.md`. `EIDS_MODE` varsayılan **m
 - İLAN DURUMLARI (`eidsCheck.state`): EIDS_BEKLIYOR · ONAYLI · REDDEDILDI · KULLANICI_KODU_GEREKLI · HATALI_ALAN · SURESI_DOLDU · YETKI_DUSTU · DOGRULAMA_GEREKLI
   (`status` yine active|pending|rejected). `expirePublished()` saatlik: süresi dolan ilan `rejected` + SURESI_DOLDU (silinmez). Yönetici: `GET /api/admin/eids/find?q=`
   (ilan no / taşınmaz no / plaka) + `POST …/revoke` = "Yetki düştü" (Bakanlık iptal e-postaları).
+- ÜYEYE GÖSTERİM: yukarıdaki durumlar üyeye ham hâliyle yazılmaz; `config.eids.states` dört aileye çevirir (tamam: YAYINDA · sizde:
+  KULLANICI_KODU_GEREKLI, DOGRULAMA_GEREKLI, HATALI_ALAN, SURESI_DOLDU, sorgusu açılmamış ilan · sırada: EIDS_BEKLIYOR, şikayet incelemesi, yayın
+  kilidi/“diğer” taslağı · durdu: REDDEDILDI, YETKI_DUSTU, yönetici kaldırması). Kilit kapalıyken sorgu eylemi SUNULMAZ (yalnız telefon / e-Devlet hazırlığı).
+  Malike ileti (`config.eids.ownerNote`) yalnız emlak + "Emlak Ofisi" ilanında ve yalnız `eids.html`'deki adımlarla; süre/sonuç sözü YAZILMAZ.
 - ADMIN "EİDS durumu": `GET …/status` (modlar, yapılandırma var/yok — DEĞER ASLA dönmez), `POST …/health`, `POST …/conntest` (sahte kullanıcı koduyla taşınmaz sorgusu:
   ERR-002 = bağlantı tamam, 401 = şifre hatalı, 403/zaman aşımı = IP yetkisi yok), `GET …/egress-ip` (Bakanlığa bildirilecek çıkış IP'si). Mock'ta canlıya istek atılmaz.
 - ELLE BELGE AKIŞI (emlak ofisi izin ekranı) YENİ İLANLARDA KALDIRILDI; eski `listing.eids` kayıtları ve belgeleri saklanır. `adminAutoPublish`, "✓ Yayınla" yok.

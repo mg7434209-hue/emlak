@@ -151,6 +151,15 @@ sırasız bırakır (en çok `config.studio.maxInputPhotos`):
 - İLAN VER AKIŞI: 4 adım (`#ivSteps`): Kategori (stüdyo/sihirbaz) → İlan Detayları (bölümlü form, `.fs`
   fieldset'leri) → Önizleme (`#ivPreview`, hazırlık denetimi) → Gönderildi (`#ivDone`: EİDS durumuna göre metin). `setStep(n)` yönetir;
   hata `showError()` ile ilgili alana odaklanır. "Öne çıkar" kutusu yalnız yöneticiye görünür.
+- YOLCULUK KARTI VE YERİNDE DOĞRULAMA (18 Ara 2026): sayfa başında `#yolCard` = beş adımlı çizgi (CLAUDE.md "Yayın yolculuğu") + sıradaki adım
+  (SMS kodu sayfadan ayrılmadan, `createOtp`; sonra "e-Devlet ile doğrula") + üç maddelik hazırlık listesi (`config.eids.prep`). Doğrulamadan da
+  ilan doldurulup gönderilebilir; ilan kaydedilir, sorgu doğrulamadan sonra açılır. e-Devlet DÖNÜŞ YOLU SABİTTİR (`/eids/callback` → `/hesabim?eids=…`):
+  gitmeden önce form `emlakai.ilanDraft`'a yazılır (fotoğraf saklanmaz; kullanıcı uyarılır), `sayfa-hesap.js` başarılı dönüşte bekleyen taslak varsa
+  (`returnMinutes`) `ilan-ver.html?eids=ok`'a geçirir ve form geri yüklenir; hatalı dönüşte Bakanlık metni Hesabım'da gösterilir + "İlanınıza dönün".
+  Form açıkken taslak kendiliğinden kaydedilir; sonraki girişte "Yarım kalan ilan" çubuğu (Devam et / Sil). İlan gönderilince taslak silinir.
+- GÖNDERİLDİ EKRANI (`#ivDone`, `renderDone`): başlık duruma göre ("İlanınız gönderildi" / "…taslak olarak kaydedildi" / yalnız `active` ise
+  "İlanınız yayında"), aile çipi, neden, çizgi ve sıradaki TEK eylem; sorgu sürerken `donePollSec` aralıklarıyla `GET /api/listing?id=&full=1` yoklanır.
+  "Emlak Ofisi" ilanında ret/yetki bitimi durumunda "Malike gönderilecek iletiyi hazırla" çıkar. Telefonda bu ekranda düğmeler yapışkan DEĞİLDİR.
 - YÖNETİCİ ŞİFRESİ repoda YOK: yalnız `ADMIN_PASS` env; tanımsızsa açılışta rastgele geçici şifre
   üretilip günlüğe yazılır. `config.admin`'e şifre YAZMA (repo açık olabilir; eski `emlak2026` bu yüzden kaldırıldı).
 - KVKK/YASAL: `kvkk.html`, `kullanim-kosullari.html`, `cerez-politikasi.html` (taslak, hukukçu onayı gerekir).
