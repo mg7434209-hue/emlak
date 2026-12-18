@@ -365,6 +365,11 @@ button.chip { cursor: pointer; font: inherit; font-size: 0.8rem; }
   padding: 20px; position: sticky; top: 80px; display: grid; gap: 12px;
 }
 .side-card .price { font-size: 1.7rem; font-weight: 800; color: var(--primary); }
+/* Yan kart grupları (fiyat · satıcı/iletişim · güvenlik · kredi): masaüstünde görünmez sarmalayıcılar (aynı 12 px aralık);
+   telefonda her grup sayfa akışında kendi sırasına yerleşir (dosya sonundaki "Telefon" bölümü). */
+.sc-group { display: grid; gap: 12px; }
+.key-facts { display: none; }   /* öne çıkan bilgiler şeridi yalnız telefonda (masaüstünde aynı bilgiler künye tablosunda) */
+.seller-shop { font-size: 0.85rem; }
 .stat-line { color: var(--muted); font-size: 0.85rem; }
 .seller { display: flex; align-items: center; gap: 10px; padding: 10px; background: var(--surface-2); border-radius: 10px; }
 .seller .avatar { width: 40px; height: 40px; border-radius: 999px; background: var(--primary); color: var(--on-color); display: grid; place-items: center; font-weight: 700; }
@@ -434,6 +439,7 @@ button.chip { cursor: pointer; font: inherit; font-size: 0.8rem; }
 .site-footer a:hover { color: var(--primary); }
 .footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 26px; margin-bottom: 14px; }
 .copyright { border-top: 1px solid var(--border); padding-top: 16px; text-align: center; font-size: 0.82rem; }
+.visitor-counter { margin-top: 10px; font-size: .82rem; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
 
 /* ── Yönetim paneli ─────────────────────────────────── */
 .admin-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
@@ -950,3 +956,105 @@ input.invalid, select.invalid, textarea.invalid { border-color: var(--over); out
 .src-chip.src-ai { color: var(--ai); background: var(--ai-bg); border-color: color-mix(in srgb, var(--ai) 30%, transparent); }
 .state-chip.st-sizde { color: var(--primary); background: var(--info-bg); border-color: color-mix(in srgb, var(--primary) 30%, transparent); }
 .state-chip.st-durdu { color: var(--over); background: var(--danger-bg); border-color: color-mix(in srgb, var(--over) 30%, transparent); }
+
+/* ══ TELEFON (≤ 760 px) ════════════════════════════════════════════════════════
+   Masaüstü (≥ 1024 px) bu bölümden ETKİLENMEZ. Dört parça, bu sırayla:
+   1) alt sekme çubuğu (.tabbar, app.js injectTabBar) + ilan detayındaki iletişim çubuğu (.actbar, sayfa-ilan.js)
+   2) ilan detayı sırası: galeri → fiyat → EİDS rozeti → öne çıkan bilgiler → açıklama → künye → satıcı → güvenlik → mesaj → diğer ilanlar
+   3) dokunma hedefleri: düğme, alan, sekme, menü öğesi, tıklanır çip, favori düğmesi EN AZ 44 × 44 px
+      (cümle içi bağlantılar, kırıntı ve alt bilgi bağlantıları kapsam dışı)
+   4) yazı ölçeği: gövde 16 px · ikincil metin 14 px · rozet/sekme etiketi 12 px (altı YOK)
+   Yeni bileşen eklerken tek tek ezme yazma: öğeyi aşağıdaki ilgili seçici listesine ekle. "screen" koşulu bilerek var:
+   A4 yazdırma genişliği 760 px'in altında kalır, yazdırma düzeni (yukarıdaki @media print) bozulmasın. */
+.tabbar, .actbar { display: none; }
+/* Çentikli telefon yatayken içerik çentiğin altına girmesin (viewport-fit=cover'ı injectTabBar ekler; masaüstünde değer 0) */
+body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+.modal-back { padding-left: max(14px, env(safe-area-inset-left, 0px)); padding-right: max(14px, env(safe-area-inset-right, 0px)); }
+@media screen and (max-width: 760px) {
+  /* ── 1) Alt çubuklar ── */
+  body.has-tabbar { --tabbar-h: 57px; }
+  body.has-actbar { --actbar-h: 61px; }
+  body { padding-bottom: calc(var(--tabbar-h, 0px) + var(--actbar-h, 0px) + env(safe-area-inset-bottom, 0px)); }
+  .site-footer { padding-bottom: 26px; }   /* eski yüzen düğme payı; alt boşluğu artık gövde veriyor */
+  .tabbar {
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 45;
+    padding: 0 max(4px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(4px, env(safe-area-inset-left, 0px));
+    background: var(--surface); border-top: 1px solid var(--border);
+  }
+  .tabbar a {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    min-height: 56px; min-width: 0; color: var(--muted); font-size: 0.75rem; font-weight: 600; line-height: 1.2; white-space: nowrap;
+  }
+  .tabbar a[aria-current] { color: var(--primary); }
+  .tb-ic { position: relative; display: grid; place-items: center; width: 44px; height: 28px; border-radius: 999px; }
+  .tb-ic .ic { width: 22px; height: 22px; }
+  .tabbar .tb-cta { color: var(--cta); }
+  .tabbar .tb-cta .tb-ic { background: var(--cta); color: var(--on-color); }
+  .tabbar .fav-count, .tabbar .nav-badge { position: absolute; top: -5px; right: -2px; margin: 0; }
+  .actbar {
+    display: flex; gap: 8px; position: fixed; left: 0; right: 0; z-index: 45;
+    bottom: calc(var(--tabbar-h, 0px) + env(safe-area-inset-bottom, 0px));
+    padding: 8px max(12px, env(safe-area-inset-right, 0px)) 8px max(12px, env(safe-area-inset-left, 0px));
+    background: var(--surface); border-top: 1px solid var(--border);
+  }
+  .actbar .btn { flex: 1 1 auto; min-width: 0; padding: 8px; gap: 6px; font-size: 0.9375rem; }
+  .actbar .btn:first-child { flex-grow: 2; }   /* birincil eylem (Ara; telefon gizliyse Mesaj) en geniş */
+  .actbar:has([data-shown]) .ic { display: none; }   /* numara açılınca 320 px'e de sığsın: simgeler çekilir */
+  /* Tam ekran pencere açıkken çubuklar görünmez; bildirim balonu çubukların üstünde durur */
+  body:has(.modal-back) .tabbar, body:has(.modal-back) .actbar { display: none; }
+  .toast { bottom: calc(var(--tabbar-h, 0px) + var(--actbar-h, 0px) + env(safe-area-inset-bottom, 0px) + 12px); }
+
+  /* ── 2) İlan detayı sırası (iki kolon tek akışa açılır; sıra order ile verilir) ── */
+  body[data-page="ilan"] .breadcrumb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-top: 12px; }
+  .detail-layout { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 10px 0 28px; }
+  .detail-main, .side-card { display: contents; }
+  .detail-main > * { order: 5; }
+  .detail-main > .detail-title { order: 1; margin-bottom: 10px; }
+  .detail-main > .gallery { order: 2; }
+  .detail-main > .photo-strip { order: 3; }
+  .sc-head { order: 4; }
+  .sc-seller { order: 6; }
+  .sc-safety, .sc-credit { order: 7; }
+  #msgCard { order: 8; scroll-margin-top: 76px; }
+  #sellerCard, #similarCard { order: 9; }
+  .gallery img, .gallery svg { height: clamp(200px, 34vh, 300px); }
+  .sc-group { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-top: 16px; }
+  .sc-head, .sc-safety { background: none; border: 0; border-radius: 0; padding: 0; }
+  .sc-head { gap: 8px; margin-top: 12px; }
+  .sc-head .eids-badge { margin: 0; justify-self: start; }
+  .key-facts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .key-facts > div { flex: 1 1 auto; padding: 8px 7px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  .key-facts dt { color: var(--muted); font-size: 0.875rem; line-height: 1.3; }
+  .key-facts dd { font-size: 0.9375rem; font-weight: 700; line-height: 1.3; }
+
+  /* ── 3) Dokunma hedefleri: en az 44 × 44 px ── */
+  .btn, .tab-btn, a.chip, button.chip, .link-btn, .link-ai, .main-nav a, .pager .btn, .home-more, .h-quick a,
+  .launch-bar .btn, .po-bar button, .st-ph-bar button, .user-menu a, .user-menu button, .iv-tips summary, .logo,
+  .seller-shop, .verify-act a { min-height: 44px; }
+  a.chip, button.chip, .home-more, .link-btn, .link-ai, .seller-shop, .verify-act a { display: inline-flex; align-items: center; }
+  a.chip, button.chip { padding-inline: 14px; }
+  .main-nav a { display: flex; align-items: center; }
+  .pager .btn, .tab-btn { min-width: 44px; }
+  .studio-actions .btn { white-space: normal; }   /* uzun düğme metni 320 px'te sayfayı taşırmasın */
+  .icon-btn, .launch-bar .lb-x, .toast button { width: 44px; height: 44px; }
+  .toast button { top: 0; right: 0; }
+  .toast { padding-right: 48px; }
+  .check-grid label, label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) { min-height: 44px; }
+  /* Kalp düğmesi: görünen daire aynı boyda kalır, dokunma alanı 44 px olur */
+  .fav-btn { width: 44px; height: 44px; right: 5px; bottom: 5px; background: none; }
+  .fav-btn::before { content: ""; position: absolute; z-index: -1; inset: 5px; border-radius: 999px; background: var(--glass); }
+  .card .thumb .fav-btn .ic { inset: 5px; width: 34px; height: 34px; }   /* .card .thumb svg kuralı kalbi düğmeye yayıyor: eski 34 px'te kalsın */
+  /* Küçük resim üstündeki kaldırma düğmeleri: görünen boy küçük kalır, dokunma alanı çevresine taşar */
+  .po-rm::after, .st-in button::after { content: ""; position: absolute; inset: -11px; }
+
+  /* ── 4) Yazı ölçeği: gövde 16 · ikincil 14 · rozet 12 ── */
+  small, label, .notice, .chip, button.chip, .breadcrumb, .stat-line, .card .meta, .card .loc,
+  .footer-legal, .footer-company, .copyright, .visitor-counter, .eids-badge, .eids-state, .eids-msg, .kf-hint, .lock-note,
+  .seller-shop, .safety-box, .link-btn, .link-ai, .price-drop, .price-table th, .admin-table th, .stat-box span,
+  .pick-col li.pick-empty, .convo-who, .convo-last, .convo-item small, .cmsg small, .verify-state,
+  .src-chip, .state-chip, .es-cell span, .st-mode, .st-voice-note, .st-fact small, .st-ph figcaption, .st-ph figcaption em,
+  .st-ph-bar button, .po-bar button, .fs legend small, .cat-card span, .region-card small,
+  .cat-tree a span, .cat-group > b { font-size: 0.875rem; }
+  .badge, .fav-count, .nav-badge, .po-cover, .st-tag, .st-q, .pick-col > b, .iv-steps li { font-size: 0.75rem; }   /* adım etiketleri dört sütunda 320 px'e sığsın */
+}

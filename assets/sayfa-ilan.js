@@ -11,6 +11,28 @@
     sparkline
   } = EMLAK.app;
 
+  // ÖNE ÇIKAN BİLGİLER (telefonda fiyatın altındaki şerit; en çok 4 madde). Yalnız ilanın KENDİ alanları:
+  // değeri olmayan madde atlanır, hiçbir şey uydurulmaz. Sunucudaki bot işlemesi (server.js keyFacts) AYNI sırayı basar.
+  function keyFacts(l) {
+    const has = (v) => v != null && v !== "" && v !== false;
+    let f;
+    if (l.segment === "vasita") {
+      f = [["Yıl", l.year], ["Km", has(l.km) ? fmt(l.km) + " km" : null], ["Yakıt", l.fuel], ["Vites", l.gear]];
+    } else {
+      const m2 = l.m2 ? fmt(l.m2) + " m²" : null;
+      if (l.segment === "emlak" && LAND.indexOf(l.kind) < 0) {
+        f = [["Oda", l.rooms], ["Alan", m2], ["Bina yaşı", l.age == null ? null : (l.age === 0 ? "Sıfır" : l.age)], ["Tür", l.kindLabel]];
+      } else {
+        // Arsa/arazi ve "diğer": alan + tür, kalan yerlere türe özel alanlardan dolu olan ilk ikisi (maskeli numaralar hariç)
+        const d = l.details || {};
+        const extra = D.fieldsOfKind(l.kind).filter((x) => x.key !== "tasinmazNo" && x.key !== "plaka" && has(d[x.key]))
+          .map((x) => [x.label, d[x.key] === true ? "Var" : d[x.key]]);
+        f = [["Alan", m2], ["Tür", l.kindLabel]].concat(extra);
+      }
+    }
+    return f.filter((x) => has(x[1])).slice(0, 4);
+  }
+
   // ── İlan detay ──────────────────────────────────────────────────────────
   async function pageIlan() {
     const id = new URLSearchParams(location.search).get("id");
@@ -151,6 +173,12 @@
     const priceDrop = prevPrice && prevPrice > l.price
       ? { old: prevPrice, pct: Math.round((1 - l.price / prevPrice) * 100) } : null;
     const wa = contact && contact.wa ? "https://wa.me/" + contact.wa + "?text=" + encodeURIComponent(`Merhaba, ${l.id} numaralı "${l.title}" ilanı hakkında bilgi almak istiyorum.`) : "";
+    const facts = keyFacts(l);
+    // Kendi ilanı (hesap sahibi ya da bu cihazda oluşturulmuş) ve önizleme: iletişim çubuğu çıkmaz
+    const meU = A.user();
+    const own = !!(l.user || (meU && l.ownerId && meU.uid === l.ownerId));
+    const canMsg = D.hasServer();
+    const showBar = !preview && !own && (contact || canMsg);
 
     root.innerHTML = `
       ${preview ? `<div class="container" style="padding-top:14px"><div class="notice" style="border:1px solid var(--accent);color:var(--accent)">
@@ -161,7 +189,7 @@
         <a href="ilanlar.html?city=${encodeURIComponent(l.city)}">${esc(l.city)}</a> › ${esc(l.title)}
       </div>
       <div class="detail-layout container">
-        <div>
+        <div class="detail-main">
           <h1 class="detail-title">${esc(l.title)}</h1>
           <div class="gallery" id="galleryMain">${thumbHTML(l, true)}</div>
           ${(l.photos || []).length > 1 ? `<div class="photo-strip">${l.photos.map((p, i) => `<img src="${safePhoto(p)}" data-photo="${i}" alt="Fotoğraf ${i + 1}" class="${i === 0 ? "sel" : ""}">`).join("")}</div>` : ""}
@@ -221,14 +249,16 @@
             <div class="grid" id="sellerGrid"></div>
             <p style="margin-top:12px"><a class="btn ghost sm" href="magaza.html?u=${encodeURIComponent(l.ownerId)}">Mağazaya git →</a></p>
           </div>` : ""}
-          <div class="detail-card">
+          <div class="detail-card" id="similarCard">
             <h2>Benzer İlanlar</h2>
             <div class="grid" id="similarGrid"></div>
           </div>
         </div>
         <aside class="side-card">
+          <div class="sc-group sc-head">
           <div class="price">${fmtPrice(l)}</div>
           <div class="eids-badge" id="eidsVerifiedBadge"${l.eidsVerified === true ? "" : " hidden"}>${EMLAK.icon("shield")} ${esc(EIDS_BADGE_TEXT)}</div>
+          ${facts.length ? `<dl class="key-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
           ${priceDrop ? `<div class="price-drop">↓ Fiyat düştü — eski fiyat <s>${fmt(priceDrop.old)} ₺</s> (%${priceDrop.pct} indirim)</div>` : ""}
           <div class="stat-line" id="statLine">${statHTML()}</div>
           ${l.featured ? `<span class="chip" style="border-color:var(--accent);color:var(--accent);font-weight:700">${C.featured.label} İlan</span>` : ""}
@@ -240,11 +270,13 @@
               <div class="range-bar"><span class="dot" style="left:${dotPos}%"></span></div>
               <small style="color:var(--muted)">← ucuz | piyasa | pahalı →</small>
             </div>` : ""}
+          </div>
+          <div class="sc-group sc-seller">
           <div class="seller">
             <div class="avatar">${l.seller.avatar ? `<img src="${esc(l.seller.avatar)}" alt="" width="40" height="40">` : esc(l.seller.name[0])}</div>
             <div><b>${esc(l.seller.name)}</b><br><small style="color:var(--muted)">${l.seller.type === "sahibinden" ? "Bireysel Satıcı" : l.segment === "vasita" ? "Galeri" : "Emlak Ofisi"}</small>
               ${l.seller.type === "ofis" && l.seller.license ? `<br><small class="license-line">${EMLAK.icon("idcard")} Yetki Belge No: <b>${esc(l.seller.license)}</b></small>` : ""}
-              ${l.ownerId ? `<br><a href="magaza.html?u=${encodeURIComponent(l.ownerId)}" style="font-size:0.85rem">Mağazasındaki tüm ilanlar →</a>` : ""}</div>
+              ${l.ownerId ? `<br><a href="magaza.html?u=${encodeURIComponent(l.ownerId)}" class="seller-shop">Mağazasındaki tüm ilanlar →</a>` : ""}</div>
           </div>
           ${contact ? `<a class="btn" id="callBtn" href="#" data-tel="${esc(contact.intl)}" data-tel-label="${esc(contact.display)}">${EMLAK.icon("phone")} Telefonu Göster</a>` : ""}
           ${wa ? `<a class="btn ghost" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp ile Sor</a>` : ""}
@@ -257,6 +289,8 @@
             <button class="btn ghost sm" id="printBtn" type="button" style="flex:1">Yazdır / PDF</button>
           </div>
           ${l.user ? `<button class="btn ghost" id="removeBtn" style="color:var(--over);border-color:var(--over)">İlanı Kaldır</button>` : ""}
+          </div>
+          <div class="sc-group sc-safety">
           <div class="safety-box">
             <b>${EMLAK.icon("shield")} Güvenli alışveriş</b>
             <ul>${((C.safety || {})[l.segment || "emlak"] || []).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
@@ -272,15 +306,23 @@
             <button class="btn sm" id="reportSend" type="button">Şikayeti Gönder</button>
             <div class="notice" id="reportOut"></div>
           </div>
+          </div>
           ${MD && l.category === "satilik" && l.segment !== "diger" ? (() => {
             const cr = l.segment === "vasita" ? C.credit.vehicle : C.credit;
-            return `<div class="est-box">
+            return `<div class="sc-group sc-credit"><div class="est-box">
             <b>${l.segment === "vasita" ? "Taşıt Kredisi" : "Konut Kredisi"} Taksiti</b><br>
             <small>%${cr.defaultRate} aylık faiz, %${cr.maxLtv * 100} kredi ile:</small>
             <ul class="factor-list">${cr.terms.map((t) => { const m = AI.mortgage(l.price * cr.maxLtv, cr.defaultRate, t); return `<li><span>${t >= 12 && t % 12 === 0 ? t / 12 + " yıl" : t + " ay"} vade</span><b>${fmt(Math.round(m.monthly))} ₺/ay</b></li>`; }).join("")}</ul>
-          </div>`; })() : ""}
+          </div></div>`; })() : ""}
         </aside>
-      </div>`;
+      </div>
+      ${showBar ? `<div class="actbar" id="actBar" role="group" aria-label="Satıcıya ulaş">
+        ${contact ? `<a class="btn" id="barCall" href="#" data-tel="${esc(contact.intl)}" data-tel-label="${esc(contact.display)}">${EMLAK.icon("phone")} Ara</a>` : ""}
+        ${wa ? `<a class="btn ghost" id="barWa" href="${esc(wa)}" target="_blank" rel="noopener">${EMLAK.icon("chat")} WhatsApp</a>` : ""}
+        ${canMsg ? `<a class="btn${contact ? " ghost" : ""}" id="barMsg" href="#msgCard">${EMLAK.icon("mail")} Mesaj</a>` : ""}
+      </div>` : ""}`;
+    // Telefonda sabit iletişim çubuğu için sayfa altına yer açılır (yükseklik style.css'te)
+    document.body.classList.toggle("has-actbar", !!showBar);
 
     // Sunucu varsa görüntülenmeyi sunucuda say ve güncel değeri göster
     if (D.hasServer() && !preview) {
@@ -297,8 +339,7 @@
       }
       const msgCard = $("#msgCard", root);
       msgCard.style.display = "";
-      const meU = A.user();
-      if (meU && l.ownerId && meU.uid === l.ownerId) msgCard.style.display = "none";   // kendi ilanı
+      if (own) msgCard.style.display = "none";   // kendi ilanı
       else if (meU) {
         // Üye: ad/telefon hesaptan gelir; satıcının yanıtı Hesabım › Mesajlarım'a düşer
         ["#mName", "#mPhone", "#mMail"].forEach((sel) => { const el = $(sel, root); if (el) el.parentElement.style.display = "none"; });
@@ -386,13 +427,27 @@
     });
     $("#printBtn", root).addEventListener("click", () => window.print());
     // Telefonu göster: numara ilk dokunuşta açılır (toplu numara kazımaya karşı)
-    const callBtn = $("#callBtn", root);
-    if (callBtn) callBtn.addEventListener("click", (e) => {
-      if (callBtn.dataset.shown) return;            // ikinci dokunuş: arar
+    // Yan karttaki düğme ile telefondaki alt çubuğun "Ara" düğmesi AYNI kuralı paylaşır: biri açınca ikisi de açılır.
+    const callBtns = [$("#callBtn", root), $("#barCall", root)].filter(Boolean);
+    callBtns.forEach((btn) => btn.addEventListener("click", (e) => {
+      if (btn.dataset.shown) return;                // ikinci dokunuş: arar
       e.preventDefault();
-      callBtn.dataset.shown = "1";
-      callBtn.href = "tel:" + callBtn.dataset.tel;
-      callBtn.innerHTML = EMLAK.icon("phone") + " " + esc(callBtn.dataset.telLabel);
+      callBtns.forEach((x) => {
+        x.dataset.shown = "1";
+        x.href = "tel:" + x.dataset.tel;
+        x.innerHTML = EMLAK.icon("phone") + " " + esc(x.dataset.telLabel);
+      });
+    }));
+    // Alt çubuktaki "Mesaj": mesaj formuna kaydırır ve yazı alanına odaklanır (form zaten sayfada)
+    const barMsg = $("#barMsg", root);
+    if (barMsg) barMsg.addEventListener("click", (e) => {
+      const card = $("#msgCard", root);
+      if (!card || card.style.display === "none") return;
+      e.preventDefault();
+      card.scrollIntoView({ behavior: "smooth", block: "start" });
+      // Ziyaretçide ilk alan ad, üyede (ad/telefon hesaptan gelir) mesaj kutusu
+      const first = [$("#mName", root), $("#mText", root)].find((el) => el && el.offsetParent !== null);
+      if (first) first.focus({ preventScroll: true });
     });
     // Şikayet
     const rOpen = $("#reportOpen", root);

@@ -35,11 +35,13 @@
     return i < 0;
   }
   function updateFavCount() {
-    const el = $("#favCount");
-    if (!el) return;
     const n = favs().length;
-    el.textContent = n;
-    el.style.display = n ? "grid" : "none";
+    // Üst menüdeki sayaç + telefondaki alt sekme çubuğunun sayacı (ikisi aynı kaynaktan)
+    [$("#favCount"), $("#tabFavCount")].forEach((el) => {
+      if (!el) return;
+      el.textContent = n;
+      el.style.display = n ? "grid" : "none";
+    });
   }
 
   // ── Yönetici oturumu (sessionStorage; sunucu 12 saat geçerli sayar) ────
@@ -796,8 +798,9 @@
         m.setAttribute("aria-expanded", open);
       });
     }
-    updateFavCount();
     injectAuthLink();
+    injectTabBar();
+    updateFavCount();
     favPriceAlert();
     // İletişim enjeksiyonu
     // Telefon/adres tanımlı değilse bu alanlar HTML'de gizli kalır (config.company.phone/address boş)
@@ -910,6 +913,36 @@
       if (document.body.dataset.page === "admin") ad.classList.add("active");
       nav.insertBefore(ad, a);
     }
+  }
+
+  // TELEFON ALT SEKME ÇUBUĞU (≤ 760 px; görünürlük CSS'ten): Ana Sayfa · Ara · İlan Ver · Favoriler · Hesabım.
+  // Oturum bağlantısı gibi TEK yerden enjekte edilir (sayfalara elle yazılmaz). Yönetim sayfalarında ve
+  // ilan-ver'de (stüdyo sohbeti ilk ekrana sığsın) YOKTUR. Hamburger menü kalan bağlantılar için durur.
+  const NO_TABBAR = ["admin", "ihale-yonetim", "ilan-ver"];
+  function injectTabBar() {
+    const page = document.body.dataset.page;
+    if ($("#tabBar") || NO_TABBAR.indexOf(page) >= 0) return;
+    const u = A.user();
+    const unread = u && A.unread > 0 ? A.unread : 0;
+    const tabs = [
+      { href: "index.html", icon: "home", text: "Ana Sayfa", on: page === "index" },
+      { href: "ilanlar.html", icon: "search", text: "Ara", on: page === "ilanlar" },
+      { href: "ilan-ver.html", icon: "plus", text: "İlan Ver", cls: "tb-cta" },
+      { href: "favoriler.html", icon: "heart", text: "Favoriler", on: page === "favoriler",
+        extra: '<span class="fav-count" id="tabFavCount"></span>' },
+      { href: u ? (unread ? "hesap.html#mesajlar" : "hesap.html") : "giris.html", icon: "user", text: "Hesabım", on: page === (u ? "hesap" : "giris"),
+        extra: unread ? `<span class="nav-badge" aria-label="${unread} okunmamış mesaj">${unread}</span>` : "" },
+    ];
+    const nav = document.createElement("nav");
+    nav.className = "tabbar"; nav.id = "tabBar"; nav.setAttribute("aria-label", "Alt menü");
+    nav.innerHTML = tabs.map((t) => `<a href="${t.href}"${t.cls ? ` class="${t.cls}"` : ""}${t.on ? ' aria-current="page"' : ""}>` +
+      `<span class="tb-ic">${EMLAK.icon(t.icon)}${t.extra || ""}</span><span class="tb-txt">${t.text}</span></a>`).join("");
+    document.body.appendChild(nav);
+    document.body.classList.add("has-tabbar");
+    // Çubuk ekranın en altına oturur: çentikli telefonlarda güvenli alan payı (env(safe-area-inset-*)) ancak
+    // viewport-fit=cover ile sıfırdan farklı gelir; yatay kenar payını style.css gövdeye verir.
+    const vp = document.querySelector('meta[name="viewport"]');
+    if (vp && !/viewport-fit/.test(vp.content)) vp.content += ", viewport-fit=cover";
   }
 
   function injectSiteJsonLd() {

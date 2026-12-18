@@ -20,7 +20,8 @@ Uzantısız tek segmentli adresler kategori/lokasyon sayfasıdır:
 `server.js` iki sayfayı yayınlamadan önce DOLDURUR — arama motorları ve AI
 tarayıcıları içeriği JS'siz görür; tarayıcıda `app.js` aynı alanları yeniden çizer:
 - `/ilan.html?id=` → başlık/description/canonical/OG ilana göre yazılır,
-  `#detailRoot` içine okunabilir tam içerik (h1, fiyat, foto, açıklama, künye)
+  `#detailRoot` içine okunabilir tam içerik (h1, foto, fiyat, öne çıkan bilgiler `dl.key-facts`, açıklama, künye;
+  sıra istemcinin telefonda çizdiğiyle aynı, `keyFacts()` iki tarafta AYNI kural)
   basılır, Product+RealEstateListing (araçta Car) ve BreadcrumbList JSON-LD
   `data-sld` ile eklenir. `app.js` `hasServerLd()` görünce AYNI şemayı tekrar
   enjekte etmez.
