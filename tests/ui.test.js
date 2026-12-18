@@ -368,7 +368,7 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
           families: Object.values(E.states).every((d) => EMLAK.chip(d.family, d.label).includes("svg") && d.label && (d.action === null || d.action === "hazirlik" || E.actions[d.action])),
           server: ["EIDS_BEKLIYOR", "REDDEDILDI", "KULLANICI_KODU_GEREKLI", "HATALI_ALAN", "SURESI_DOLDU", "YETKI_DUSTU", "DOGRULAMA_GEREKLI"].every((k) => E.states[k]),
           steps: [EMLAK.app.journeySteps({ user: none }), EMLAK.app.journeySteps({ user: full, listing: L("pending", "HATALI_ALAN") }), EMLAK.app.journeySteps({ user: none, listing: L("active", "ONAYLI") }),
-            EMLAK.app.journeySteps({ user: full, publishEnabled: false }), EMLAK.app.journeySteps({ user: full, listing: L("rejected", "ONAYLI") })].map((a) => a.map((x) => x.status).join(",")),
+            EMLAK.app.journeySteps({ user: full, publishEnabled: false }), EMLAK.app.journeySteps({ user: full, listing: L("rejected", "ONAYLI", { adminRemoved: "2026-12-18" }) })].map((a) => a.map((x) => x.status).join(",")),
           words: EMLAK.app.journeySteps({ user: none }).every((x) => x.icon && EMLAK.ICONS[x.icon] && x.word), n: E.journey.length, days: E.draftDays,
         };
       });
