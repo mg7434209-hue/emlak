@@ -1062,6 +1062,17 @@ EMLAK.config = {
     },
     identityGeneric: "e-Devlet doğrulaması tamamlanamadı. Lütfen tekrar deneyin.",
   },
+  // E-POSTA (hizmet iletileri: şifre sıfırlama, yeni mesaj, kayıtlı arama bildirimi). SMTP ayarı YALNIZ ENV'dedir
+  // (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM); buradakiler yalnız süre ve sınırlardır.
+  mail: {
+    resetMinutes: 30,          // şifre sıfırlama bağlantısının geçerlilik süresi (tek kullanım)
+    forgotPerIpHour: 5,        // "şifremi unuttum" isteği: IP başına saatlik sınır
+    forgotPerAddressHour: 3,   // aynı adrese saatte en çok bu kadar bağlantı
+    messageGapMinutes: 30,     // yeni mesaj bildirimi: alıcı okumadıkça konuşma başına en çok bir e-posta / bu süre
+    messageMaxPerHour: 20,     // bir üyeye saatte gönderilecek en çok yeni mesaj bildirimi (tüm konuşmalar toplamı)
+    alertEveryHours: 24,       // kayıtlı arama bildirimi: üye başına en çok bir özet e-postası / bu süre
+    alertItems: 10,            // bir özet e-postasındaki en çok ilan sayısı
+  },
   launch: {
     enabled: true,
     text: "Emlakçılar ve galericiler: ilan yayınlama, Ticaret Bakanlığı EİDS entegrasyonu tamamlandığında başlayacak. Şimdi ücretsiz üye olun; hesabınızı ve yetki belgenizi hazırlayın.",

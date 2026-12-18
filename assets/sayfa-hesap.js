@@ -55,6 +55,7 @@
       rejected: ["Yayınlanmadı", "var(--over)"],
     };
     let listings = [], messages = [], searches = [];
+    let mailReady = false;     // sunucuda e-posta gönderimi açık mı (kapalıysa bildirim anahtarları dürüstçe kapalı görünür)
     // İlanlarım altındaki durum satırı (alert yerine)
     function myNote(msg, bad) {
       const el = $("#myOut"); if (!el) return;
@@ -180,6 +181,7 @@
     async function refresh() {
       const [a, b, sr] = await Promise.all([A.myListings(), A.myMessages(), A.mySearches()]);
       searches = (sr && sr.searches) || [];
+      mailReady = !!(sr && sr.mailReady);
       if (!a || a.error) { // oturum düştü
         $("#hesapWrap").style.display = "none";
         $("#hesapGate").style.display = "";
@@ -215,6 +217,8 @@
       const pv = u.privacy || {};
       $("#uAlias").value = u.alias || ""; $("#uHideName").checked = !!pv.hideName; $("#uHidePhone").checked = !!pv.hidePhone;
       $("#uShowEmail").checked = !!pv.showEmail; $("#uShowAvatar").checked = !!pv.showAvatar;
+      $("#uNotifyMsg").checked = !u.notify || u.notify.messages !== false;
+      if (!mailReady) $("#uNotifyHint").textContent = "E-posta gönderimi şu an kapalı; tercihiniz kaydedilir, gönderim açıldığında uygulanır.";
       $("#uAvatarImg").innerHTML = u.avatar ? `<img src="${esc(u.avatar)}" alt="" width="64" height="64">` : EMLAK.icon("user");
       $("#uEmail").value = u.email || "";
       renderVerify();
@@ -358,13 +362,34 @@
     function renderSearches() {
       $("#mySearchTable").innerHTML = '<tr><th>Arama</th><th>Sonuç</th><th style="text-align:right">İşlem</th></tr>' +
         (searches.length ? searches.map((x) => `<tr>
-          <td><b>${esc(x.name)}</b><br><small style="color:var(--muted)">${new Date(x.created).toLocaleDateString("tr-TR")} tarihinde kaydedildi</small></td>
+          <td><b>${esc(x.name)}</b><br><small style="color:var(--muted)">${new Date(x.created).toLocaleDateString("tr-TR")} tarihinde kaydedildi</small>
+            <label class="auc-check" style="margin-top:8px;font-size:.88rem;max-width:250px"><input type="checkbox" data-alert="${esc(x.sid)}"${x.alert && x.alert.on ? " checked" : ""}${mailReady || (x.alert && x.alert.on) ? "" : " disabled"}> Bu aramaya uyan yeni ilanları e-postayla bildir</label></td>
           <td>${fmt(x.total || 0)} ilan${x.newCount ? ` <span class="badge badge-deal" style="position:static;display:inline-block">${x.newCount} yeni</span>` : ""}</td>
           <td style="text-align:right;white-space:nowrap">
             <a class="btn sm" href="ilanlar.html?${esc(x.qs)}" data-seen="${esc(x.sid)}">Sonuçları Aç</a>
             <button class="btn ghost sm" data-search="${esc(x.sid)}" style="color:var(--over);border-color:var(--over)">Sil</button>
           </td></tr>`).join("")
           : '<tr><td colspan="3" style="text-align:center;color:var(--muted);padding:24px">Kayıtlı aramanız yok. <a href="ilanlar.html">İlanlar</a> sayfasında filtreleyip “Aramayı Kaydet” deyin.</td></tr>');
+      const AM = C.mail || {};
+      $("#mySearchAlertHint").textContent = mailReady
+        ? "İsterseniz her arama için e-posta bildirimini ayrı ayrı açabilirsiniz (varsayılan kapalıdır)" + (AM.alertEveryHours && AM.alertItems ? "; en çok " + AM.alertEveryHours + " saatte bir, en çok " + AM.alertItems + " ilanlık tek bir özet e-postası gönderilir." : ".")
+        : "E-posta gönderimi şu an kapalı olduğu için e-posta bildirimi açılamıyor.";
+      // E-posta bildirimi: arama başına AÇIK talep. Sunucu açamazsa (e-posta kapalı) kutu eski hâline döner ve neden yazılır.
+      $$("#mySearchTable [data-alert]").forEach((cb) => cb.addEventListener("change", async () => {
+        const out = $("#mySearchOut");
+        cb.disabled = true;
+        const r = await A.searchAlert(cb.dataset.alert, cb.checked);
+        cb.disabled = false;
+        out.hidden = false;
+        if (r && r.ok) {
+          const x = searches.find((y) => y.sid === cb.dataset.alert); if (x) x.alert = r.alert;
+          cb.checked = !!(r.alert && r.alert.on);
+          out.textContent = cb.checked ? "Bu arama için e-posta bildirimi açıldı. Her e-postadaki bağlantıyla ya da buradan kapatabilirsiniz." : "Bu arama için e-posta bildirimi kapatıldı.";
+        } else {
+          cb.checked = !cb.checked;
+          out.innerHTML = `<span style="color:var(--over)">${esc((r && r.error) || "Bildirim ayarı kaydedilemedi.")}</span>`;
+        }
+      }));
       $$("#mySearchTable [data-seen]").forEach((a2) => a2.addEventListener("click", () => {
         A.searchAction(a2.dataset.seen, "seen"); // sonuçlar açıldı → "yeni" sayacı sıfırlanır
       }));
@@ -378,7 +403,7 @@
     $("#uSave").addEventListener("click", async () => {
       const out = $("#uOut");
       const r = await A.update({ name: $("#uName").value.trim(), phone: $("#uPhone").value.trim(),
-        alias: $("#uAlias").value.trim(),
+        alias: $("#uAlias").value.trim(), notifyMessages: $("#uNotifyMsg").checked,
         privacy: { hideName: $("#uHideName").checked, hidePhone: $("#uHidePhone").checked, showEmail: $("#uShowEmail").checked, showAvatar: $("#uShowAvatar").checked } });
       out.innerHTML = r && r.ok
         ? '<b style="color:var(--deal)">Bilgileriniz güncellendi ✓</b>'

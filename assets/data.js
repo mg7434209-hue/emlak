@@ -316,7 +316,8 @@
     },
     async update(payload) {
       const j = await authApi("api/auth/update", { method: "POST", body: JSON.stringify(payload) });
-      if (j && j.user) writeSession({ token: auth.token(), user: j.user });
+      // Şifre değişince sunucu eski jetonları geçersiz kılar ve bu istemciye YENİ jeton döner
+      if (j && j.user) writeSession({ token: j.token || auth.token(), user: j.user });
       return j;
     },
     async avatar(dataUrl) {
@@ -334,6 +335,10 @@
     mySearches: () => authApi("api/my/searches", { method: "GET" }),
     saveSearch: (name, qs) => authApi("api/my/searches", { method: "POST", body: JSON.stringify({ name, qs }) }),
     searchAction: (sid, action) => authApi("api/my/searches", { method: "POST", body: JSON.stringify({ sid, action }) }),
+    searchAlert: (sid, on) => authApi("api/my/searches", { method: "POST", body: JSON.stringify({ sid, action: "alert", on: !!on }) }),
+    // Şifre sıfırlama (e-posta bağlantısı): yanıt hesabın var olup olmadığını söylemez
+    forgot: (email) => authApi("api/auth/forgot", { method: "POST", body: JSON.stringify({ email }) }),
+    resetPassword: (token, password) => authApi("api/auth/reset", { method: "POST", body: JSON.stringify({ token, password }) }),
   };
   EMLAK.auth = auth;
 

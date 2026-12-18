@@ -15,6 +15,7 @@
       $("#authStatic").style.display = "";
       $("#loginForm").style.display = "none";
       $("#registerForm").style.display = "none";
+      $("#forgotForm").style.display = "none";
       $("#authTabs").style.display = "none";
       return;
     }
@@ -25,7 +26,34 @@
       $$("#authTabs .tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
       $("#loginForm").style.display = name === "login" ? "" : "none";
       $("#registerForm").style.display = name === "register" ? "" : "none";
+      $("#forgotForm").style.display = name === "forgot" ? "" : "none";
     }
+
+    // ── Şifremi unuttum: yanıt, adresin kayıtlı olup olmadığını SÖYLEMEZ (sunucu hep aynı metni döner).
+    //    E-posta gönderimi kapalıysa sunucu bunu açıkça söyler; "gönderildi" denmez.
+    $("#forgotLink").addEventListener("click", (e) => {
+      e.preventDefault();
+      $("#fEmail").value = $("#lEmail").value.trim();
+      $("#forgotOut").hidden = true;
+      selectTab("forgot");
+      $("#fEmail").focus();
+    });
+    $("#forgotBack").addEventListener("click", (e) => { e.preventDefault(); selectTab("login"); });
+    $("#forgotSubmit").addEventListener("click", async () => {
+      const out = $("#forgotOut"), btn = $("#forgotSubmit");
+      const say = (text, bad) => { out.hidden = false; out.innerHTML = bad ? `<span style="color:var(--over)">${esc(text)}</span>` : esc(text); };
+      const email = $("#fEmail").value.trim();
+      if (!email) { say("E-posta adresinizi girin.", true); return; }
+      btn.disabled = true;
+      try {
+        const r = await A.forgot(email);
+        if (r && r.ok) say(r.message || "İsteğiniz alındı.");
+        else say((r && r.error) || "İşlem tamamlanamadı.", true);
+      } catch (e) { say("Sunucuya ulaşılamadı, lütfen tekrar deneyin.", true); }
+      btn.disabled = false;
+    });
+    $("#fEmail").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#forgotSubmit").click(); });
+    if (location.hash === "#sifremi-unuttum") selectTab("forgot");
     $$("#authTabs .tab-btn").forEach((b) => b.addEventListener("click", () => selectTab(b.dataset.tab)));
 
     async function run(btn, outEl, fn) {
