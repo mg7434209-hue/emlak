@@ -70,7 +70,7 @@ const EDATA = global.EMLAK.data;
 // Piyasa verisi (kaynaksız ₺/m² tablosu) KAPALI: ondan türeyen hiçbir değerleme/etiket/kira/eğilim metni yayınlanmaz
 const MD = !!(CONF.marketData && CONF.marketData.enabled);
 // Yasal metinlerin sürümü (kvkk / kullanım koşulları güncellenince değiştir): üyenin onayı bu sürümle kaydedilir
-const LEGAL_VERSION = "2026-10-31";
+const LEGAL_VERSION = "2026-12-17";
 // YAYIN KİLİDİ: EİDS entegrasyonu tamamlanana kadar HİÇBİR ilan yayına alınamaz (yönetici dahil).
 // Varsayılan KİLİTLİ: ENV yoksa ya da "true" değilse kilit açılmaz. Açmak = LISTINGS_PUBLISH_ENABLED=true.
 // ANA ANAHTAR: LISTINGS_PUBLISH_ENABLED=true. Ek güvenlik: EİDS mock moddayken (sahte onay) ilan YAYINA GİRMEZ;
@@ -446,8 +446,13 @@ function verifyPassword(pw, stored) {
   const calc = crypto.scryptSync(pw, parts[1], 64).toString("hex");
   return timingSafeEq(calc, parts[2]);
 }
+// ŞİFRE DEĞİŞİNCE ESKİ OTURUMLAR DÜŞER: jeton durumsuzdur (uid.sonKullanma.HMAC); veriliş zamanı
+// sonKullanma − SESSION_TTL'den türetilir ve üyenin passChangedAt değerinden SONRA olmalıdır.
+// (SESSION_TTL değiştirilirse eski jetonların türetilen veriliş zamanı kayar: en kötü durumda üye yeniden giriş yapar.)
 function signSession(uid) {
-  const payload = uid + "." + (Date.now() + SESSION_TTL);
+  const u = USERS.find((x) => x.uid === uid);
+  const iat = Math.max(Date.now(), u && u.passChangedAt ? u.passChangedAt + 1 : 0);
+  const payload = uid + "." + (iat + SESSION_TTL);
   const sig = crypto.createHmac("sha256", SESSION_SECRET).update(payload).digest("hex").slice(0, 32);
   return payload + "." + sig;
 }
@@ -459,8 +464,11 @@ function userFromToken(token) {
   if (!timingSafeEq(sig, parts[2])) return null;
   if (!(+parts[1] > Date.now())) return null;
   const u = USERS.find((x) => x.uid === parts[0]);
+  if (u && u.passChangedAt && (+parts[1] - SESSION_TTL) <= u.passChangedAt) return null;   // şifre değişmeden önce verilmiş jeton
   return u && !u.banned ? u : null;
 }
+/** Şifre her değiştiğinde (üye, sıfırlama bağlantısı, yönetici ataması): eski oturumlar ve bekleyen sıfırlama bağlantısı geçersiz. */
+function markPasswordChanged(u) { u.passChangedAt = Date.now(); delete u.reset; }
 const currentUser = (req) => userFromToken(req.headers["x-user-token"] || "");
 // Panel yetkisi iki yoldan gelir: admin şifresiyle alınan jeton ya da rolü
 // "admin" olan üye oturumu (üyeler panelden yönetici yapılır).
@@ -471,7 +479,9 @@ const publicUser = (u) => ({ uid: u.uid, name: u.name, email: u.email, phone: u.
   // Doğrulamalar: telefon (SMS-OTP), hesap türü, EİDS kimlik. VKN yalnız maskeli; kullanıcı kodu ASLA dönmez.
   phoneVerified: !!u.phoneVerified, accountKind: u.accountKind === "tuzel" ? "tuzel" : "gercek",
   vknMasked: u.vergiNo ? "•••••••" + String(u.vergiNo).slice(-3) : "",
-  eids: { verified: !!u.eidsKullaniciKodu, at: u.eidsKullaniciKodu ? (u.eidsVerifiedAt || null) : null } });
+  eids: { verified: !!u.eidsKullaniciKodu, at: u.eidsKullaniciKodu ? (u.eidsVerifiedAt || null) : null },
+  // E-posta tercihi: yeni mesaj bildirimi varsayılan AÇIK (hizmet iletisi), üye kapatabilir
+  notify: { messages: u.notifyMessages !== false } });
 const phone10 = (u) => (u && u.phone && u.phone.wa ? String(u.phone.wa).slice(-10) : null);
 function resetEidsIdentity(u) { delete u.eidsKullaniciKodu; delete u.eidsVerifiedAt; delete u.eidsVia; }
 // Canlıya geçişte mock modda alınmış (sahte) kullanıcı kodları geçersizdir: kullanıcı e-Devlet ile yeniden doğrular.
@@ -636,6 +646,159 @@ function pushNotification(uid, n) {
   NOTIFS.push({ id: "N" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), uid, at: new Date().toISOString(), type: String(n.type || ""), title: String(n.title || "").slice(0, 120), text: String(n.text || "").slice(0, 400), ilanId: n.ilanId || null, read: false });
   try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(NOTIFS_FILE, JSON.stringify(NOTIFS)); } catch (e) { /* bildirim kaybı ilan akışını durdurmaz */ }
 }
+// ── E-POSTA (mail.js): şifre sıfırlama · yeni mesaj bildirimi · kayıtlı arama bildirimi ─────────────
+// Yalnız bu ÜÇ hizmet iletisi gönderilir; pazarlama/duyuru iletisi YOKTUR (launchNotify listesi kullanılmaz).
+// Ayar YALNIZ ENV (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM). Ayar yoksa MAIL.ready() false:
+// hiçbir uç "gönderildi" demez. Süreler/sınırlar config.mail'dedir. Günlüğe adres, jeton, gövde yazılmaz.
+const MAIL_LIB = require("./mail.js");
+const MAIL = MAIL_LIB.create(process.env, { fromName: CONF.company.title });
+const MAILC = CONF.mail || {};
+const RESET_MIN = MAILC.resetMinutes || 30;
+const MSG_MAIL_GAP = (MAILC.messageGapMinutes || 30) * 60 * 1000;
+const ALERT_EVERY = (MAILC.alertEveryHours || 24) * 60 * 60 * 1000;
+const ALERT_ITEMS = MAILC.alertItems || 10;
+console.log("E-posta gönderimi: " + (MAIL.ready() ? "açık" : "kapalı (eksik: " + MAIL.status().missing.join(", ") + ")"));
+const MAIL_FOOT = CONF.company.title + " · " + CONF.company.legalName + ". Bu ileti hesabınızla ilgili bir hizmet bildirimidir.";
+const MAIL_OFF_MSG = "E-posta gönderimi şu an kullanılamıyor.";
+let mailTestAt = 0;   // deneme e-postası: dakikada bir
+/** Üyeye hizmet iletisi. Dönüş: kuyruğa alındı mı (gönderildi demek DEĞİLDİR; sonuç cb ile gelir). */
+function mailUser(u, kind, subject, heading, blocks, footer, cb) {
+  if (!u || !u.email || !MAIL.ready()) { if (cb) cb(new Error("mail-kapali")); return false; }
+  const body = MAIL_LIB.compose({ heading, blocks, footer: (footer ? footer + " " : "") + MAIL_FOOT });
+  return MAIL.send({ to: u.email, subject, text: body.text, html: body.html, kind }, cb);
+}
+// Adres başına hız sınırı (bellek içi; anahtar adresin özeti — adres bellekte de düz tutulmaz)
+const ADDR_HITS = new Map();
+function addrLimit(bucket, email, max, windowMs) {
+  const key = bucket + "|" + crypto.createHmac("sha256", SESSION_SECRET).update("addr|" + email).digest("hex").slice(0, 24);
+  const now = Date.now();
+  const hits = (ADDR_HITS.get(key) || []).filter((t) => now - t < windowMs);
+  if (ADDR_HITS.size > 5000) ADDR_HITS.clear();
+  if (hits.length >= max) { ADDR_HITS.set(key, hits); return false; }
+  hits.push(now); ADDR_HITS.set(key, hits);
+  return true;
+}
+// Şifre sıfırlama: jetonun kendisi SAKLANMAZ, yalnız HMAC-SHA256 özeti + son geçerlilik (tek kullanım, RESET_MIN dk)
+const resetDigest = (token) => crypto.createHmac("sha256", SESSION_SECRET).update("reset|" + token).digest("hex");
+function sendResetMail(u) {
+  const token = crypto.randomBytes(32).toString("base64url");
+  u.reset = { h: resetDigest(token), exp: Date.now() + RESET_MIN * 60 * 1000 };   // yeni istek eskisini geçersiz kılar
+  saveUsers(USERS);
+  // Jeton adresin PARÇA (#) kısmındadır: sunucu günlüklerine ve Referer başlığına düşmez
+  mailUser(u, "sifre", "Şifre sıfırlama bağlantınız", "Şifrenizi sıfırlayın", [
+    { p: CONF.company.title + " hesabınız için şifre sıfırlama isteği aldık. Yeni şifrenizi aşağıdaki bağlantıdan belirleyebilirsiniz." },
+    { link: { label: "Yeni şifre belirle", url: SITE + "/sifre-sifirla.html#t=" + token } },
+    { p: "Bağlantı " + RESET_MIN + " dakika geçerlidir ve yalnızca bir kez kullanılabilir. Bu isteği siz yapmadıysanız bu e-postayı yok sayın; şifreniz değişmez." },
+  ]);
+}
+function purgeExpiredResets() {
+  let n = 0; const now = Date.now();
+  USERS.forEach((u) => { if (u.reset && !(u.reset.exp > now)) { delete u.reset; n++; } });
+  if (n) saveUsers(USERS);
+}
+// Yeni mesaj bildirimi: ileti METNİ, gönderenin telefonu ve e-postası e-postaya YAZILMAZ; yalnız ilan başlığı + bağlantı.
+// Alıcı okumadığı sürece konuşma başına MSG_MAIL_GAP içinde en çok bir e-posta (wasRead: önceki iletileri okumuş muydu).
+function notifyMessageMail(m, l, toRole, wasRead) {
+  const uid = toRole === "seller" ? (l && l.ownerId) : m.buyerId;
+  const u = uid ? USERS.find((x) => x.uid === uid) : null;
+  if (!u || u.banned || u.notifyMessages === false || !MAIL.ready()) return false;
+  const now = Date.now();
+  m.mailAt = m.mailAt || {};
+  if (!wasRead && m.mailAt[toRole] && now - m.mailAt[toRole] < MSG_MAIL_GAP) return false;
+  m.mailAt[toRole] = now;
+  const title = str(m.listingTitle || (l && l.title) || "", 80);
+  return mailUser(u, "mesaj", "Yeni mesajınız var" + (title ? ": " + title : ""), "Yeni mesajınız var", [
+    { p: (title ? "“" + title + "” ilanıyla ilgili konuşmanızda" : "Bir konuşmanızda") + " yeni bir mesaj var." },
+    { link: { label: "Mesajı görüntüle", url: SITE + "/hesap.html#mesajlar" } },
+    { p: "Güvenliğiniz için mesajın metni bu e-postada yer almaz." },
+  ], "Bu bildirimi Hesabım › Hesap Bilgileri bölümünden kapatabilirsiniz.");
+}
+// Kayıtlı arama bildirimi: arama başına AÇIK talep (varsayılan kapalı, onay zamanı saklanır). Saatlik iş, aramanın
+// son bildiriminden sonra YAYINA GİREN ilanları listingMatchesQuery() ile bulur; üye başına ALERT_EVERY içinde en çok
+// BİR özet e-postası, en çok ALERT_ITEMS ilan (yalnız pub() alanları). Durum yalnız ileti kabul edilince ilerler.
+const unsubSig = (x) => crypto.createHmac("sha256", SESSION_SECRET).update("unsub|" + x.sid + "|" + x.uid).digest("hex").slice(0, 32);
+const unsubUrl = (x) => SITE + "/eposta-iptal?s=" + encodeURIComponent(x.sid) + "&k=" + unsubSig(x);
+const activatedAt = (l) => Date.parse(l.eidsVerifiedAt || l.date) || 0;   // yayına giriş: EİDS olumlu yanıt zamanı
+const ALERT_PENDING = new Set();   // kuyrukta özeti bekleyen üyeler (aynı özet iki kez kuyruğa girmesin)
+function runSearchAlerts() {
+  purgeExpiredResets();
+  if (!MAIL.ready()) return { ok: false, queued: 0, reason: "mail-kapali" };
+  const now = Date.now(), nowIso = new Date(now).toISOString();
+  const active = LISTINGS.filter((l) => l.status === "active");
+  const byUser = new Map();
+  SEARCHES.forEach((x) => { if (x.alert && x.alert.on === true) { if (!byUser.has(x.uid)) byUser.set(x.uid, []); byUser.get(x.uid).push(x); } });
+  let queued = 0;
+  byUser.forEach((list, uid) => {
+    const u = USERS.find((x) => x.uid === uid);
+    if (!u || u.banned || ALERT_PENDING.has(uid)) return;
+    if (u.alertMailAt && now - Date.parse(u.alertMailAt) < ALERT_EVERY) return;
+    const groups = []; let room = ALERT_ITEMS;
+    list.forEach((x) => {
+      const since = Date.parse(x.alert.since || x.alert.at) || now;
+      const sent = new Set(x.alert.sentIds || []);
+      const hits = active.filter((l) => l.ownerId !== uid && activatedAt(l) > since && !sent.has(l.id) && listingMatchesQuery(l, x.qs))
+        .sort((a, b) => activatedAt(b) - activatedAt(a));
+      if (!hits.length) return;
+      groups.push({ x, hits, shown: hits.slice(0, Math.max(0, room)) });
+      room -= Math.min(room, hits.length);
+    });
+    if (!groups.length) return;
+    const blocks = [{ p: "Bildirim açtığınız kayıtlı aramalarınıza uyan yeni ilanlar yayına girdi." }];
+    let total = 0;
+    groups.forEach((g) => {
+      total += g.hits.length;
+      blocks.push({ p: "“" + str(g.x.name, 80) + "” aramanıza uyan " + g.hits.length + " yeni ilan:" });
+      if (g.shown.length) blocks.push({ list: g.shown.map(pub).map((l) => ({ title: l.title, sub: trNum(l.price) + " ₺" + priceSuffix(l) + " · " + [l.city, l.district].filter(Boolean).join(" / "), url: listingUrl(l) })) });
+      if (g.hits.length > g.shown.length) blocks.push({ p: "Bu aramada " + (g.hits.length - g.shown.length) + " ilan daha var." });
+      blocks.push({ link: { label: "Bu aramanın tüm sonuçları", url: SITE + "/ilanlar.html?" + new URLSearchParams(g.x.qs).toString() } });
+      blocks.push({ link: { label: "Bu aramanın e-postalarını kapat", url: unsubUrl(g.x) } });
+    });
+    blocks.push({ link: { label: "Aramalarımı yönet", url: SITE + "/hesap.html#aramalar" } });
+    ALERT_PENDING.add(uid);
+    const ok = mailUser(u, "arama", "Kayıtlı aramanıza uyan " + total + " yeni ilan", "Aramanıza uyan yeni ilanlar", blocks,
+      "Bu e-postayı, ilgili kayıtlı arama için bildirimi siz açtığınız için aldınız.", (err) => {
+        ALERT_PENDING.delete(uid);
+        if (err || USERS.indexOf(u) < 0) return;               // gönderilemedi: durum ilerlemez, sonraki çalışmada yeniden denenir
+        u.alertMailAt = new Date().toISOString();
+        groups.forEach((g) => {
+          if (SEARCHES.indexOf(g.x) < 0 || !g.x.alert) return;
+          g.x.alert.since = nowIso; g.x.alert.lastMailAt = u.alertMailAt;
+          g.x.alert.sentIds = (g.x.alert.sentIds || []).concat(g.hits.map((l) => l.id)).slice(-300);
+        });
+        saveUsers(USERS); saveSearches(SEARCHES);
+      });
+    if (ok) queued++; else ALERT_PENDING.delete(uid);
+  });
+  return { ok: true, queued };
+}
+// "Bu aramanın e-postalarını kapat": imzalı bağlantı, giriş gerekmez. GET onay sayfası gösterir, POST kapatır.
+function unsubPage(title, text, form) {
+  return '<!DOCTYPE html>\n<html lang="tr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">' +
+    "<title>" + htmlEsc(title) + " | " + htmlEsc(CONF.brand.name) + '</title><meta name="robots" content="noindex, nofollow">' +
+    '<link rel="stylesheet" href="/assets/style.css"></head><body data-page="eposta-iptal"><main class="container section" style="max-width:560px;padding-top:60px;text-align:center">' +
+    '<h1 style="font-size:1.5rem">' + htmlEsc(title) + '</h1><p style="color:var(--muted);margin:14px 0 24px">' + htmlEsc(text) + "</p>" + (form || "") +
+    '<p style="margin-top:18px"><a class="btn ghost" href="/hesap.html#aramalar">Aramalarımı yönet</a> <a class="btn ghost" href="/">Ana sayfa</a></p></main></body></html>';
+}
+function handleUnsubscribe(req, res) {
+  const out = (code, html) => {
+    res.writeHead(code, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": CSP, "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" });
+    res.end(req.method === "HEAD" ? undefined : stampAssets(html));
+  };
+  if (["GET", "HEAD", "POST"].indexOf(req.method) < 0) { res.writeHead(405, { Allow: "GET, HEAD, POST", "Content-Type": "text/plain; charset=utf-8" }); return res.end("Method Not Allowed"); }
+  if (!rateLimit(req, "unsub", 60, 60 * 60 * 1000)) return out(429, unsubPage("Çok fazla deneme", "Lütfen daha sonra tekrar deneyin."));
+  const sid = String(req.__query.get("s") || "").slice(0, 40), k = String(req.__query.get("k") || "").slice(0, 64);
+  const x = /^[a-f0-9]{32}$/.test(k) ? SEARCHES.find((y) => y.sid === sid && timingSafeEq(unsubSig(y), k)) : null;
+  if (!x) return out(404, unsubPage("Bağlantı geçersiz", "Bu bağlantı geçersiz ya da arama artık kayıtlı değil. Bildirimlerinizi Hesabım › Aramalarım bölümünden yönetebilirsiniz."));
+  const name = "“" + str(x.name, 80) + "”";
+  if (req.method === "POST") {
+    if (x.alert && x.alert.on) { x.alert = Object.assign({}, x.alert, { on: false, offAt: new Date().toISOString() }); saveSearches(SEARCHES); }
+    return out(200, unsubPage("E-posta bildirimi kapatıldı", name + " araması için artık e-posta gönderilmeyecek. Kayıtlı aramanız silinmedi; bildirimi Hesabım › Aramalarım bölümünden yeniden açabilirsiniz."));
+  }
+  if (!(x.alert && x.alert.on)) return out(200, unsubPage("Bildirim zaten kapalı", name + " araması için e-posta bildirimi kapalı."));
+  return out(200, unsubPage("E-posta bildirimini kapat", name + " aramasına uyan yeni ilanlar için e-posta gönderilmesin mi?",
+    '<form method="post" action="/eposta-iptal?s=' + encodeURIComponent(sid) + "&amp;k=" + k + '"><button class="btn" type="submit">Bu aramanın e-postalarını kapat</button></form>'));
+}
+
 const EIDS_SVC = require("./eids/service.js");
 const EIDS = EIDS_SVC.create({
   dataDir: DATA_DIR, client: EIDS_CLIENT, aracClient: ARAC_CLIENT, normalizePlaka: ARAC.normalizePlaka, config: CONF.eids,
@@ -742,7 +905,7 @@ async function handleApi(req, res, urlPath) {
   // GET /api/ai/status — Claude görsel analizi açık mı (ANTHROPIC_API_KEY)
   // GET /api/site/status — herkese açık: ilan yayınlama kilitli mi? (üye çağrısı bandı ve ilan-ver uyarısı için)
   if (urlPath === "/api/site/status" && req.method === "GET") {
-    return sendJson(res, 200, { publishEnabled: PUBLISH_ENABLED });
+    return sendJson(res, 200, { publishEnabled: PUBLISH_ENABLED, mail: MAIL.ready() });
   }
   if (urlPath === "/api/ai/status" && req.method === "GET") {
     return sendJson(res, 200, { vision: STUDIO.available() });
@@ -812,6 +975,50 @@ async function handleApi(req, res, urlPath) {
     return sendJson(res, 200, { ok: true, token: signSession(u.uid), user: publicUser(u) });
   }
 
+  // POST /api/auth/forgot {email} — şifre sıfırlama bağlantısı iste. Adres kayıtlı olsun olmasın AYNI yanıt
+  // (hesap var/yok sızdırılmaz); IP ve adres başına hız sınırı. E-posta ayarı yoksa DÜRÜSTÇE "kullanılamıyor" denir.
+  if (urlPath === "/api/auth/forgot" && req.method === "POST") {
+    if (!rateLimit(req, "forgot", MAILC.forgotPerIpHour || 5, 60 * 60 * 1000)) {
+      return sendJson(res, 429, { error: "Çok fazla deneme. Daha sonra tekrar deneyin." });
+    }
+    const b = await readBody(req, 2048);
+    const email = normEmail(b.email);
+    if (!EMAIL_RE.test(email)) return sendJson(res, 400, { error: "Geçerli bir e-posta girin." });
+    if (!MAIL.ready()) {
+      return sendJson(res, 503, { mail: false, error: MAIL_OFF_MSG + " Şifre sıfırlama bağlantısı gönderilemiyor; lütfen " + CONF.company.email + " adresine yazın." });
+    }
+    // Yanıt süresi de aynı kalsın diye iş yanıttan SONRA yapılır
+    setImmediate(() => {
+      try {
+        const u = USERS.find((x) => x.email === email && !x.banned);
+        if (u && addrLimit("forgot", email, MAILC.forgotPerAddressHour || 3, 60 * 60 * 1000)) sendResetMail(u);
+      } catch (e) { console.error("Şifre sıfırlama isteği işlenemedi."); }
+    });
+    return sendJson(res, 200, { ok: true, message: "Bu e-posta adresiyle kayıtlı bir hesap varsa şifre sıfırlama bağlantısı e-postayla gönderilir. Bağlantı " + RESET_MIN + " dakika geçerlidir. Birkaç dakika içinde gelmezse istenmeyen klasörünüze bakın ya da yeniden deneyin." });
+  }
+
+  // POST /api/auth/reset {token, password} — bağlantıdaki tek kullanımlık jetonla yeni şifre (kayıtla aynı şifre kuralı)
+  if (urlPath === "/api/auth/reset" && req.method === "POST") {
+    if (!rateLimit(req, "reset", 10, 15 * 60 * 1000)) {
+      return sendJson(res, 429, { error: "Çok fazla deneme. 15 dakika sonra tekrar deneyin." });
+    }
+    const b = await readBody(req, 4096);
+    const token = String(b.token || ""), pw = String(b.password || "");
+    const BAD = "Bağlantı geçersiz ya da süresi dolmuş. Giriş sayfasından yeni bir şifre sıfırlama bağlantısı isteyin.";
+    if (!/^[A-Za-z0-9_-]{40,64}$/.test(token)) return sendJson(res, 400, { error: BAD, invalid: true });
+    const h = resetDigest(token);
+    const u = USERS.find((x) => x.reset && typeof x.reset.h === "string" && timingSafeEq(x.reset.h, h));
+    if (!u || u.banned || !(u.reset.exp > Date.now())) {
+      if (u && !(u.reset.exp > Date.now())) { delete u.reset; saveUsers(USERS); }
+      return sendJson(res, 400, { error: BAD, invalid: true });
+    }
+    if (pw.length < 8) return sendJson(res, 400, { error: "Şifre en az 8 karakter olmalı." });
+    u.pass = hashPassword(pw);
+    markPasswordChanged(u);          // jeton tek kullanımlık; açık tüm oturumlar düşer
+    saveUsers(USERS);
+    return sendJson(res, 200, { ok: true });
+  }
+
   // GET /api/auth/me — oturum doğrulama
   if (urlPath === "/api/auth/me" && req.method === "GET") {
     const u = currentUser(req);
@@ -824,13 +1031,17 @@ async function handleApi(req, res, urlPath) {
     const u = currentUser(req);
     if (!u) return sendJson(res, 401, { error: "Oturum geçersiz." });
     const b = await readBody(req, 8192);
+    let passChanged = false;
     if (b.newPassword != null) {
       if (!verifyPassword(String(b.currentPassword || ""), u.pass)) {
         return sendJson(res, 401, { error: "Mevcut şifre hatalı." });
       }
       if (String(b.newPassword).length < 8) return sendJson(res, 400, { error: "Yeni şifre en az 8 karakter olmalı." });
       u.pass = hashPassword(String(b.newPassword));
+      markPasswordChanged(u);        // diğer cihazlardaki oturumlar düşer; bu istemciye yeni jeton verilir (aşağıda)
+      passChanged = true;
     }
+    if (typeof b.notifyMessages === "boolean") u.notifyMessages = b.notifyMessages;
     if (b.name != null) {
       const name = str(b.name, 80);
       if (name.length < 2) return sendJson(res, 400, { error: "Ad soyad en az 2 karakter olmalı." });
@@ -859,7 +1070,7 @@ async function handleApi(req, res, urlPath) {
     }
     if (b.alias != null) u.alias = str(b.alias, 40);
     saveUsers(USERS);
-    return sendJson(res, 200, { ok: true, user: publicUser(u) });
+    return sendJson(res, 200, Object.assign({ ok: true, user: publicUser(u) }, passChanged ? { token: signSession(u.uid) } : {}));
   }
 
   // GET /api/listing/eids-doc?id= — EİDS izin belgesini yalnız ilan sahibi ve yönetici açar
@@ -1059,6 +1270,7 @@ async function handleApi(req, res, urlPath) {
       message: text, date: new Date().toISOString(), read: false,
       buyerId: u ? u.uid : undefined, thread: [], sellerRead: false, buyerRead: true,
     });
+    notifyMessageMail(MESSAGES[0], l, "seller", false);     // ilan sahibine e-posta (tercihi açıksa; ileti metni gitmez)
     saveMessages(MESSAGES);
     return sendJson(res, 200, { ok: true, threaded: !!u });
   }
@@ -1172,8 +1384,11 @@ async function handleApi(req, res, urlPath) {
     const text = str(b.text, 1200);
     if (!text) return sendJson(res, 400, { error: "Mesaj boş olamaz." });
     m.thread = (m.thread || []).concat({ from: role, text, date: new Date().toISOString() }).slice(-200);
+    const toRole = role === "seller" ? "buyer" : "seller";
+    const wasRead = toRole === "buyer" ? m.buyerRead !== false : m.sellerRead === true;   // karşı taraf öncekileri okumuş muydu
     if (role === "seller") { m.buyerRead = false; m.sellerRead = true; }
     else { m.sellerRead = false; m.buyerRead = true; }
+    notifyMessageMail(m, l, toRole, wasRead);
     saveMessages(MESSAGES);
     return sendJson(res, 200, { ok: true, thread: m.thread });
   }
@@ -1239,8 +1454,10 @@ async function handleApi(req, res, urlPath) {
         return Object.assign({}, x, {
           total: hits.length,
           newCount: hits.filter((l) => new Date(l.date) > new Date(x.lastSeen || x.created)).length,
+          alert: { on: !!(x.alert && x.alert.on), at: (x.alert && x.alert.at) || null },   // iç alanlar (sentIds) dönmez
         });
       }),
+      mailReady: MAIL.ready(),
     });
   }
 
@@ -1249,6 +1466,20 @@ async function handleApi(req, res, urlPath) {
     const u = currentUser(req);
     if (!u) return sendJson(res, 401, { error: "Oturum geçersiz." });
     const b = await readBody(req, 8192);
+    // {sid, action:"alert", on} — bu aramaya uyan yeni ilanlar için e-posta bildirimi (varsayılan KAPALI; açma = üyenin açık talebi)
+    if (b.action === "alert") {
+      const x = SEARCHES.find((y) => y.sid === b.sid && y.uid === u.uid);
+      if (!x) return sendJson(res, 404, { error: "Arama bulunamadı." });
+      const now = new Date().toISOString();
+      if (b.on === true) {
+        if (!MAIL.ready()) return sendJson(res, 503, { error: MAIL_OFF_MSG + " Bildirim açılamadı." });
+        if (!(x.alert && x.alert.on)) x.alert = { on: true, at: now, since: now, sentIds: (x.alert && x.alert.sentIds) || [] };   // at = onay zamanı
+      } else if (x.alert && x.alert.on) {
+        x.alert = Object.assign({}, x.alert, { on: false, offAt: now });
+      }
+      saveSearches(SEARCHES);
+      return sendJson(res, 200, { ok: true, alert: { on: !!(x.alert && x.alert.on), at: (x.alert && x.alert.at) || null } });
+    }
     if (b.action === "remove" || b.action === "seen") {
       const i = SEARCHES.findIndex((x) => x.sid === b.sid && x.uid === u.uid);
       if (i < 0) return sendJson(res, 404, { error: "Arama bulunamadı." });
@@ -1342,6 +1573,32 @@ async function handleApi(req, res, urlPath) {
 
   // Buradan sonrası admin ister (şifre jetonu ya da yönetici rolü)
   if (!isAdminReq(req)) return sendJson(res, 401, { error: "Yetkisiz." });
+
+  // ── E-posta durumu (yapılandırma var/yok, kuyruk, son hata METNİ — değerler ASLA dönmez) ──
+  const mailTestTarget = () => { const me = currentUser(req); return (me && me.role === "admin" && me.email) || ADMIN_EMAIL || ""; };
+  if (urlPath === "/api/admin/mail/status" && req.method === "GET") {
+    const to = mailTestTarget();
+    return sendJson(res, 200, Object.assign(MAIL.status(), { testTo: to ? MAIL.mask(to) : null,
+      alertSearches: SEARCHES.filter((x) => x.alert && x.alert.on).length }));
+  }
+  // POST /api/admin/mail/test — deneme e-postası YALNIZ yöneticinin kendi hesap adresine / ADMIN_EMAIL'e (serbest alıcı yok)
+  if (urlPath === "/api/admin/mail/test" && req.method === "POST") {
+    if (!MAIL.ready()) return sendJson(res, 503, { error: "E-posta ayarı eksik (" + MAIL.status().missing.join(", ") + "); deneme e-postası gönderilemedi." });
+    const to = mailTestTarget();
+    if (!to) return sendJson(res, 400, { error: "Deneme e-postası yalnız yöneticinin kendi hesap adresine ya da ADMIN_EMAIL adresine gönderilir; ikisi de yok. Yönetici hesabınızla giriş yapın ya da ADMIN_EMAIL tanımlayın." });
+    if (!rateLimit(req, "mailtest", 5, 60 * 60 * 1000) || Date.now() - mailTestAt < 60 * 1000) {
+      return sendJson(res, 429, { error: "Deneme e-postası dakikada bir (saatte en çok 5) gönderilebilir." });
+    }
+    mailTestAt = Date.now();
+    const body = MAIL_LIB.compose({ heading: "Deneme e-postası", blocks: [{ p: CONF.company.title + " e-posta ayarı çalışıyor. Bu ileti yönetim panelinden istenen bir denemedir." }], footer: MAIL_FOOT });
+    const queued = MAIL.send({ to, subject: CONF.company.title + " deneme e-postası", text: body.text, html: body.html, kind: "deneme" });
+    if (!queued) return sendJson(res, 500, { error: "Deneme e-postası kuyruğa alınamadı: " + ((MAIL.status().lastError || {}).reason || "bilinmeyen neden") });
+    return sendJson(res, 200, { ok: true, queued: true, to: MAIL.mask(to) });   // sonuç (gönderildi / hata) durum kartında görünür
+  }
+  // POST /api/admin/mail/alerts-run — kayıtlı arama bildirimi işini şimdi çalıştır (normalde saatlik)
+  if (urlPath === "/api/admin/mail/alerts-run" && req.method === "POST") {
+    return sendJson(res, 200, runSearchAlerts());
+  }
 
   // ── EİDS (mock/live) yönetimi ──
   if (urlPath === "/api/admin/eids/status" && req.method === "GET") {
@@ -1559,6 +1816,7 @@ async function handleApi(req, res, urlPath) {
         const pw = String(b.value || "");
         if (pw.length < 8) return sendJson(res, 400, { error: "Şifre en az 8 karakter olmalı." });
         u.pass = hashPassword(pw);
+        markPasswordChanged(u);      // üyenin açık oturumları düşer
         break;
       }
       case "remove": {
@@ -2503,6 +2761,7 @@ const server = http.createServer((req, res) => {
 
     // EİDS dönüş adresi (Bakanlığa bildirildi): SEO/statik/404 yönlendirmesinden ÖNCE
     if (urlPath === "/eids/callback" || urlPath === "/eids/callback/") return handleEidsCallback(req, res);
+    if (urlPath === "/eposta-iptal") return handleUnsubscribe(req, res);   // kayıtlı arama e-postasını kapat (imzalı bağlantı)
     if (urlPath === "/hesabim" || urlPath === "/hesabim/") {   // e-Devlet dönüşü buraya yönlenir; sorgu korunur
       const qs = req.url.indexOf("?") >= 0 ? req.url.slice(req.url.indexOf("?")) : "";
       res.writeHead(302, { Location: "/hesap.html" + qs, "Cache-Control": "no-store" }); return res.end();
@@ -2773,6 +3032,9 @@ setInterval(expireEids, 60 * 60 * 1000).unref();
 setInterval(expirePublished, 60 * 60 * 1000).unref();
 expirePublished();
 EIDS.resume();   // yeniden başlatmadan önce EIDS_BEKLIYOR'da kalan sorgular sürdürülür
+// Kayıtlı arama bildirimi: saatlik + açılıştan kısa süre sonra (yeniden başlatmada kaçan çalışma telafi edilir)
+setInterval(() => { try { runSearchAlerts(); } catch (e) { console.error("Arama bildirimi işi hata verdi."); } }, 60 * 60 * 1000).unref();
+setTimeout(() => { try { runSearchAlerts(); } catch (e) { console.error("Arama bildirimi işi hata verdi."); } }, 60 * 1000).unref();
 server.listen(PORT, () => {
   console.log("İlan AI sunucusu çalışıyor: http://localhost:" + PORT);
 });
