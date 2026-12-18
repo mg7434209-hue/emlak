@@ -3057,6 +3057,24 @@ const server = http.createServer((req, res) => {
 
 sweepOrphanPhotos(); // boyut defterini kur + yetim fotoğrafları temizle
 
+// TEK SEFERLİK TAŞIMA (18 Ara 2026, işletme isteği): villa ilanı işletme sahibinin diğer ilanlarının bulunduğu hesaba geçer.
+// Hedef hesap e-postayla değil, aynı kişinin mevcut ilanı üzerinden bulunur (repoya kişisel veri yazılmaz). Eşitse hiçbir şey yapmaz.
+(function moveListingOnce() {
+  const l = LISTINGS.find((x) => x.id === "EAMTR2WE9E7AB3");
+  const ref = LISTINGS.find((x) => x.id === "EAMW37WSDD82EB");
+  const nu = ref && ref.ownerId ? USERS.find((x) => x.uid === ref.ownerId) : null;
+  if (!l || !nu || l.ownerId === nu.uid) return;
+  EIDS.cancel(l.id);
+  delete l.eidsCheck; delete l.eidsLock; delete l.publishUntil; delete l.eidsVerifiedAt; delete l.adminRemoved;
+  l.ownerId = nu.uid;
+  l.seller = Object.assign({}, l.seller, { name: nu.name || (l.seller && l.seller.name) || "" });
+  if (nu.phone) l.phone = nu.phone;
+  if (l.status !== "active") l.status = "pending";
+  l.updated = new Date().toISOString();
+  saveListings(LISTINGS);
+  console.log("Tek seferlik taşıma: " + l.id + " ilanı yeni hesaba geçti.");
+})();
+
 expireEids();
 setInterval(expireEids, 60 * 60 * 1000).unref();
 setInterval(expirePublished, 60 * 60 * 1000).unref();
