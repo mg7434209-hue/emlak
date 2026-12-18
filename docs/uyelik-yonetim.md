@@ -41,6 +41,11 @@ Sahibinden mantığı: **ilan vermek üyelik ister** (yönetici oturumu hariç).
 - Hız sınırı: kayıt 5/saat, üye girişi 10/15 dk.
 - Statik yayında (Pages) üyelik YOKTUR; `giris.html` uyarı gösterir, ilan verme
   eskisi gibi cihaz-yerel (localStorage) çalışır.
+- HESABIM › İLANLARIM (18 Ara 2026): tablo yok; her ilan `#myList` içinde bir satır (`article.my-row[data-state]`): küçük görsel, başlık, aile çipi +
+  neden + mini çizgi, TEK birincil eylem (`config.eids.states[..].action`: telefonu doğrula / e-Devlet / yetki sorgusu / yeniden sorgula / yenile /
+  bilgiyi düzelt / yardım), ikincil bağlantılar (Gör-Önizle · Düzenle · Sil). Performans YALNIZ sunucudaki sayılardan: görüntülenme, mesaj sayısı,
+  fotoğraf sayısı; favori sayısı sunucuda tutulmadığı için yalnız > 0 ise yazılır. Oran, sıralama, "benzer ilanlara göre" gibi türetme YAZMA.
+  Aynı başlık + metinli bildirimler tek satırda "×N" olarak gruplanır. Doğrulamalar sekmesinde `#vfLine` aynı çizgiyi gösterir.
 ## Sunucu API'si & Yönetim Paneli (server.js + admin.html)
 `server.js` statik sunucuya ek olarak ilan API'si taşır (bağımlılıksız):
 - Açık uçlar: `GET/POST /api/listings`, `GET /api/listing?id=` (ilan takibi; yayında olmayan ilan yalnız sahibine/yöneticiye, diğerine 404),

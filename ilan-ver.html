@@ -40,8 +40,18 @@
         <li class="on" data-s="1"><i>1</i><span>Kategori</span></li>
         <li data-s="2"><i>2</i><span>İlan Detayları</span></li>
         <li data-s="3"><i>3</i><span>Önizleme</span></li>
-        <li data-s="4"><i>4</i><span>Yayında</span></li>
+        <li data-s="4"><i>4</i><span>Gönderildi</span></li>
       </ol>
+    </div>
+
+    <!-- e-Devlet dönüşü (İlan Ver'den gidildiyse Hesabım üyeyi buraya geri getirir) ve yarım kalan ilan bandı -->
+    <div class="container" id="ivReturn" hidden></div>
+    <div class="container" id="draftBarWrap" style="margin-top:14px" hidden><div class="notice draft-bar" id="draftBar"></div></div>
+
+    <!-- YAYIN YOLCULUĞU: beş adımlık çizgi + sıradaki adım (telefon kodu / e-Devlet bu sayfada) + hazırlık listesi.
+         assets/sayfa-ilan-ver.js renderYol() çizer; çizgi çekirdekteki journeySteps/journeyHTML ile her yerde aynıdır. -->
+    <div class="container section" id="yolWrap" style="padding-top:14px;padding-bottom:0" hidden>
+      <div class="form-card yol-card" id="yolCard"></div>
     </div>
 
     <!-- Üyelik kapısı: sunucuda ilan vermek için giriş gerekir -->
@@ -255,6 +265,7 @@
               <input id="pLicense" type="text" inputmode="numeric" maxlength="12" placeholder="örn. 0700123" autocomplete="off"></div>
           </div>
           <p class="notice eids-info" id="eidsInfo" hidden></p>
+          <p id="ownerNoteRow" hidden><button class="btn ghost sm" id="ownerNoteBtn" type="button">Taşınmaz sahibine gönderilecek iletiyi hazırla</button></p>
           <small class="kf-hint" id="licenseHint" hidden>Taşınmaz Ticareti Hakkında Yönetmelik gereği emlak işletmeleri ilanlarında yetki belgesi numarasını belirtir.</small>
         </fieldset>
 
@@ -282,7 +293,7 @@
       </div>
     </div>
 
-    <!-- ADIM 4: Gönderildi -->
+    <!-- ADIM 4: Gönderildi (ilan yalnız EİDS yetki sorgusu olumlu sonuçlanınca "Yayında" olur) -->
     <div class="container section" id="ivDone" style="padding-top:8px" hidden>
       <div class="form-card iv-card iv-done" id="ivDoneBody"></div>
     </div>

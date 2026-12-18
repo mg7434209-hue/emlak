@@ -49,12 +49,11 @@
           <span class="count" id="myCount"></span>
           <a class="btn sm cta" href="ilan-ver.html">+ Yeni İlan Ver</a>
         </div>
-        <div class="detail-card" style="margin-top:12px">
-          <table class="spec-table admin-table" id="myTable"></table>
-        </div>
+        <!-- İlan satırları: assets/sayfa-hesap.js renderListings() çizer (durum ailesi çipi + tek sonraki adım) -->
+        <div class="my-list" id="myList"></div>
         <p class="notice" id="myOut" role="status" style="margin-top:14px" hidden></p>
         <p class="notice" style="margin-top:14px">Taşınmaz ve araç ilanları, e-Devlet (EİDS) yetki doğrulaması olumlu sonuçlandığında yayınlanır;
-        durumunu bu tablodan izleyebilirsiniz. İlanı düzenlemek yayın durumunu değiştirmez;
+        durumunu ve sıradaki adımı bu listeden izleyebilirsiniz. İlanı düzenlemek yayın durumunu değiştirmez;
         yalnızca taşınmaz numarasını ya da plakayı değiştirirseniz ilan yayından çekilir ve yeni bir EİDS yetki doğrulaması başlatılır.</p>
       </div>
 
@@ -81,6 +80,7 @@
         <div class="form-card verify-box" id="verifyBox" style="margin-top:12px;max-width:560px">
           <h2 class="verify-h">Doğrulamalar</h2>
           <p class="muted verify-lead">Taşınmaz ve araç ilanı yayınlamak için önce telefonunuzu, sonra e-Devlet (EİDS) kimliğinizi doğrulayın.</p>
+          <div class="verify-line" id="vfLine"></div>
           <div class="verify-row" id="vfPhone"></div>
           <div class="verify-row" id="vfKind">
             <div class="verify-top"><b>2. Hesap türü</b></div>

@@ -117,6 +117,15 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
 - `assets/app.js`    — arayüz ÇEKİRDEĞİ (her sayfa yükler, ~58 KB): ortak yardımcılar, chrome (`initChrome`, `injectAuthLink`,
   `initLaunchBar`), `EMLAK.ui` pencereleri, kart/görsel (`cardHTML`, `thumbHTML`), EİDS ortakları, fotoğraf yükleme, türe özel alanlar
   (`renderKindFields`), ilan düzenleme penceresi (`openListingEditor`) ve `<body data-page="...">` yönlendiricisi.
+- YAYIN YOLCULUĞU (18 Ara 2026; çekirdekte, `EMLAK.app`): TEK beş adımlı çizgi (Telefon doğrulama → e-Devlet kimliği → İlan bilgileri →
+  EİDS yetki sorgusu → Yayında; adlar `config.eids.journey`, adım sözcükleri `stepWords`). `journeySteps(ctx)` gerçek durumdan üretir,
+  `journeyHTML(steps, {compact})` çizer (ilan-ver kartı, gönderildi ekranı, Hesabım › Doğrulamalar, İlanlarım satırında mini). Başka çizgi YAZMA.
+  İLAN DURUMU DÖRT AİLE: `config.eids.states` (sunucu durumu → aile `tamam|sizde|sirada|durdu` + etiket + neden + tek birincil eylem);
+  `listingState(l, ctx)` çözer, `stateChipHTML` / `EMLAK.chip(aile, etiket)` basar. Üyeye görünen her yerde bu tablo kullanılır; teknik
+  etiket (`eidsStateInfo`) yalnız yönetim panelinde. Yeni sunucu durumu = tabloya satır + ui testindeki eşleme. "Yayında" sözü YALNIZ
+  `status === "active"` iken; gönderim sonrası ekranın adı "Gönderildi". Ortaklar: `createOtp()` (SMS kodu; Hesabım ve ilan-ver aynı kod),
+  `openOwnerNote()` (malike ileti: `config.eids.ownerNote`, metin eids.html adımlarıyla AYNI; `wa.me/?text=` + kopyala), `ilanDraft`
+  (localStorage `emlakai.ilanDraft`: form alanları, FOTOĞRAFSIZ, taşınmaz no/plaka dahil; yalnız o cihaz, `draftDays` sonra silinir), `siteStatus()`.
 - `assets/sayfa-*.js` — SAYFA KODU (17 Ara 2026 bölmesi; her HTML çekirdek + YALNIZ kendi dosyasını yükler, `app.js`'ten SONRA):
   `sayfa-anasayfa.js` (index) · `sayfa-ilanlar.js` (ilanlar + kategori rotaları) · `sayfa-ilan.js` (detay) · `sayfa-ilan-ver.js` (stüdyo,
   sihirbaz, form; en büyüğü) · `sayfa-giris.js` · `sayfa-sifre.js` (sifre-sifirla) · `sayfa-hesap.js` · `sayfa-magaza.js` · `sayfa-favoriler.js` · `sayfa-admin.js`.
@@ -228,6 +237,7 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
   (e-posta; sahte SMTP 127.0.0.1). Arayüz: `npm run test:ui` (`tests/ui.test.js` + `tests/ui-mail.test.js`, Playwright; yoksa atlanır) — sayfalar açık/koyu ×
   1280/390 px hatasız ve taşmasız, OTP → e-Devlet → EİDS yayını + rozet, TB hata metni, yönetim (Yayınla yok, Yetki düştü), üye CSV,
   tarayıcı alert/confirm/prompt kutusunun HİÇ açılmaması (yeni kod `EMLAK.ui.notice/confirm/prompt` kullanır), belge tespiti,
+  yayın yolculuğu (yeni üye 390 px: yerinde OTP → e-Devlet → ilan-ver'e dönüş, gönderildi ≠ yayında, durum → aile eşlemesi, Hesabım satırları),
   telefon (390×844): detayda fiyat ilk ekranda + sıra, iletişim çubuğu, alt sekme çubuğu, 44 px dokunma hedefleri;
   ui-mail: şifremi unuttum → e-postadaki bağlantıyla yeni şifre → giriş, e-posta tercihleri, yönetimde E-posta kartı.
 - Görsel değişiklikte ayrıca ekran görüntüsüyle bak (kontrast ≥ 4,5:1).
