@@ -1525,6 +1525,7 @@ async function handleApi(req, res, urlPath) {
     }
     if (b.action === "eids-submit") {                // "yeniden dene" ve "ilanı yenile": her ikisi de YENİ EİDS sorgusudur
       if (!PUBLISH_ENABLED) return sendJson(res, 403, { error: PUBLISH_LOCK_MSG, locked: true });
+      if (l.adminRemoved) return sendJson(res, 403, { error: "Bu ilan yönetim tarafından yayından kaldırıldı; Yardım ve İletişim üzerinden bize yazın." });
       if (!eidsApiOf(l)) return sendJson(res, 400, { error: "Bu kategoride ilan yayını şimdilik kapalıdır." });
       if (l.eidsCheck && l.eidsCheck.state === "EIDS_BEKLIYOR" && !l.eidsCheck.hold) return sendJson(res, 200, { ok: true, state: "EIDS_BEKLIYOR" });
       if (!rateLimit(req, "eidsq", 20, 60 * 60 * 1000)) return sendJson(res, 429, { error: "Çok fazla deneme. Biraz sonra tekrar deneyin." });
@@ -1699,7 +1700,7 @@ async function handleApi(req, res, urlPath) {
       case "approve":
         // YAYIN KURALI: ilan yalnız EİDS olumlu yanıtıyla yayına girer (publishIfEligible). Yönetici dahil kimse elle yayına alamaz.
         return sendJson(res, 403, { error: "İlanlar yalnız EİDS olumlu yanıtıyla yayına girer; elle yayına alma kapalıdır.", eidsOnly: true, locked: !PUBLISH_ENABLED });
-      case "reject": l.status = "rejected"; EIDS.cancel(l.id); break;
+      case "reject": l.status = "rejected"; l.adminRemoved = new Date().toISOString(); EIDS.cancel(l.id); break;
       case "remove": dropPhotos(l.photos); EIDS.cancel(l.id); LISTINGS.splice(i, 1); break;
       case "feature": l.featured = true; break;
       case "unfeature": l.featured = false; break;
@@ -1785,7 +1786,7 @@ async function handleApi(req, res, urlPath) {
       if (l && l.reported && !stillOpen && l.status === "pending") { delete l.reported; publishIfEligible(l); saveListings(LISTINGS); }
     } else if (b.action === "reject") {
       REPORTS.forEach((x) => { if (x.listingId === r.listingId) x.status = "closed"; });
-      if (l) { l.status = "rejected"; delete l.reported; saveListings(LISTINGS); }
+      if (l) { l.status = "rejected"; l.adminRemoved = new Date().toISOString(); delete l.reported; saveListings(LISTINGS); }
     } else return sendJson(res, 400, { error: "Bilinmeyen eylem." });
     saveReports(REPORTS);
     return sendJson(res, 200, { ok: true });

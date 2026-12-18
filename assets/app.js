@@ -254,7 +254,7 @@
     let key;
     if (l.status === "active") key = "YAYINDA";
     else if (seg === "diger") key = "TASLAK_DIGER";
-    else if (l.status === "rejected" && (!st || st === "ONAYLI")) key = "KALDIRILDI";   // EİDS nedeni yok: yönetim kaldırdı
+    else if (l.status === "rejected" && l.adminRemoved) key = "KALDIRILDI";   // EİDS nedeni yok: yönetim kaldırdı
     else if (l.reported) key = "INCELEMEDE";
     else if (st === "REDDEDILDI" || st === "YETKI_DUSTU") key = st;                        // neden kilit kapalıyken de görünür
     else if (locked) key = "TASLAK_KILIT";

@@ -357,7 +357,7 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
             ONAYLI_active: row(L("active", "ONAYLI")), EIDS_BEKLIYOR: row(L("pending", "EIDS_BEKLIYOR")), hold: row(L("pending", "EIDS_BEKLIYOR", { eidsCheck: { state: "EIDS_BEKLIYOR", hold: "admin" } })),
             KULLANICI_KODU_GEREKLI: row(L("pending", "KULLANICI_KODU_GEREKLI"), { user: phone }), HATALI_ALAN: row(L("pending", "HATALI_ALAN")),
             SURESI_DOLDU: row(L("rejected", "SURESI_DOLDU")), REDDEDILDI: row(L("rejected", "REDDEDILDI")), YETKI_DUSTU: row(L("rejected", "YETKI_DUSTU")),
-            DOGRULAMA_GEREKLI: row(L("pending", "DOGRULAMA_GEREKLI")), yok: row(L("pending", null)), kaldirildi: row(L("rejected", "ONAYLI")), sikayet: row(L("pending", "ONAYLI", { reported: true })),
+            DOGRULAMA_GEREKLI: row(L("pending", "DOGRULAMA_GEREKLI")), yok: row(L("pending", null)), kaldirildi: row(L("rejected", "ONAYLI", { adminRemoved: "2026-12-18" })), eskiRed: row(L("rejected", null)), sikayet: row(L("pending", "ONAYLI", { reported: true })),
             kilit: row(L("pending", null), { publishEnabled: false }), diger: row(L("pending", null, { segment: "diger" })),
             redSahibinden: row(L("rejected", "REDDEDILDI", { seller: { type: "sahibinden" } })), redArac: row(L("rejected", "REDDEDILDI", { segment: "vasita" })),
           },
@@ -377,7 +377,8 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
         KULLANICI_KODU_GEREKLI: "KULLANICI_KODU_GEREKLI|sizde|e-Devlet doğrulaması gerekli|kimlik|false", HATALI_ALAN: "HATALI_ALAN|sizde|Bilgiyi düzeltin|duzelt|false",
         SURESI_DOLDU: "SURESI_DOLDU|sizde|Süresi doldu|yenile|false", REDDEDILDI: "REDDEDILDI|durdu|Yetki bulunamadı|tekrar|true", YETKI_DUSTU: "YETKI_DUSTU|durdu|Yetki sona erdi|tekrar|true",
         DOGRULAMA_GEREKLI: "DOGRULAMA_GEREKLI|sizde|Yeniden doğrulama gerekli|sorgu|false", yok: "SORGU_GEREKLI|sizde|Yetki sorgusu yapılmadı|sorgu|false",
-        kaldirildi: "KALDIRILDI|durdu|Yayından kaldırıldı|yardim|false", sikayet: "INCELEMEDE|sirada|İncelemede||false",
+        kaldirildi: "KALDIRILDI|durdu|Yayından kaldırıldı|yardim|false",
+        eskiRed: "SORGU_GEREKLI|sizde|Yetki sorgusu yapılmadı|sorgu|false", sikayet: "INCELEMEDE|sirada|İncelemede||false",
         kilit: "TASLAK_KILIT|sirada|Taslak||false", diger: "TASLAK_DIGER|sirada|Taslak||false",
         redSahibinden: "REDDEDILDI|durdu|Yetki bulunamadı|tekrar|false", redArac: "REDDEDILDI|durdu|Yetki bulunamadı|tekrar|false",
       });
