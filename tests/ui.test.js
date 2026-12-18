@@ -8,6 +8,9 @@
  *  5) Üyeler: süzgeç + CSV (formül kaçışı); tarayıcının alert/confirm/prompt kutusu HİÇ açılmaz
  *  6) AI Stüdyo: tapu ekran görüntüsü belge sayılır, fotoğraf sayılmaz
  *  7) Stil rehberi: statik çipler EMLAK.chip() çıktısıyla aynı (simge + sözcük), Inter dosyadan yüklü, form alanı sınırı --border-strong
+ *  8) Telefon (390×844): ilan detayında fiyat ilk ekranda ve sıra doğru, iletişim çubuğu (Ara / WhatsApp / Mesaj; telefon gizliyse
+ *     yalnız Mesaj; kendi ilanında ve önizlemede yok), alt sekme çubuğu (yönetim ve ilan-ver'de yok), 1280 px'te ikisi de görünmez
+ *  9) Telefon dokunma hedefleri: ana sayfa, ilanlar, ilan detayı, hesabım — listedeki hiçbir öğe 44 px'in altında değil; 12 px altı yazı yok
  */
 "use strict";
 let chromium;
@@ -40,7 +43,7 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
     const U = { "X-User-Token": reg.token };
     const admTok = (await post("api/login", { pass: PASS })).token;
     const newCtx = async (opts) => {
-      const ctx = await browser.newContext({ viewport: { width: (opts && opts.w) || 1280, height: 900 }, acceptDownloads: true });
+      const ctx = await browser.newContext({ viewport: { width: (opts && opts.w) || 1280, height: (opts && opts.h) || 900 }, acceptDownloads: true });
       await ctx.addInitScript((o) => { try { localStorage.setItem("emlakai.launchBarClosed", "1"); if (o.theme) localStorage.setItem("emlakai.theme", o.theme);
         if (o.session && !localStorage.getItem("emlakai.session")) localStorage.setItem("emlakai.session", o.session); if (o.admin) localStorage.setItem("emlakai.adminToken", o.admin); } catch (e) { /* */ } },
       { theme: opts && opts.theme, session: opts && opts.user ? JSON.stringify({ token: reg.token, user: reg.user }) : "", admin: opts && opts.admin ? admTok : "" });
@@ -99,6 +102,133 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
       assert.strictEqual(await pg.locator("#eidsReturn img").count(), 0, "kod alanından HTML enjekte edildi");
       assert.deepStrictEqual(pg.__errs, []);
       await ctx.close();
+    });
+
+    // ── Telefon paketi (≤ 760 px): detay sırası, iletişim çubuğu, alt sekme çubuğu, dokunma hedefleri ──
+    const barState = (pg) => pg.evaluate(() => {
+      const box = (sel) => { const e = document.querySelector(sel); if (!e || getComputedStyle(e).display === "none") return null; const r = e.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; };
+      return { tab: box("#tabBar"), act: box("#actBar"), vh: innerHeight, pad: parseFloat(getComputedStyle(document.body).paddingBottom),
+        btns: [...document.querySelectorAll("#actBar a")].map((a) => a.id),
+        current: [...document.querySelectorAll("#tabBar a[aria-current] .tb-txt")].map((a) => a.textContent.trim()) };
+    });
+    await t("telefon 390×844: ilan detayında fiyat ilk ekranda, sıra doğru; iletişim çubuğu sekme çubuğunun hemen üstünde; Ara aç-sonra-ara", async () => {
+      const { ctx, pg } = await newCtx({ w: 390, h: 844 });            // ziyaretçi (ilan sahibi değil)
+      await pg.goto(BASE + "ilan.html?id=" + listingId, { waitUntil: "load" }); await sleep(900);
+      const r = await pg.evaluate(() => {
+        const top = (sel) => { const e = document.querySelector(sel); return e ? Math.round(e.getBoundingClientRect().top + scrollY) : null; };
+        const price = document.querySelector("#detailRoot .price").getBoundingClientRect();
+        return { priceTop: Math.round(price.top), priceBottom: Math.round(price.bottom),
+          order: ["#galleryMain", "#detailRoot .price", "#eidsVerifiedBadge", ".key-facts", ".desc-text", ".spec-table", ".seller", ".safety-box", "#msgCard", "#similarCard"].map(top),
+          facts: [...document.querySelectorAll(".key-facts dt")].map((e) => e.textContent), values: [...document.querySelectorAll(".key-facts dd")].map((e) => e.textContent),
+          over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+      });
+      const b = await barState(pg);
+      assert.ok(r.priceTop < 844, "fiyat ilk ekranda değil: " + r.priceTop);
+      assert.ok(b.act && b.tab, "iletişim çubuğu ya da sekme çubuğu görünmüyor");
+      assert.ok(r.priceBottom <= b.act.top, `fiyat çubukların altında kalıyor (${r.priceBottom} > ${b.act.top})`);
+      assert.ok(Math.abs(b.act.bottom - b.tab.top) <= 1 && b.tab.bottom === b.vh, "çubuklar üst üste oturmuyor: " + JSON.stringify(b));
+      assert.ok(b.pad >= b.vh - b.act.top, "sayfa altı çubuklar kadar boşluk bırakmıyor");
+      assert.ok(r.order.every((v) => v != null) && r.order.every((v, i) => i === 0 || v >= r.order[i - 1]), "detay sırası bozuk: " + r.order);
+      assert.deepStrictEqual([r.facts, r.values], [["Oda", "Alan", "Tür"], ["3+1", "120 m²", "Daire"]], "öne çıkan bilgiler (eksik alan atlanır, uydurma yok)");
+      assert.deepStrictEqual(b.btns, ["barCall", "barWa", "barMsg"]);
+      assert.strictEqual(r.over, 0);
+      assert.strictEqual(await pg.locator("#barCall").getAttribute("href"), "#", "numara ilk dokunuştan önce açık");
+      await pg.click("#barCall"); await sleep(150);
+      for (const sel of ["#barCall", "#callBtn"]) { assert.ok(/^tel:\+90/.test(await pg.locator(sel).getAttribute("href")), sel + " aranabilir olmadı"); assert.ok(/0532 111 22 33/.test(await pg.locator(sel).innerText()), sel + " numarayı göstermiyor"); }
+      await pg.click("#barMsg"); await sleep(700);
+      assert.strictEqual(await pg.evaluate(() => document.activeElement.id), "mName", "Mesaj düğmesi forma odaklanmadı");
+      // sunucunun botlar için bastığı içerik de aynı şeridi taşır (fiyattan sonra)
+      const raw = await (await fetch(BASE + "ilan.html?id=" + listingId)).text();
+      assert.ok(/<p class="price"[^>]*>[^<]+<\/p>\s*<dl class="key-facts"><div><dt>Oda<\/dt><dd>3\+1<\/dd>/.test(raw), "sunucu işlemesinde bilgi şeridi yok");
+      assert.deepStrictEqual(pg.__errs, []);
+      await ctx.close();
+    });
+
+    await t("telefon: telefonu gizli satıcıda yalnız Mesaj; kendi ilanında ve önizlemede iletişim çubuğu yok", async () => {
+      const priv = (hidePhone) => post("api/auth/update", { privacy: { hidePhone, hideName: false, showEmail: false, showAvatar: false } }, U);
+      await priv(true);
+      try {
+        const { ctx, pg } = await newCtx({ w: 390, h: 844 });
+        await pg.goto(BASE + "ilan.html?id=" + listingId, { waitUntil: "load" }); await sleep(900);
+        assert.deepStrictEqual((await barState(pg)).btns, ["barMsg"], "telefon gizliyken arama/WhatsApp düğmesi çıktı");
+        assert.strictEqual(await pg.locator("#callBtn").count(), 0);
+        await ctx.close();
+      } finally { await priv(false); }
+      const taslak = await post("api/listings", { segment: "diger", category: "satilik", kind: "ikinciel", kindLabel: "İkinci El & Sıfır Alışveriş", city: "İzmir", district: "Konak", price: 1500, title: "Arayüz deneme taslağı", desc: "x", photos: [], seller: { name: "T", type: "sahibinden" }, details: {} }, U);
+      const { ctx, pg } = await newCtx({ w: 390, h: 844, user: true });    // ilan sahibi
+      await pg.goto(BASE + "ilan.html?id=" + listingId, { waitUntil: "load" }); await sleep(900);
+      let b = await barState(pg);
+      assert.ok(!b.act && b.tab, "kendi ilanında iletişim çubuğu çıktı");
+      assert.ok(!(await pg.locator("#msgCard").isVisible()), "kendi ilanında mesaj formu açık");
+      await pg.goto(BASE + "ilan.html?id=" + taslak.id, { waitUntil: "load" }); await sleep(900);   // yayında olmayan "diğer" ilanı: önizleme
+      b = await barState(pg);
+      assert.ok(/Önizleme/.test(await pg.locator("#detailRoot .notice").first().innerText()), "önizleme bandı yok");
+      assert.ok(!b.act && b.tab, "önizlemede iletişim çubuğu çıktı");
+      assert.deepStrictEqual(await pg.locator(".key-facts dt").allInnerTexts(), ["Tür"], "'diğer' ilanında bilgi şeridi");
+      assert.deepStrictEqual(pg.__errs, []);
+      await ctx.close();
+    });
+
+    await t("telefon: alt sekme çubuğu ana sayfa/ilanlar/favoriler/hesabım'da var, yönetim ve ilan-ver'de yok; 1280 px'te çubuklar görünmez", async () => {
+      const { ctx, pg } = await newCtx({ w: 390, h: 844, user: true });
+      for (const [p, cur] of [["", "Ana Sayfa"], ["ilanlar.html", "Ara"], ["favoriler.html", "Favoriler"], ["hesap.html", "Hesabım"]]) {
+        await pg.goto(BASE + p, { waitUntil: "load" }); await sleep(400);
+        const b = await barState(pg);
+        assert.ok(b.tab && b.tab.bottom === b.vh && b.pad >= b.vh - b.tab.top, (p || "index") + ": sekme çubuğu yok ya da sayfa altı boşluğu eksik");
+        assert.deepStrictEqual(b.current, [cur], (p || "index") + ": aria-current");
+        assert.deepStrictEqual(await pg.locator("#tabBar a").evaluateAll((as) => as.map((a) => a.getAttribute("href"))), ["index.html", "ilanlar.html", "ilan-ver.html", "favoriler.html", "hesap.html"]);
+      }
+      for (const p of ["admin.html", "ilan-ver.html"]) {
+        await pg.goto(BASE + p, { waitUntil: "load" }); await sleep(400);
+        assert.strictEqual(await pg.locator("#tabBar, #actBar").count(), 0, p + ": alt çubuk olmamalı");
+      }
+      assert.deepStrictEqual(pg.__errs, []);
+      await ctx.close();
+      const anon = await newCtx({ w: 390, h: 844 });                    // oturumsuz: Hesabım girişe gider
+      await anon.pg.goto(BASE + "giris.html", { waitUntil: "load" }); await sleep(400);
+      assert.strictEqual(await anon.pg.locator("#tabBar a").last().getAttribute("href"), "giris.html");
+      assert.deepStrictEqual((await barState(anon.pg)).current, ["Hesabım"]);
+      await anon.ctx.close();
+      const wide = await newCtx({ w: 1280 });
+      for (const p of ["", "ilan.html?id=" + listingId]) {
+        await wide.pg.goto(BASE + p, { waitUntil: "load" }); await sleep(600);
+        const b = await barState(wide.pg);
+        assert.ok(!b.tab && !b.act && b.pad === 0, (p || "index") + " 1280 px: alt çubuk görünüyor ya da gövdeye boşluk eklendi");
+        if (p) assert.strictEqual(await wide.pg.evaluate(() => getComputedStyle(document.querySelector(".key-facts")).display), "none", "bilgi şeridi masaüstünde görünüyor");
+      }
+      await wide.ctx.close();
+    });
+
+    // 44 px kuralının kapsadığı öğeler. KAPSAM DIŞI (bilerek listede yok): cümle içi bağlantılar, kırıntı (.breadcrumb a),
+    // alt bilgi bağlantıları (.site-footer a), kutucuk/radyo girdisinin kendisi (dokunma alanı sarmalayan etikettir) ve
+    // görünmez dosya girdileri. İlan kartı bağlantıları ve küçük resimler zaten büyüktür.
+    const TAP = ["button", "a.btn", "input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file])", "select", "textarea", "summary",
+      "[role=tab]", "[role=button]", ".logo", ".main-nav a", ".tabbar a", ".actbar a", ".tab-btn", "a.chip", ".home-more", ".h-quick a", ".pager a",
+      ".seller-shop", ".verify-act a", "label:has(> input[type=checkbox])", "label:has(> input[type=radio])"].join(", ");
+    await t("telefon 390 px dokunma hedefleri: ana sayfa, ilanlar, ilan detayı, hesabım — 44 px altı öğe yok; 12 px altı yazı yok", async () => {
+      const probe = (pg) => pg.evaluate((TAP) => {
+        const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
+        const name = (e) => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className ? "." + e.className.trim().split(/\s+/).join(".") : "");
+        const els = [...document.querySelectorAll(TAP)].filter(vis);
+        const small = els.filter((e) => { const r = e.getBoundingClientRect(); return r.width < 43.5 || r.height < 43.5; }).map((e) => { const r = e.getBoundingClientRect(); return name(e) + " " + Math.round(r.width) + "×" + Math.round(r.height); });
+        const tiny = [...document.querySelectorAll("body *")].filter((e) => vis(e) && !e.closest("svg") && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 11.95).map(name);
+        return { n: els.length, small, tiny, body: getComputedStyle(document.body).fontSize };
+      }, TAP);
+      for (const [p, user] of [["", false], ["ilanlar.html", false], ["ilan.html?id=" + listingId, false], ["hesap.html", true]]) {
+        const { ctx, pg } = await newCtx({ w: 390, h: 844, user });
+        await pg.goto(BASE + p, { waitUntil: "load" }); await sleep(900);
+        let r = await probe(pg);
+        assert.ok(r.n >= 10, (p || "index") + ": ölçülecek öğe bulunamadı");
+        assert.deepStrictEqual(r.small, [], (p || "index") + ": 44 px altı dokunma hedefi");
+        assert.deepStrictEqual(r.tiny, [], (p || "index") + ": 12 px altı yazı");
+        assert.strictEqual(r.body, "16px");
+        await pg.click("#menuToggle"); await sleep(200);               // açılır menünün öğeleri de kapsamda
+        r = await probe(pg);
+        assert.deepStrictEqual(r.small, [], (p || "index") + " (menü açık): 44 px altı dokunma hedefi");
+        if (p === "hesap.html") { await pg.click("#menuToggle"); await pg.click('#myTabs [data-tab="profile"]'); await sleep(300); assert.deepStrictEqual((await probe(pg)).small, [], "hesabım › hesap bilgileri: 44 px altı dokunma hedefi"); }
+        assert.deepStrictEqual(pg.__errs, []);
+        await ctx.close();
+      }
     });
 
     await t("yönetim: 'Yayınla' yok; EİDS kartı mock; 'Yetki düştü' ilanı yayından kaldırır (site içi onay penceresi)", async () => {

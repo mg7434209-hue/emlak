@@ -1029,8 +1029,9 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
 
   /* ── 3) Dokunma hedefleri: en az 44 × 44 px ── */
   .btn, .tab-btn, a.chip, button.chip, .link-btn, .link-ai, .main-nav a, .pager .btn, .home-more, .h-quick a,
-  .launch-bar .btn, .po-bar button, .st-ph-bar button, .user-menu a, .user-menu button, .iv-tips summary { min-height: 44px; }
-  a.chip, button.chip, .home-more, .link-btn, .link-ai { display: inline-flex; align-items: center; }
+  .launch-bar .btn, .po-bar button, .st-ph-bar button, .user-menu a, .user-menu button, .iv-tips summary, .logo,
+  .seller-shop, .verify-act a { min-height: 44px; }
+  a.chip, button.chip, .home-more, .link-btn, .link-ai, .seller-shop, .verify-act a { display: inline-flex; align-items: center; }
   a.chip, button.chip { padding-inline: 14px; }
   .main-nav a { display: flex; align-items: center; }
   .pager .btn, .tab-btn { min-width: 44px; }

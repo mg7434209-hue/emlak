@@ -72,3 +72,10 @@
 .auc-doc input[type="checkbox"] { width: auto; display: inline-block; margin: 0 8px 0 0; vertical-align: middle; }
 .home-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 140px; padding: 24px; text-align: center; color: var(--muted); border: 1px dashed var(--border); border-radius: 16px; }
 .home-empty b { color: var(--text); }
+
+/* ── Telefon (≤ 760 px): ikincil metin 14 px · rozet 12 px · dokunma hedefi ≥ 44 px (kural style.css "TELEFON" bölümünde) ── */
+@media screen and (max-width: 760px) {
+  .auc-price small, .auc-meta, .auc-cdbox small, .auc-cur small, .auc-disc { font-size: .875rem; }
+  .auc-badge { font-size: .75rem; }
+  .auc-up { display: inline-flex; align-items: center; min-height: 44px; }
+}
