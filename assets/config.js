@@ -52,7 +52,8 @@ EMLAK.ICONS = {
   calendar: '<rect x="4" y="5.500" width="16" height="14.500" rx="2"/><path d="M4 10h16M8.500 3.500v4M15.500 3.500v4"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5.200l3.300 2"/>',
   xcircle: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
-  next: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8M13 8.500l3.500 3.500-3.500 3.500"/>'
+  next: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8M13 8.500l3.500 3.500-3.500 3.500"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>'
 };
 EMLAK.icon = function (name, cls) {
   var p = EMLAK.ICONS[name];

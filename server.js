@@ -1685,6 +1685,26 @@ function setHead(html, { title, desc, url, image }) {
     .replace(/(<meta property="og:image" content=")[^"]*(")/, `$1${htmlEsc(image)}$2`);
 }
 
+// Öne çıkan bilgiler (en çok 4 madde, yalnız ilanın kendi alanları): istemcideki sayfa-ilan.js keyFacts() ile AYNI sıra ve kural
+function keyFacts(l) {
+  const has = (v) => v != null && v !== "" && v !== false;
+  let f;
+  if (l.segment === "vasita") {
+    f = [["Yıl", l.year], ["Kilometre", has(l.km) ? trNum(l.km) + " km" : null], ["Yakıt", l.fuel], ["Vites", l.gear]];
+  } else {
+    const m2 = l.m2 ? trNum(l.m2) + " m²" : null;
+    if ((l.segment || "emlak") === "emlak" && ["arsa", "tarla", "bagbahce"].indexOf(l.kind) < 0) {
+      f = [["Oda", l.rooms], ["Alan", m2], ["Bina yaşı", l.age == null ? null : (l.age === 0 ? "Sıfır" : l.age)], ["Tür", l.kindLabel]];
+    } else {
+      const d = l.details || {};
+      const extra = EDATA.fieldsOfKind(l.kind).filter((x) => x.key !== "tasinmazNo" && x.key !== "plaka" && has(d[x.key]))
+        .map((x) => [x.label, d[x.key] === true ? "Var" : d[x.key]]);
+      f = [["Alan", m2], ["Tür", l.kindLabel]].concat(extra);
+    }
+  }
+  return f.filter((x) => has(x[1])).slice(0, 4);
+}
+
 // /ilan.html?id= → ilanın kendisi statik olarak basılır
 function renderListingHtml(html, l) {
   const title = l.title + " — " + trNum(l.price) + " ₺" + priceSuffix(l) + " | " + CONF.brand.name;
@@ -1715,14 +1735,17 @@ function renderListingHtml(html, l) {
       : l.details[k] === true ? "Var" : String(l.details[k]),
   ])).filter(([, v]) => v !== "" && v != null);
 
-  // Botların ve JS'siz ziyaretçinin okuyabileceği tam içerik; app.js üzerine yazar
+  // Botların ve JS'siz ziyaretçinin okuyabileceği tam içerik; sayfa-ilan.js üzerine yazar.
+  // Sıra istemcinin telefonda çizdiğiyle aynıdır: başlık → fotoğraflar → fiyat → öne çıkan bilgiler → açıklama → künye.
+  const facts = keyFacts(l);
   const body = `
       <div class="detail-layout container">
-        <div>
+        <div class="detail-main">
           <h1 class="detail-title">${htmlEsc(l.title)}</h1>
-          <p class="price" style="font-size:1.4rem;font-weight:800">${trNum(l.price)} ₺${priceSuffix(l)}</p>
           ${(l.photos || []).filter((p) => !String(p).startsWith("data:")).slice(0, 4).map((p, i) =>
             `<img src="${htmlEsc(p)}" alt="${htmlEsc(l.title)} — fotoğraf ${i + 1}" width="480" height="300" style="max-width:100%;border-radius:12px;margin-bottom:8px">`).join("")}
+          <p class="price" style="font-size:1.4rem;font-weight:800">${trNum(l.price)} ₺${priceSuffix(l)}</p>
+          ${facts.length ? `<dl class="key-facts">${facts.map(([k, v]) => `<div><dt>${htmlEsc(k)}</dt><dd>${htmlEsc(v)}</dd></div>`).join("")}</dl>` : ""}
           <div class="detail-card"><h2>Açıklama</h2><p class="desc-text">${htmlEsc(l.desc || listingSummary(l))}</p></div>
           <div class="detail-card"><h2>İlan Bilgileri</h2>
             <table class="spec-table">${specs.map(([k, v]) => `<tr><td>${htmlEsc(k)}</td><td><b>${htmlEsc(v)}</b></td></tr>`).join("")}</table>
