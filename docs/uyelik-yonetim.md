@@ -10,11 +10,16 @@ Sahibinden mantığı: **ilan vermek üyelik ister** (yönetici oturumu hariç).
   ya da `SESSION_SECRET`); sunucu yeniden başlayınca üyeler düşmez. TTL 30 gün.
   İstemci `EMLAK.auth` ile localStorage `emlakai.session`'da tutar — jeton
   tahrif edilirse sunucu reddeder (istemci verisi GÜVEN SINIRIDIR).
+  ŞİFRE DEĞİŞİNCE ESKİ OTURUMLAR DÜŞER (17 Ara 2026): `user.passChangedAt` (ms). Jetonun veriliş zamanı
+  `sonKullanma − SESSION_TTL`'den türetilir; `passChangedAt`'ten önce verilmiş jeton reddedilir (`userFromToken`).
+  Tek yer `markPasswordChanged(u)`: Hesabım'dan şifre değişimi (yanıtta o istemciye YENİ `token` döner, `data.js
+  auth.update` yazar), sıfırlama bağlantısı ve yöneticinin "şifre ata" işlemi. `SESSION_TTL` değişirse türetilen
+  zaman kayar (en kötü durumda üye yeniden giriş yapar).
 - Doğrulamalar (`publicUser`): `phoneVerified`, `accountKind` (gercek|tuzel), `vknMasked`, `eids:{verified, at}`;
   SMS-OTP ve e-Devlet akışı docs/eids.md'de.
-- Uçlar: `/api/auth/register|login|me|update`, `/api/my/listings|messages|action`,
-  `/api/my/searches` (GET: kayıtlı aramalar + `newCount`; POST: kaydet ya da
-  `{sid, action:"seen"|"remove"}`). Eşleştirme `listingMatchesQuery()` ile
+- Uçlar: `/api/auth/register|login|me|update|forgot|reset`, `/api/my/listings|messages|action`,
+  `/api/my/searches` (GET: kayıtlı aramalar + `newCount` + `alert` + `mailReady`; POST: kaydet ya da
+  `{sid, action:"seen"|"remove"}` ya da `{sid, action:"alert", on}`). Eşleştirme `listingMatchesQuery()` ile
   yapılır — istemcideki `applyFilters`'ın sunucu karşılığıdır, filtre eklerken
   İKİSİNİ birlikte güncelle. Depo: `DATA_DIR/searches.json`.
 - İlan sahibi `ownerId` ile hesaba bağlanır; ad/telefon boş bırakılırsa hesaptan
@@ -115,7 +120,7 @@ e-postasını gösterir, profil fotoğrafı yükler/gösterir. Tercihler `user.p
 uygulama noktası server.js `pub()` (herkese açık ilan çıktısı) ve `/api/seller`: gizli telefon `phone:null`,
 `contact:{phone,email}` eklenir. Sahibine (`/api/my/*`) ve yöneticiye ham veri gider. HER ZAMAN AÇIK kanal site içi
 mesajdır (satıcı Hesabım › Mesajlar'da görür, telefon paylaşmadan yanıtlar). Üye olmadan yazan ziyaretçiye site içinden
-yanıt verilemez. E-posta bildirimi (yeni mesaj) için SMTP YOK — okunmamış rozeti var. Gizli telefonda WhatsApp/arama
+yanıt verilemez. Yeni mesajda üyeye e-posta bildirimi gider (aşağıda "E-POSTA"; e-posta ayarı yoksa yalnız okunmamış rozeti). Gizli telefonda WhatsApp/arama
 düğmesi çıkmaz (`C.company.phone` tanımlıysa o site numarası görünür). Profil fotoğrafı `DATA_DIR/avatars/`, `/a/<dosya>`
 (ilan fotoğrafı süpürücüsüne girmez; ≤300 KB, istemci 256 px'e küçültür). Yeni public ilan çıktısı eklersen `pub()`'dan geçir.
 ## İŞLETMECİ KÜNYESİ (6 Kas 2026)
@@ -129,5 +134,37 @@ Yayın kilitliyken (`GET /api/site/status` → `publishEnabled:false`) tüm herk
 EİDS tamamlanınca ilan yayınlama başlayacak, şimdi ücretsiz üye olun" bandı (`initLaunchBar`, metin `config.launch`), ilan-ver'de
 "ilan yayınlama kapalı, taslak kaydedilir" uyarısı ve gönderim sonrası "taslak olarak alındı" metni. TARİH SÖZÜ YOK (EİDS onayı
 Bakanlığa bağlı). Kapatan kullanıcıda `emlakai.launchBarClosed`. Kayıtta `userType` (bireysel|emlak_isletmesi|galeri; beyan, yetki
-vermez) ve isteğe bağlı `launchNotify` (açık rıza + tarih) saklanır; e-posta GÖNDERİMİ YOK (SMTP yok) — duyuru için ticari ileti
-(İYS) kurallarına dikkat. Kilit açılınca (`LISTINGS_PUBLISH_ENABLED=true` + `EIDS_MODE=live`) bant ve uyarı kendiliğinden kalkar.
+vermez) ve isteğe bağlı `launchNotify` (açık rıza + tarih) saklanır; DUYURU E-POSTASI GÖNDERİLMEZ (`mail.js` yalnız üç hizmet
+iletisini gönderir, `launchNotify` listesini KULLANMAZ) — duyuru için ticari ileti (İYS) kurallarına dikkat. Kilit açılınca (`LISTINGS_PUBLISH_ENABLED=true` + `EIDS_MODE=live`) bant ve uyarı kendiliğinden kalkar.
+## E-POSTA: şifre sıfırlama, yeni mesaj bildirimi, kayıtlı arama bildirimi (17 Ara 2026) — `mail.js` + server.js
+Yalnız bu ÜÇ hizmet iletisi gönderilir; pazarlama/duyuru iletisi YOK. Test: `tests/mail.test.js` (npm test), `tests/ui-mail.test.js` (test:ui).
+- `mail.js` (yalnız sunucu; `/mail.js` 404): bağımlılıksız SMTP + süreç içi kuyruk. ENV (yalnız ENV): `SMTP_HOST` · `SMTP_PORT`
+  (varsayılan 587) · `SMTP_USER` · `SMTP_PASS` · `MAIL_FROM` (gönderen adresi; yoksa ve `SMTP_USER` e-posta ise o). Görünen ad
+  `config.company.title`. Biri eksikse `MAIL.ready()` false: hiçbir uç "gönderildi" DEMEZ (aşağıda her özelliğin kapalı davranışı).
+  TLS ZORUNLU: 465 örtük TLS, diğer portta STARTTLS şart (sunucu sunmuyorsa kimlik doğrulanmaz, hata kalıcı); sertifika doğrulanır.
+  Yalnız test: `MAIL_TEST_PLAIN=1` + host 127.0.0.1/localhost → düz metin sahte sunucu; CANLIDA TANIMLAMA (başka host'ta yok sayılır).
+  Başlıklardan CR/LF silinir, konu RFC 2047, gövde text/plain + sade text/html (base64); izleme pikseli/dış görsel/bağlantı izleme YOK.
+  Kuyruk bellektedir (en çok 500): geçici hatada 30 sn ve 3 dk sonra yeniden (toplam 3 deneme); 5xx / kimlik / STARTTLS yok → tekrar yok.
+  Süreç yeniden başlarsa kuyruktaki ileti düşer. Günlük ve durum: alıcı MASKELİ (`a***@o***.com`), jeton ve gövde HİÇ yazılmaz.
+- Süre ve sınırlar `config.mail` (resetMinutes 30, forgotPerIpHour 5, forgotPerAddressHour 3, messageGapMinutes 30,
+  messageMaxPerHour 20, alertEveryHours 24, alertItems 10). `resetMinutes` değişirse `kvkk.html` "Saklama süresi" metnini de değiştir.
+- ŞİFRE SIFIRLAMA: `POST /api/auth/forgot {email}` → adres kayıtlı olsun olmasın AYNI 200 yanıtı (iş yanıttan sonra yapılır; hesap
+  var/yok sızmaz). IP başına saatte 5 (429), adres başına saatte 3 (aşılırsa aynı yanıt, e-posta yok). E-posta ayarı yoksa 503 +
+  "kullanılamıyor, `config.company.email` adresine yazın". Jeton 32 rastgele bayt; YALNIZ HMAC-SHA256 özeti + son geçerlilik saklanır
+  (`user.reset = {h, exp}`), tek kullanım, yeni istek / başarılı şifre değişimi geçersiz kılar, süresi dolanlar saatlik işte silinir.
+  Bağlantı `sifre-sifirla.html#t=…`: jeton adresin PARÇA kısmındadır (sunucu günlüğüne/Referer'a düşmez); `assets/sayfa-sifre.js`
+  okur, adresten siler, `POST /api/auth/reset {token, password}` (kayıtla aynı kural: en az 8 karakter). Sayfa noindex, robots'ta yasak.
+- YENİ MESAJ BİLDİRİMİ: `/api/messages` (ilan sahibine) ve `/api/my/reply` (karşı tarafa, üyeyse). E-postada yalnız ilan başlığı +
+  `hesap.html#mesajlar`; ileti METNİ, gönderenin telefonu/e-postası YAZILMAZ. Alıcı okumadıkça konuşma başına 30 dk'da en çok bir
+  e-posta (`message.mailAt[rol]`; alıcı okuduysa bir sonraki ileti yeniden bildirilir), üye başına saatte en çok 20. Tercih: Hesabım ›
+  Hesap Bilgileri "Yeni mesajlarda e-posta gönder" (`user.notifyMessages`, varsayılan açık; `publicUser.notify.messages`).
+- KAYITLI ARAMA BİLDİRİMİ: arama başına anahtar, varsayılan KAPALI; açınca `search.alert = {on, at (onay zamanı), since, sentIds}`.
+  E-posta ayarı yokken açma 503. `runSearchAlerts()` saatlik + açılıştan 1 dk sonra: aramanın `since` değerinden SONRA yayına giren
+  (`eidsVerifiedAt`), yayındaki, `listingMatchesQuery()` ile eşleşen, üyenin kendisine ait olmayan ilanlar; üye başına 24 saatte en çok
+  BİR özet, en çok 10 ilan (başlık, fiyat, konum, bağlantı — yalnız `pub()` alanları) + "aramalarımı yönet". Durum (`since`,
+  `sentIds`, `user.alertMailAt`) yalnız ileti kabul edilince ilerler. Her aramanın altında imzalı kapatma bağlantısı
+  `/eposta-iptal?s=<sid>&k=<HMAC>` (giriş gerekmez; GET onay sayfası, POST kapatır; arama silinmez; robots'ta yasak).
+- YÖNETİM (EİDS sekmesi, "E-posta" kartı): `GET /api/admin/mail/status` (tanımlı/eksik değişken ADLARI, bağlantı güvenliği, kuyruk,
+  sayaçlar, son hata metni — DEĞER DÖNMEZ), `POST /api/admin/mail/test` (yalnız yöneticinin kendi hesap adresine ya da `ADMIN_EMAIL`'e;
+  dakikada 1, saatte 5), `POST /api/admin/mail/alerts-run` (arama bildirimi işini şimdi çalıştır). `GET /api/site/status` → `mail`.
+- EİDS, ihale ve açılış duyurusu bildirimleri e-postayla GÖNDERİLMEZ (site içi bildirim). E-posta adresi doğrulaması yoktur.

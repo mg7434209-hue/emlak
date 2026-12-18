@@ -15,7 +15,7 @@ Ana anahtar `LISTINGS_PUBLISH_ENABLED=true` + `EIDS_MODE=live` olmadan yayın K�
 
 Sayfalar (kök dizinde, `.html` uzantılı): `index.html` (ana sayfa) · `ilanlar.html` (filtreli liste, `?q=` doğal dil, 24'lük sayfalama) ·
 `ilan.html?id=` (detay; EİDS rozeti, mesaj formu, benzer ilanlar) · `ilan-ver.html` (stüdyo + kategori sihirbazı + form; üyelik ister) ·
-`giris.html` · `hesap.html` (Hesabım: ilanlarım · mesajlarım · aramalarım · hesap bilgileri + Doğrulamalar; `/hesabim` buraya 302) ·
+`giris.html` · `sifre-sifirla.html` (e-postadaki bağlantıyla yeni şifre; noindex, robots'ta engelli) · `hesap.html` (Hesabım: ilanlarım · mesajlarım · aramalarım · hesap bilgileri + Doğrulamalar; `/hesabim` buraya 302) ·
 `favoriler.html` · `magaza.html?u=` (satıcı profili, sunucuda ön işlenir) · `ihaleler.html` `ihale.html?id=` `ihale-olustur.html` `ihale-yonetim.html` ·
 `rehber.html` (Yardım ve İletişim, SSS + FAQPage JSON-LD) · `eids.html` (emlakçı/malik EİDS rehberi) · `kvkk.html` `kullanim-kosullari.html`
 `cerez-politikasi.html` (taslak, hukukçu onayı gerekir) · `404.html` · `admin.html` (menüde yok, robots'ta engelli) ·
@@ -116,7 +116,7 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
   (`renderKindFields`), ilan düzenleme penceresi (`openListingEditor`) ve `<body data-page="...">` yönlendiricisi.
 - `assets/sayfa-*.js` — SAYFA KODU (17 Ara 2026 bölmesi; her HTML çekirdek + YALNIZ kendi dosyasını yükler, `app.js`'ten SONRA):
   `sayfa-anasayfa.js` (index) · `sayfa-ilanlar.js` (ilanlar + kategori rotaları) · `sayfa-ilan.js` (detay) · `sayfa-ilan-ver.js` (stüdyo,
-  sihirbaz, form; en büyüğü) · `sayfa-giris.js` · `sayfa-hesap.js` · `sayfa-magaza.js` · `sayfa-favoriler.js` · `sayfa-admin.js`.
+  sihirbaz, form; en büyüğü) · `sayfa-giris.js` · `sayfa-sifre.js` (sifre-sifirla) · `sayfa-hesap.js` · `sayfa-magaza.js` · `sayfa-favoriler.js` · `sayfa-admin.js`.
   Her dosya tek IIFE'dir: ortak yardımcıları `const { … } = EMLAK.app;` ile alır (YENİ GLOBAL AÇMA) ve kendini
   `EMLAK.app.pages["<data-page>"]` olarak kaydeder. Birden çok sayfanın kullandığı kod çekirdekte kalır; sayfa dosyasının ihtiyaç duyduğu
   yeni çekirdek yardımcısı `app.js` sonundaki `EMLAK.app = { … }` listesine eklenir. Yeni sayfa = yeni `sayfa-x.js` + HTML'de `app.js`'in
@@ -184,7 +184,9 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
 
 ## Değişmez kurallar
 - TEK KAYNAK `assets/config.js`; sayfalara/JS'e sayı, metin kuralı, renk gömme. Renkler yalnız `style.css` değişkenleri; emoji YOK (`EMLAK.icon`).
-- Şifre/anahtar YALNIZ ENV (`ADMIN_PASS`, `SESSION_SECRET`, `EIDS_*`, `SMS_*`, `ANTHROPIC_API_KEY`); koda, loga, repoya YAZILMAZ.
+- Şifre/anahtar YALNIZ ENV (`ADMIN_PASS`, `SESSION_SECRET`, `EIDS_*`, `SMS_*`, `SMTP_*`, `ANTHROPIC_API_KEY`); koda, loga, repoya YAZILMAZ.
+- E-posta (`mail.js`): yalnız üç hizmet iletisi (şifre sıfırlama, yeni mesaj, kayıtlı arama bildirimi); pazarlama/duyuru YOK. Ayar yoksa
+  hiçbir yer "gönderildi" demez. Günlüğe tam adres, jeton, gövde yazılmaz. Ayrıntı docs/uyelik-yonetim.md "E-POSTA".
 - KVKK: T.C. kimlik no ve e-Devlet ad/soyadı SAKLANMAZ; ham IP saklanmaz (tuzlu özet); taşınmaz no / plaka herkese MASKELİ (`pub()`);
   yeni herkese açık ilan çıktısı `pub()`'dan geçer. Yeni veri toplarsan `kvkk.html`'i de güncelle (yurt dışı aktarım: Railway, isteğe bağlı Anthropic).
   Site TEK bir zorunlu çerez kullanır: `eids_state` (e-Devlet dönüşü, 10 dk, HttpOnly); başka çerez/analitik yok (`cerez-politikasi.html`).
@@ -203,15 +205,17 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
 ## Çalıştırma & test (commit öncesi)
 - `npm test` = `tests/smoke.js` (sunucuyu geçici veriyle açar) + `tests/eids.test.js` + `tests/identity.test.js` + `tests/arac.test.js`. Birleştirmeden önce yeşil.
 - `npm run build` → SEO çıktıları + künye/canonical eşitleme (varlık damgası YAZMAZ, kalanı siler); `npm start` → build + sunucu (http://localhost:3000).
-- `npm test` ayrıca `tests/ihale.test.js`, `tests/seo.test.js`, `tests/kontrast.test.js` (palet rol çiftleri, tarayıcısız). Arayüz: `npm run test:ui` (`tests/ui.test.js`, Playwright; yoksa atlanır) — sayfalar açık/koyu ×
+- `npm test` ayrıca `tests/ihale.test.js`, `tests/seo.test.js`, `tests/kontrast.test.js` (palet rol çiftleri, tarayıcısız), `tests/mail.test.js`
+  (e-posta; sahte SMTP 127.0.0.1). Arayüz: `npm run test:ui` (`tests/ui.test.js` + `tests/ui-mail.test.js`, Playwright; yoksa atlanır) — sayfalar açık/koyu ×
   1280/390 px hatasız ve taşmasız, OTP → e-Devlet → EİDS yayını + rozet, TB hata metni, yönetim (Yayınla yok, Yetki düştü), üye CSV,
-  tarayıcı alert/confirm/prompt kutusunun HİÇ açılmaması (yeni kod `EMLAK.ui.notice/confirm/prompt` kullanır), belge tespiti.
+  tarayıcı alert/confirm/prompt kutusunun HİÇ açılmaması (yeni kod `EMLAK.ui.notice/confirm/prompt` kullanır), belge tespiti;
+  ui-mail: şifremi unuttum → e-postadaki bağlantıyla yeni şifre → giriş, e-posta tercihleri, yönetimde E-posta kartı.
 - Görsel değişiklikte ayrıca ekran görüntüsüyle bak (kontrast ≥ 4,5:1).
 
 ## Ayrıntılı belgeler
 - EİDS, SMS-OTP, yayın kuralı, ENV listesi: @docs/eids.md (kurulum sözleşmesi: `docs/eids-sozlesme.md`)
 - İlan verme, türe özel alanlar, fotoğraf kotası, AI İlan Stüdyosu: @docs/ilan-verme.md
-- Üyelik, mesajlaşma, şikayet, satıcı gizliliği, yönetim paneli, künye, üye çağrısı bandı: @docs/uyelik-yonetim.md
+- Üyelik, mesajlaşma, şikayet, satıcı gizliliği, yönetim paneli, künye, üye çağrısı bandı, e-posta: @docs/uyelik-yonetim.md
 - SEO/AEO, kategori rotaları, `build-seo.js`: @docs/seo-aeo.md
 - İhale: @docs/ihale.md
 - Açık işler listesi: `docs/eksikler.md`

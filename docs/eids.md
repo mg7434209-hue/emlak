@@ -7,7 +7,8 @@ Sözleşme ve alan adları: `docs/eids-sozlesme.md`. `EIDS_MODE` varsayılan **m
 - ENV (yalnız ENV; koda/loga/repoya yazılmaz): `EIDS_MODE` · `EIDS_FIRMA_KODU` · `EIDS_API_USER` · `EIDS_API_PASS` (eski `EIDS_BASIC_*` de okunur) ·
   `EIDS_GSM_FORMAT` (10|11|12; GetKullaniciKodu `gsmNo` biçimi, dokümanda yok → ilk canlı testte ayarlanır) · `SMS_PROVIDER` (`verimor` veya `netgsm`) · `SMS_API_USER` · `SMS_API_PASS` · `SMS_SENDER` (onaylı SMS başlığı) ·
   `LISTINGS_PUBLISH_ENABLED` (ana anahtar). Adres geçersiz kılma: `EIDS_API_URL`, `EIDS_ARAC_URL`, `EIDS_KULLANICI_URL`, `EIDS_HEALTH_URL`, `EIDS_OTURUM_URL`, `SMS_API_URL`. İstek başlığı varsayılan olarak yalın `Content-Type: application/json` (17.12.2026 canlı bağlantı testinde `; charset=utf-8` eki HTTP 415 aldı); gerekirse `EIDS_CONTENT_TYPE` ile değiştirilir.
-  Yalnız test: `EIDS_ALLOW_MOCK_PUBLISH=1`, `SMS_TEST_ECHO=1` — CANLIDA TANIMLAMA.
+  Yalnız test: `EIDS_ALLOW_MOCK_PUBLISH=1`, `SMS_TEST_ECHO=1`, `MAIL_TEST_PLAIN=1` — CANLIDA TANIMLAMA.
+  E-posta (EİDS'ten bağımsız; ayrıntı docs/uyelik-yonetim.md "E-POSTA"): `SMTP_HOST` · `SMTP_PORT` · `SMTP_USER` · `SMTP_PASS` · `MAIL_FROM`.
 - YAYIN KURALI — TEK KAPI (`server.js publishIfEligible`; `status = "active"` ataması YALNIZ orada): ana anahtar açık + EİDS olumlu yanıtı (`eidsCheck.state=ONAYLI`) +
   `publishUntil` geçmemiş + segment emlak/vasıta. Yönetici "approve" her zaman 403 (`eidsOnly`); yönetici ön incelemesi YOK (işletme kararı), sonradan müdahale:
   şikayet, Yayından Kaldır, "Yetki düştü". `PUBLISH_ENABLED` = `LISTINGS_PUBLISH_ENABLED=true` VE (`EIDS_MODE=live` ya da test bayrağı): mock onayıyla canlıda yayın OLMAZ;
@@ -60,7 +61,7 @@ Sözleşme ve alan adları: `docs/eids-sozlesme.md`. `EIDS_MODE` varsayılan **m
   yalnız GENEL mesaj, tekrar YOK · 500 → 60/180/420 sn ile en çok 3 tekrar · 504 / ERR-TIMEOUT / ağ zaman aşımı → sonuç BELİRSİZ: önce kendi denetim
   kaydında (sorgu isteğinden SONRA) aynı ilanNo için başarı ara, yoksa 3., 7., 15. dakikada en çok 3 tekrar (`config.eids`). Yeniden başlatmada `resume()`.
 - `eids/service.js` ilanı ASLA kendisi `active` yapmaz: olumlu yanıtta `onApproved` kancası (server.js `applyEidsData` + `publishIfEligible`) çağrılır.
-  VKN yalnız `DATA_DIR/eids-jobs.json` iş kuyruğunda (0600; sonuç gelince silinir). Sahibe site içi bildirim (`/api/my/notifications`; SMTP yok).
+  VKN yalnız `DATA_DIR/eids-jobs.json` iş kuyruğunda (0600; sonuç gelince silinir). Sahibe site içi bildirim (`/api/my/notifications`; EİDS sonuçları e-postayla gönderilmez).
 - Admin "EİDS" sekmesi: durum kartı, askıdaki ilanlar ("Yeniden dene"), alarmlar, denetim kaydı ve "Destek kaydını kopyala" (zaman, HTTP, ERR, maskeli
   kullanıcı kodu, taşınmaz no / plaka, ilan no). Yönetici uçları ayrıca: `POST /api/admin/eids/retry|submit|test` (`test` ve `kullaniciKodu` ezmesi yalnız mock).
 - Eski elle belge akışının kalıntıları (okunur, yeni ilanda kullanılmaz): `listing.eids` = {confirmed, expires, doc, verified}, `DATA_DIR/eids-docs/`,
