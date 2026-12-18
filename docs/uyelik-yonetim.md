@@ -103,7 +103,9 @@ Sahibinden mantığı: **ilan vermek üyelik ister** (yönetici oturumu hariç).
   (yönetici hariç). Beyandır; ilan sayfasında "🪪 Yetki Belge No", künyede ve
   bot görünümünde yazılır. Son girilen no `emlakai.license`'ta hatırlanır.
 - TELEFONU GÖSTER: ilan detayında numara ilk dokunuşta açılır (`#callBtn`
-  `data-tel`), ikinci dokunuş arar.
+  `data-tel`), ikinci dokunuş arar. Telefondaki (≤ 760 px) sabit iletişim çubuğunun "Ara" düğmesi (`#barCall`) aynı
+  kuralı paylaşır: biri açınca ikisi de açılır. Çubukta ayrıca WhatsApp ve Mesaj (mesaj formuna kaydırır) vardır;
+  satıcı telefonunu gizlediyse yalnız Mesaj çıkar, kendi ilanında ve önizlemede çubuk hiç çıkmaz.
 - GÜVENLİ ALIŞVERİŞ kutusu: segment başına uyarılar `config.safety`.
 - İLAN NO İLE ARAMA: ana sayfa araması ve `ilanlar.html?q=` "EA…" biçimini
   görünce doğrudan ilana gider.

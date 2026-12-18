@@ -24,6 +24,9 @@ KALDIRILDI (server.js GONE → 301): `degerleme.html`, `asistan.html`, `bolge-fi
 Nav: Ana Sayfa · İlanlar · İhale · Favoriler · + İlan Ver (CTA); oturum bağlantısı, ✉ Mesajlar ve hesap menüsü `app.js injectAuthLink()`
 ile ENJEKTE edilir (sayfalara elle eklenmez). Footer: Yardım ve İletişim · e-posta · yasal bağlantılar · `<!-- COMPANY -->` künyesi (build doldurur).
 Nav/footer değişince TÜM sayfalarda + `build-seo.js` iskeletinde güncelle.
+TELEFON (≤ 760 px) alt sekme çubuğu da ENJEKTE edilir (`app.js injectTabBar()`, `.tabbar`): Ana Sayfa · Ara · İlan Ver (`--cta`) ·
+Favoriler (sayaç) · Hesabım (oturum yoksa `giris.html`; okunmamış mesaj rozeti). `admin`, `ihale-yonetim` ve `ilan-ver` sayfalarında YOKTUR
+(`NO_TABBAR`); hamburger menü kalan bağlantılar için durur. Ayrıntı: aşağıda "Telefon görünümü".
 
 ## Ana sayfa (`index.html`)
 İki kolonlu açılış: solda başlık + arama kutusu (segment sekmeleri, `#aiQuery` doğal dil, `#aiMic` sesli arama, örnek çipler; form
@@ -156,6 +159,22 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
   yeni ikon = oraya bir satır. Kontrast taraması: 13 sayfa × 2 tema, metin ≥4,5:1 (büyük ≥3:1).
   Portal stilleri: `.hero-portal`, `.stat-strip`, `.portal-layout`, `.cat-tree`,
   `.portal-sec`, `.region-grid`, `.tool-grid`.
+- TELEFON GÖRÜNÜMÜ (≤ 760 px, 18 Ara 2026): kuralların HEPSİ `style.css` sonundaki "TELEFON" bölümündedir (`@media screen and
+  (max-width: 760px)`; `home.css` ve `ihale.css` kendi sınıfları için aynı koşulla birer blok taşır). Masaüstü (≥ 1024 px) etkilenmez;
+  1440 px ekran görüntüleri değişiklik öncesiyle piksel düzeyinde karşılaştırıldı.
+  * ALT ÇUBUKLAR: `.tabbar` (sabit, 57 px) ve yalnız ilan detayında onun hemen üstünde `.actbar` (61 px; `sayfa-ilan.js`). Gövde
+    `has-tabbar` / `has-actbar` sınıflarıyla `--tabbar-h` / `--actbar-h` kadar alt boşluk alır; `.toast` çubukların üstünde durur;
+    `.modal-back` açıkken çubuklar gizlenir. Yeni sabit alt öğe eklersen bu iki değişkeni kullan. Güvenli alan: `env(safe-area-inset-*)`
+    (`injectTabBar` meta viewport'a `viewport-fit=cover` ekler; gövde yatay payı alır).
+  * İLAN DETAYI SIRASI: galeri → fiyat → EİDS rozeti → öne çıkan bilgiler (`.key-facts`, en çok 4 madde; `sayfa-ilan.js keyFacts()` =
+    `server.js keyFacts()`, yalnız ilanın dolu alanları) → açıklama → künye → satıcı → güvenlik → mesaj formu → diğer ilanlar. Yan kart
+    `.sc-group` gruplarına bölünmüştür (`sc-head` · `sc-seller` · `sc-safety` · `sc-credit`): masaüstünde görünmez sarmalayıcı, telefonda
+    `display: contents` + `order`. Yan karta yeni öğe eklersen bir gruba koy. İletişim çubuğu: Ara (`#callBtn` ile AYNI aç-sonra-ara
+    kuralı) · WhatsApp · Mesaj; telefon gizliyse yalnız Mesaj; kendi ilanında ve önizlemede yok.
+  * DOKUNMA HEDEFİ ≥ 44 × 44 px: düğme, alan, sekme, menü öğesi, tıklanır çip, kalp düğmesi (görünen daire aynı, dokunma alanı 44).
+    Kapsam dışı: cümle içi bağlantı, kırıntı, alt bilgi bağlantısı. Yeni tıklanır bileşeni bölümdeki seçici listesine ekle.
+  * YAZI ÖLÇEĞİ: gövde 16 px · ikincil metin 14 px · rozet, sekme ve adım etiketi 12 px; 12 px altı YOK. Satır içi `font-size` YAZMA
+    (telefon bölümü ezemez); sınıf ver ve listeye ekle. `tests/ui.test.js` 390 px'te dört sayfada 44 px ve 12 px kurallarını denetler.
 - `.reveal` animasyonu: `observeReveals()` gözlemci yoksa içeriği doğrudan
   gösterir ve 1,2 sn sonra ekrana yakın kalanları açar — animasyon takılsa bile
   içerik GİZLİ KALMAZ.
@@ -205,7 +224,8 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
 - `npm run build` → SEO çıktıları + künye/canonical eşitleme (varlık damgası YAZMAZ, kalanı siler); `npm start` → build + sunucu (http://localhost:3000).
 - `npm test` ayrıca `tests/ihale.test.js`, `tests/seo.test.js`, `tests/kontrast.test.js` (palet rol çiftleri, tarayıcısız). Arayüz: `npm run test:ui` (`tests/ui.test.js`, Playwright; yoksa atlanır) — sayfalar açık/koyu ×
   1280/390 px hatasız ve taşmasız, OTP → e-Devlet → EİDS yayını + rozet, TB hata metni, yönetim (Yayınla yok, Yetki düştü), üye CSV,
-  tarayıcı alert/confirm/prompt kutusunun HİÇ açılmaması (yeni kod `EMLAK.ui.notice/confirm/prompt` kullanır), belge tespiti.
+  tarayıcı alert/confirm/prompt kutusunun HİÇ açılmaması (yeni kod `EMLAK.ui.notice/confirm/prompt` kullanır), belge tespiti,
+  telefon (390×844): detayda fiyat ilk ekranda + sıra, iletişim çubuğu, alt sekme çubuğu, 44 px dokunma hedefleri.
 - Görsel değişiklikte ayrıca ekran görüntüsüyle bak (kontrast ≥ 4,5:1).
 
 ## Ayrıntılı belgeler

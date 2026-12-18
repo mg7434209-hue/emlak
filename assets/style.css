@@ -969,6 +969,7 @@ input.invalid, select.invalid, textarea.invalid { border-color: var(--over); out
 .tabbar, .actbar { display: none; }
 /* Çentikli telefon yatayken içerik çentiğin altına girmesin (viewport-fit=cover'ı injectTabBar ekler; masaüstünde değer 0) */
 body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+.modal-back { padding-left: max(14px, env(safe-area-inset-left, 0px)); padding-right: max(14px, env(safe-area-inset-right, 0px)); }
 @media screen and (max-width: 760px) {
   /* ── 1) Alt çubuklar ── */
   body.has-tabbar { --tabbar-h: 57px; }
@@ -1035,6 +1036,7 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   a.chip, button.chip { padding-inline: 14px; }
   .main-nav a { display: flex; align-items: center; }
   .pager .btn, .tab-btn { min-width: 44px; }
+  .studio-actions .btn { white-space: normal; }   /* uzun düğme metni 320 px'te sayfayı taşırmasın */
   .icon-btn, .launch-bar .lb-x, .toast button { width: 44px; height: 44px; }
   .toast button { top: 0; right: 0; }
   .toast { padding-right: 48px; }
@@ -1052,7 +1054,7 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   .seller-shop, .safety-box, .link-btn, .link-ai, .price-drop, .price-table th, .admin-table th, .stat-box span,
   .pick-col li.pick-empty, .convo-who, .convo-last, .convo-item small, .cmsg small, .verify-state,
   .src-chip, .state-chip, .es-cell span, .st-mode, .st-voice-note, .st-fact small, .st-ph figcaption, .st-ph figcaption em,
-  .st-ph-bar button, .po-bar button, .iv-steps li, .fs legend small, .cat-card span, .region-card small,
+  .st-ph-bar button, .po-bar button, .fs legend small, .cat-card span, .region-card small,
   .cat-tree a span, .cat-group > b { font-size: 0.875rem; }
-  .badge, .fav-count, .nav-badge, .po-cover, .st-tag, .st-q, .pick-col > b { font-size: 0.75rem; }
+  .badge, .fav-count, .nav-badge, .po-cover, .st-tag, .st-q, .pick-col > b, .iv-steps li { font-size: 0.75rem; }   /* adım etiketleri dört sütunda 320 px'e sığsın */
 }
