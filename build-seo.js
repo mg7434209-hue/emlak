@@ -209,6 +209,7 @@ const hydrateCompany = (html) => {
 // Paylaşım etiketleri (Open Graph + Twitter kartı): dizine açık sayfalarda eksikse başlık/açıklamadan türetilip eklenir;
 // tür (og:type), site adı, dil, görsel ve twitter:card her sayfada AYNI kalıptadır.
 const SOCIAL_PAGES = ["index.html", "ilanlar.html", "ihaleler.html", "ilan-ver.html", "emlak-ofisleri.html", "rehber.html", "eids.html",
+  "eids-hata-mesajlari.html", "tasinmaz-numarasi.html", "emlakci-malik-eids-izni.html",
   "kullanim-kosullari.html", "kvkk.html", "cerez-politikasi.html", "ilan.html", "magaza.html"];
 const hydrateSocial = (html, f, pageUrl) => {
   if (!SOCIAL_PAGES.includes(f)) return html;
@@ -241,13 +242,51 @@ const hydrateAgency = (html) => {
   html = html.replace(/(<span data-c="([\w-]+)">)[^<]*(<\/span>)/g, (m, a, k, z) => (k in facts ? a + coEsc(facts[k]) + z : m));
   html = html.replace(/<!--JOURNEY:START-->[\s\S]*?<!--JOURNEY:END-->/, () =>
     "<!--JOURNEY:START--><ol>" + C.eids.journey.map((s) => "<li>" + coEsc(s.label) + "</li>").join("") + "</ol><!--JOURNEY:END-->");
+  return faqLd(html, "Emlak ofisleri ve galeriler", "emlak-ofisleri.html");
+};
+
+// SSS şeması + BreadcrumbList: görünen `details.faq-item` metninden üretilir (şema = sayfa, TEK metin). `<!--FAQLD:START/END-->` arasına yazılır.
+const faqLd = (html, crumb, file) => {
   const qa = [], re = /<details class="faq-item"><summary>([^<]*)<\/summary>\s*<p>([\s\S]*?)<\/p>\s*<\/details>/g;
   let m;
   while ((m = re.exec(html))) qa.push({ "@type": "Question", name: decodeEnt(m[1]), acceptedAnswer: { "@type": "Answer", text: decodeEnt(m[2].replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim() } });
   const ld = qa.length ? `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: qa })}</script>` : "";
   const bc = `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
-    { "@type": "ListItem", position: 1, name: "Ana Sayfa", item: URL0 + "/" }, { "@type": "ListItem", position: 2, name: "Emlak ofisleri ve galeriler", item: URL0 + "/emlak-ofisleri.html" }] })}</script>`;
+    { "@type": "ListItem", position: 1, name: "Ana Sayfa", item: URL0 + "/" }, { "@type": "ListItem", position: 2, name: crumb, item: URL0 + "/" + file }] })}</script>`;
   return html.replace(/<!--FAQLD:START-->[\s\S]*?<!--FAQLD:END-->/, () => "<!--FAQLD:START-->" + ld + bc + "<!--FAQLD:END-->");
+};
+
+// EİDS rehber sayfaları (eids-hata-mesajlari, tasinmaz-numarasi, emlakci-malik-eids-izni): Bakanlık metinleri, hata mesajları, durum adları,
+// düğme adları, alan kuralları ve malik iletisi config / EİDS istemci kodundan HER build'de yeniden yazılır (elle düzeltme ezilir).
+const GUIDE_PAGES = { "eids-hata-mesajlari.html": "EİDS hata mesajları", "tasinmaz-numarasi.html": "Taşınmaz numarası", "emlakci-malik-eids-izni.html": "Emlakçı ve malik EİDS izni" };
+const eidsMessages = () => {
+  const { classify } = require("./eids/client.js"), { classifyArac } = require("./eids/arac.js");
+  const tas = (c) => classify({ httpStatus: 400, body: { errors: [c] } }).userMessage;
+  const arac = (c) => classifyArac({ httpStatus: 400, body: { errors: [c] } }).userMessage;
+  const out = {};
+  Object.keys(C.eids.identityErrors).forEach((k) => { out["tb:" + k] = C.eids.identityErrors[k]; });
+  ["ERR-002", "ERR-004", "ERR-100"].forEach((c) => { out["tas:" + c] = tas(c); });
+  ["ERR-100", "ERR-200", "ERR-300", "ERR-400"].forEach((c) => { out["arac:" + c] = arac(c); });
+  out["identity:generic"] = C.eids.identityGeneric;
+  return out;
+};
+const hydrateGuide = (html, f) => {
+  const M = eidsMessages(), E = C.eids, FD = C.fieldDefs;
+  const fact = {
+    "tasinmaz-min": String(FD.tasinmazNo.digits[0]), "tasinmaz-max": String(FD.tasinmazNo.digits[1]),
+    "tasinmaz-label": FD.tasinmazNo.label, "tasinmaz-hint": FD.tasinmazNo.hint, "plaka-label": FD.plaka.label, "plaka-hint": FD.plaka.hint,
+  };
+  html = html.replace(/(<span data-c="([\w-]+)">)[^<]*(<\/span>)/g, (m, a, k, z) => (k in fact ? a + coEsc(fact[k]) + z : m));
+  html = html.replace(/(<p data-msg="([\w:-]+)">)[^<]*(<\/p>)/g, (m, a, k, z) => { if (!(k in M)) throw new Error("data-msg anahtarı yok: " + k); return a + coEsc(M[k]) + z; });
+  html = html.replace(/(<b data-state="(\w+)">)[^<]*(<\/b>)/g, (m, a, k, z) => { if (!E.states[k]) throw new Error("data-state yok: " + k); return a + coEsc(E.states[k].label) + z; });
+  html = html.replace(/(<b data-action="(\w+)">)[^<]*(<\/b>)/g, (m, a, k, z) => { if (!E.actions[k]) throw new Error("data-action yok: " + k); return a + coEsc(E.actions[k]) + z; });
+  const N = E.ownerNote;
+  html = html.replace(/<!--OWNERSTEPS:START-->[\s\S]*?<!--OWNERSTEPS:END-->/, () =>
+    "<!--OWNERSTEPS:START--><ol>" + N.steps.map((x) => "<li>" + coEsc(x) + "</li>").join("") + "</ol><!--OWNERSTEPS:END-->");
+  html = html.replace(/<!--OWNERNOTE:START-->[\s\S]*?<!--OWNERNOTE:END-->/, () =>
+    "<!--OWNERNOTE:START--><blockquote class=\"guide-msg\"><p>" + [N.intro].concat(N.steps.map((x, i) => (i + 1) + ") " + x), [N.license.replace("{no}", "…")], [N.outro, N.more.replace("{url}", URL0 + "/eids.html")])
+      .map(coEsc).join("<br>") + "</p></blockquote><!--OWNERNOTE:END-->");
+  return faqLd(html, GUIDE_PAGES[f], f);
 };
 
 let synced = 0;
@@ -259,6 +298,7 @@ fs.readdirSync(__dirname)
     const before = html;
     const pageUrl = URL0 + (f === "index.html" ? "/" : "/" + f);
     if (f === "emlak-ofisleri.html") html = hydrateAgency(html);
+    if (GUIDE_PAGES[f]) html = hydrateGuide(html, f);
     html = hydrateSocial(hydrateCompany(stripStamps(html)), f, pageUrl)
       .replace(/(<link rel="canonical" href=")[^"]*(")/g, `$1${pageUrl}$2`)
       .replace(/(<meta property="og:url" content=")[^"]*(")/g, `$1${pageUrl}$2`)
@@ -278,6 +318,9 @@ const staticPages = [
   ["eids.html", "0.6", "monthly"],
   ["ilan-ver.html", "0.7", "monthly"],
   ["emlak-ofisleri.html", "0.7", "monthly"],
+  ["eids-hata-mesajlari.html", "0.6", "monthly"],
+  ["tasinmaz-numarasi.html", "0.6", "monthly"],
+  ["emlakci-malik-eids-izni.html", "0.6", "monthly"],
   ["kullanim-kosullari.html", "0.3", "yearly"],
   ["kvkk.html", "0.3", "yearly"],
   ["cerez-politikasi.html", "0.2", "yearly"],
@@ -349,6 +392,9 @@ fs.writeFileSync(path.join(__dirname, "llms.txt"),
 - [İlanlar](${URL0}/ilanlar.html): filtreli satılık/kiralık taşınmaz ve araç listesi
 - [İlan Ver](${URL0}/ilan-ver.html): ücretsiz ilan verme; yapay zekâ metinden ve fotoğraflardan ilanı hazırlar
 - [Emlak ofisleri ve galeriler](${URL0}/emlak-ofisleri.html): işletme hesabı, EİDS doğrulama adımları, mağaza sayfası, Vitrin paketleri
+- [EİDS hata mesajları](${URL0}/eids-hata-mesajlari.html): e-Devlet TB kodları ve yetki sorgusu ERR kodlarının anlamı, İlan AI'da sıradaki adım
+- [Taşınmaz numarası](${URL0}/tasinmaz-numarasi.html): nereden bulunur, nasıl yazılır, alıcılara nasıl görünür; araçta plaka
+- [Emlakçı ve malik EİDS izni](${URL0}/emlakci-malik-eids-izni.html): malikin e-Devlet'te verdiği ilan yayınlama izni, izin yoksa ilanın durumu
 - [Yardım ve iletişim](${URL0}/rehber.html): sık sorulan sorular, ilan kuralları, güvenli alışveriş
 - [Kullanım koşulları](${URL0}/kullanim-kosullari.html) · [KVKK](${URL0}/kvkk.html) · [Çerez ve cihaz depolama](${URL0}/cerez-politikasi.html)
 

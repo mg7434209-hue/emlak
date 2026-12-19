@@ -61,7 +61,7 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
     await t("sayfalar açık/koyu tema × 1280/390 px: sayfa hatası yok, yatay taşma yok", async () => {
       for (const theme of ["light", "dark"]) for (const w of [1280, 390]) {
         const { ctx, pg } = await newCtx({ theme, w, user: true });
-        for (const p of ["", "ilanlar.html", "ilan-ver.html", "hesap.html", "ihaleler.html", "rehber.html", "eids.html", "kvkk.html", "cerez-politikasi.html", "giris.html", "favoriler.html", "stil-rehberi.html"]) {
+        for (const p of ["", "ilanlar.html", "ilan-ver.html", "hesap.html", "ihaleler.html", "rehber.html", "eids.html", "eids-hata-mesajlari.html", "tasinmaz-numarasi.html", "emlakci-malik-eids-izni.html", "kvkk.html", "cerez-politikasi.html", "giris.html", "favoriler.html", "stil-rehberi.html"]) {
           await pg.goto(BASE + p, { waitUntil: "load" }); await sleep(250);
           const over = await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
           assert.ok(over <= 1, `${p || "index"} ${theme} ${w}px yatay taşma ${over}px`);
@@ -524,7 +524,7 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
 
     await t("telefon 320/360 px: tüm herkese açık sayfalarda yatay taşma yok; ✉ menü satırı yazılı; düzenleme penceresi kapat düğmesi 44 px; malike ileti düğmesi taşmaz; yeşil yazı gri kutuda ≥ 4,5:1", async () => {
       const pages = ["", "ilanlar.html", "ilanlar.html?q=daire", "ilan.html?id=" + listingId, "ilan-ver.html", "giris.html", "sifre-sifirla.html", "hesap.html", "favoriler.html", "ihaleler.html", "ihale-olustur.html",
-        "rehber.html", "eids.html", "kvkk.html", "kullanim-kosullari.html", "cerez-politikasi.html", "404.html", "izmir-satilik-daire"];
+        "rehber.html", "eids.html", "eids-hata-mesajlari.html", "tasinmaz-numarasi.html", "emlakci-malik-eids-izni.html", "kvkk.html", "kullanim-kosullari.html", "cerez-politikasi.html", "404.html", "izmir-satilik-daire"];
       for (const w of [320, 360]) {
         const { ctx, pg } = await newCtx({ w, h: 844, user: true });
         for (const p of pages) {
@@ -790,6 +790,22 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
       assert.strictEqual(await pg.locator("#rType").inputValue(), "galeri");
       await pg.goto(BASE + "giris.html?kayit=1&tip=<x>", { waitUntil: "load" }); await sleep(400);
       assert.strictEqual(await pg.locator("#rType").inputValue(), "bireysel", "geçersiz tip bireysel kalmalı");
+      await ctx.close();
+    });
+    await t("EİDS rehberleri: açık/koyu × 1280/390 — hata, yatay taşma, 44 px hedef yok; mesaj kutusu okunur; #err-004 çapası yapışkan başlığın altında kalmaz", async () => {
+      for (const f of ["eids-hata-mesajlari.html", "tasinmaz-numarasi.html", "emlakci-malik-eids-izni.html"]) for (const [w, theme] of [[1280, "light"], [1280, "dark"], [390, "light"], [390, "dark"]]) {
+        const { ctx, pg } = await newCtx({ w, h: w === 390 ? 844 : 900, theme });
+        await pg.goto(BASE + f, { waitUntil: "load" }); await sleep(400);
+        assert.strictEqual(await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, f + " " + w + " " + theme + " taşma");
+        if (w === 390) assert.deepStrictEqual(await small(pg, "main .btn, main summary, main .guide-toc a"), [], f + ": 44 px altı hedef");
+        await shot(pg, f.replace(".html", "") + "-" + w + "-" + theme);
+        assert.deepStrictEqual(pg.__errs, [], f + " " + w + " " + theme);
+        await ctx.close();
+      }
+      const { ctx, pg } = await newCtx({ w: 390, h: 844 });
+      await pg.goto(BASE + "eids-hata-mesajlari.html#err-004", { waitUntil: "load" }); await sleep(500);
+      const r = await pg.evaluate(() => ({ top: document.getElementById("err-004").getBoundingClientRect().top, hdr: document.querySelector(".site-header").getBoundingClientRect().bottom }));
+      assert.ok(r.top >= r.hdr - 1, "çapa başlığın altında kaldı: " + JSON.stringify(r));
       await ctx.close();
     });
   } finally {

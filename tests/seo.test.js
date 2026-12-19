@@ -267,6 +267,100 @@ const robotsMeta = (html) => { const m = html.match(/<meta name="robots" content
     }
     assert.ok(fs.readFileSync(path.join(ROOT, "build-seo.js"), "utf8").includes("Emlak ofisleri ve galeriler"), "build-seo iskeletinde yok");
   });
+  // ── EİDS rehber sayfaları (eids-hata-mesajlari, tasinmaz-numarasi, emlakci-malik-eids-izni) ──
+  const GUIDES = ["eids-hata-mesajlari.html", "tasinmaz-numarasi.html", "emlakci-malik-eids-izni.html"];
+  const decG = (x) => x.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
+  const cfgG = (() => { const keep = [global.window, global.localStorage, global.EMLAK]; global.window = global; global.localStorage = { getItem: () => null, setItem: () => {} };
+    new Function(fs.readFileSync(path.join(ROOT, "assets/config.js"), "utf8"))(); const c = global.EMLAK.config; global.window = keep[0]; global.localStorage = keep[1]; global.EMLAK = keep[2]; return c; })();
+  await t("EİDS rehberleri: dizine açık, başlık ≤60 / açıklama 70–160, tek h1, canonical, FAQPage = görünen SSS (3+), BreadcrumbList, damgasız, 390 px için sabit renk yok", async () => {
+    for (const f of GUIDES) {
+      const r = await get("/" + f);
+      assert.strictEqual(r.s, 200, f);
+      assert.ok(!/noindex/.test(robotsMeta(r.text)) && !r.h.get("x-robots-tag"), f + " noindex");
+      const ti = (r.text.match(/<title>([^<]*)<\/title>/) || [])[1] || "", d = (r.text.match(/<meta name="description" content="([^"]*)"/) || [])[1] || "";
+      assert.ok(ti.length > 20 && ti.length <= 60, f + " başlık " + ti.length);
+      assert.ok(d.length >= 70 && d.length <= 160, f + " açıklama " + d.length);
+      assert.ok(/ \| İlan AI$/.test(ti), f + ": marka sonda değil");
+      assert.strictEqual((r.text.match(/<h1[ >]/g) || []).length, 1, f + " tek h1 değil");
+      assert.ok(r.text.includes('<link rel="canonical" href="https://www.ilanai.info/' + f + '">'), f + " canonical");
+      assert.ok(!/(?:src|href)="assets\/[^"]*\?v=/.test(fs.readFileSync(path.join(ROOT, f), "utf8")), f + ": repoda damga var");
+      assert.ok(!/style="[^"]*#[0-9a-f]{3,6}/i.test(r.text), f + ": sabit renk");
+      const vis = [...r.text.matchAll(/<details class="faq-item"><summary>([^<]*)<\/summary>\s*<p>([\s\S]*?)<\/p>\s*<\/details>/g)].map((m) => [decG(m[1]), decG(m[2])]);
+      assert.ok(vis.length >= 3, f + " SSS adedi " + vis.length);
+      const ld = [...r.text.matchAll(/<script type="application\/ld\+json">([^<]*)<\/script>/g)].map((m) => JSON.parse(m[1]));
+      const faq = ld.find((x) => x["@type"] === "FAQPage");
+      assert.ok(faq, f + " FAQPage yok");
+      assert.deepStrictEqual(faq.mainEntity.map((q) => [q.name, q.acceptedAnswer.text]), vis, f + " şema metni görünen metinden farklı");
+      const bc = ld.find((x) => x["@type"] === "BreadcrumbList");
+      assert.ok(bc && bc.itemListElement[1].item === "https://www.ilanai.info/" + f, f + " BreadcrumbList");
+      assert.ok(!/\d+\s*(₺|TL)|\b(19|20)\d\d\b|madde \d|sayılı|kanun|yönetmelik/i.test(decG(r.text.split("<main>")[1].split("</main>")[0])), f + ": tarih/ücret/mevzuat sözü");
+    }
+  });
+  await t("eids-hata-mesajlari.html: her Bakanlık (TB) metni config ile BİREBİR; ERR mesajları EİDS istemci kodundan; durum ve düğme adları config'ten; kayıtlı çapalar var", async () => {
+    const html = (await get("/eids-hata-mesajlari.html")).text;
+    const msgs = Object.fromEntries([...html.matchAll(/<p data-msg="([\w:-]+)">([^<]*)<\/p>/g)].map((m) => [m[1], decG(m[2])]));
+    for (const [code, text] of Object.entries(cfgG.eids.identityErrors)) {
+      assert.strictEqual(msgs["tb:" + code], text, code + " metni config ile aynı değil");
+      assert.ok(html.includes('id="' + code.toLowerCase() + '"'), code + " çapası yok");
+    }
+    assert.strictEqual(Object.keys(cfgG.eids.identityErrors).length, 5);
+    const { classify } = require("../eids/client.js"), { classifyArac } = require("../eids/arac.js");
+    for (const c of ["ERR-002", "ERR-004", "ERR-100"]) assert.strictEqual(msgs["tas:" + c], classify({ httpStatus: 400, body: { errors: [c] } }).userMessage, c);
+    for (const c of ["ERR-100", "ERR-200", "ERR-300", "ERR-400"]) assert.strictEqual(msgs["arac:" + c], classifyArac({ httpStatus: 400, body: { errors: [c] } }).userMessage, "araç " + c);
+    assert.strictEqual(msgs["identity:generic"], cfgG.eids.identityGeneric);
+    for (const id of ["err-002", "err-004", "err-100", "arac-err-100", "arac-err-200", "arac-err-300", "arac-err-400", "oturum", "genel-mesaj", "tb-0001", "tb-0005"]) assert.ok(html.includes('id="' + id + '"'), id + " çapası yok");
+    // elle yazılan iki mesaj kaynak kodla aynı mı
+    assert.ok(fs.readFileSync(path.join(ROOT, "assets/sayfa-hesap.js"), "utf8").includes("Oturum bulunamadı ya da süresi doldu; giriş yapıp yeniden deneyin."));
+    assert.ok(html.includes("Oturum bulunamadı ya da süresi doldu; giriş yapıp yeniden deneyin."));
+    const gen = "EİDS doğrulaması şu anda tamamlanamıyor. Sorun bizden kaynaklanıyor; ekibimiz bilgilendirildi, ilanınız sırada bekliyor.";
+    assert.ok(fs.readFileSync(path.join(ROOT, "eids/service.js"), "utf8").includes(gen) && decG(html).includes(gen), "genel mesaj kaynakla aynı değil");
+    // durum / eylem adları config'ten basılmış
+    for (const m of html.matchAll(/<b data-state="(\w+)">([^<]*)<\/b>/g)) assert.strictEqual(decG(m[2]), cfgG.eids.states[m[1]].label, m[1]);
+    for (const m of html.matchAll(/<b data-action="(\w+)">([^<]*)<\/b>/g)) assert.strictEqual(decG(m[2]), cfgG.eids.actions[m[1]], m[1]);
+    assert.ok(!/…<\/p>|data-msg="[^"]*">…/.test(html), "doldurulmamış mesaj");
+  });
+  await t("tasinmaz-numarasi.html: yönlendirme metinleri ve hane sınırı config ile aynı; emlakci-malik-eids-izni.html: adımlar ve ileti config.eids.ownerNote ile aynı", async () => {
+    const h2 = (await get("/tasinmaz-numarasi.html")).text, FD = cfgG.fieldDefs;
+    const span = (h, k) => decG((h.match(new RegExp('<span data-c="' + k + '">([^<]*)</span>')) || [])[1] || "");
+    assert.strictEqual(span(h2, "tasinmaz-hint"), FD.tasinmazNo.hint);
+    assert.strictEqual(span(h2, "tasinmaz-label"), FD.tasinmazNo.label);
+    assert.strictEqual(span(h2, "plaka-hint"), FD.plaka.hint);
+    assert.strictEqual(span(h2, "tasinmaz-min"), String(FD.tasinmazNo.digits[0]));
+    assert.strictEqual(span(h2, "tasinmaz-max"), String(FD.tasinmazNo.digits[1]));
+    assert.ok(FD.tasinmazNo.required === true && FD.plaka.required === true);
+    const desc = (h2.match(/<meta name="description" content="([^"]*)"/) || [])[1];
+    assert.ok(desc.includes(FD.tasinmazNo.digits[0] + "–" + FD.tasinmazNo.digits[1]), "açıklamadaki hane sınırı config ile aynı değil");
+    const TAPU = "Taşınmaz numarası zorunludur (yalnız rakam). Tapu senedinizin üzerinde ya da e-Devlet › Tapu Bilgilerim ekranında yazar.";
+    assert.ok(fs.readFileSync(path.join(ROOT, "server.js"), "utf8").includes(TAPU) && decG(h2).includes(TAPU), "zorunluluk uyarısı sunucuyla aynı değil");
+    const h3 = (await get("/emlakci-malik-eids-izni.html")).text, N = cfgG.eids.ownerNote;
+    const steps = [...(h3.match(/<!--OWNERSTEPS:START-->([\s\S]*?)<!--OWNERSTEPS:END-->/) || [])[1].matchAll(/<li>([^<]*)<\/li>/g)].map((m) => decG(m[1]));
+    assert.deepStrictEqual(steps, N.steps);
+    const note = decG((h3.match(/<!--OWNERNOTE:START-->([\s\S]*?)<!--OWNERNOTE:END-->/) || [])[1]);
+    for (const x of [N.intro, N.outro].concat(N.steps)) assert.ok(note.includes(decG(x.replace(/&/g, "&amp;"))), "ileti satırı eksik: " + x);
+    assert.ok(/data-state="REDDEDILDI"/.test(h3) && /data-action="tekrar"/.test(h3));
+  });
+  await t("EİDS rehberleri: site haritası (statik + sunucu), llms.txt, llms-full.txt ve birbirine/eids.html/rehber.html/emlak-ofisleri.html bağlantıları var; bağlantılar çözülüyor", async () => {
+    const dyn = (await get("/sitemap.xml", { Accept: "application/xml" })).text, st = fs.readFileSync(path.join(ROOT, "sitemap.xml"), "utf8"), llms = (await get("/llms.txt", { Accept: "text/plain" })).text;
+    for (const f of GUIDES) {
+      assert.ok(dyn.includes("https://www.ilanai.info/" + f), f + " sunucu site haritasında yok");
+      assert.ok(st.includes("/" + f), f + " statik site haritasında yok");
+      assert.ok(llms.includes("/" + f), f + " llms.txt'te yok");
+    }
+    assert.ok((await get("/llms-full.txt")).text.includes("/eids-hata-mesajlari.html"));
+    const srcOf = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
+    for (const from of ["rehber.html", "eids.html"]) for (const f of GUIDES) assert.ok(srcOf(from).includes('href="' + f + '"'), from + " → " + f);
+    assert.ok(srcOf("emlak-ofisleri.html").includes('href="emlakci-malik-eids-izni.html"'));
+    for (const f of GUIDES) for (const other of GUIDES.filter((x) => x !== f)) assert.ok(srcOf(f).includes('href="' + other), f + " → " + other + " bağlantısı yok");
+    // sayfa içi ve çapalı bağlantılar var olan dosya/kimliğe gidiyor
+    for (const f of GUIDES) {
+      const raw = srcOf(f);
+      for (const m of raw.matchAll(/href="([\w-]+\.html)(?:#([\w-]+))?"/g)) {
+        assert.ok(fs.existsSync(path.join(ROOT, m[1])), f + ": " + m[1] + " yok");
+        if (m[2]) assert.ok(srcOf(m[1]).includes('id="' + m[2] + '"'), f + ": " + m[1] + "#" + m[2] + " çapası yok");
+      }
+      for (const m of raw.matchAll(/href="#([\w-]+)"/g)) assert.ok(raw.includes('id="' + m[1] + '"'), f + ": #" + m[1] + " çapası yok");
+    }
+  });
   await t("giriş sayfası: hesap türü seçici ?tip= değerlerini taşıyor (emlak_isletmesi, galeri)", async () => {
     const g = fs.readFileSync(path.join(ROOT, "giris.html"), "utf8");
     assert.ok(g.includes('value="emlak_isletmesi"') && g.includes('value="galeri"'));
