@@ -21,6 +21,7 @@ Sayfalar (kök dizinde, `.html` uzantılı): `index.html` (ana sayfa) · `ilanla
 `cerez-politikasi.html` (taslak, hukukçu onayı gerekir) · `404.html` · `admin.html` (menüde yok, robots'ta engelli) ·
 `stil-rehberi.html` (bileşen başvuru sayfası: renk rolleri, düğmeler, çipler, form alanları, kart; menüde yok, noindex, robots'ta engelli, sitemap dışı).
 `emlak-ofisleri.html` (emlak ofisleri ve galeriler için tanıtım sayfası, dizine AÇIK; sayılar/adımlar/SSS şeması `build-seo.js hydrateAgency` ile config'ten ve görünen sorulardan; CTA `giris.html?kayit=1&tip=emlak_isletmesi|galeri&next=ilan-ver.html`; footer bağlantısı TÜM sayfalarda + `build-seo.js` iskeletinde).
+EİDS REHBER KÜMESİ (dizine açık, arama trafiği için; ayrıntı docs/seo-aeo.md "EİDS rehber sayfaları"): `eids-hata-mesajlari.html` (TB/ERR mesajları, kararlı çapalar) · `tasinmaz-numarasi.html` (taşınmaz no + plaka) · `emlakci-malik-eids-izni.html` (malik izni). Statik sayfa, sayfa JS'i YOK; Bakanlık/hata metinleri `build-seo.js hydrateGuide` ile config ve `eids/*.js`'ten basılır — metni elle düzeltme.
 KALDIRILDI (server.js GONE → 301): `degerleme.html`, `asistan.html`, `bolge-fiyatlari.html`.
 Nav: Ana Sayfa · İlanlar · İhale · Favoriler · + İlan Ver (CTA); oturum bağlantısı, ✉ Mesajlar ve hesap menüsü `app.js injectAuthLink()`
 ile ENJEKTE edilir (sayfalara elle eklenmez). Footer: Yardım ve İletişim · e-posta · yasal bağlantılar · `<!-- COMPANY -->` künyesi (build doldurur).

@@ -1174,7 +1174,7 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
 
   /* ── 4) Yazı ölçeği: gövde 16 · ikincil 14 · rozet 12 ── */
   small, label, .notice, .chip, button.chip, .breadcrumb, .stat-line, .card .meta, .card .loc,
-  .footer-legal, .footer-company, .copyright, .visitor-counter, .eids-badge, .eids-state, .eids-msg, .kf-hint, .lock-note,
+  .footer-legal, .footer-company, .copyright, .visitor-counter, .eids-badge, .eids-state, .eids-msg, .guide-msg cite, .kf-hint, .lock-note,
   .seller-shop, .safety-box, .link-btn, .link-ai, .price-drop, .price-table th, .admin-table th, .stat-box span,
   .pick-col li.pick-empty, .convo-who, .convo-last, .convo-item small, .cmsg small, .verify-state,
   .src-chip, .state-chip, .es-cell span, .st-mode, .st-voice-note, .st-fact small, .st-ph figcaption, .st-ph figcaption em,
@@ -1247,6 +1247,15 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
 .ag-art .tool-card > span { color: var(--text); }
 .ag-art .tool-card span span { color: inherit; font-size: inherit; }
 .ag-faq { margin-top: 10px; }
+/* EİDS rehber sayfaları (eids-hata-mesajlari, tasinmaz-numarasi, emlakci-malik-eids-izni): yapışkan başlığın altında kalmayan bağlantı çapaları + mesaj alıntısı */
+.ag-art [id] { scroll-margin-top: 84px; }
+.ag-art h3 { margin: 22px 0 6px; font-size: 1.05rem; }
+.ag-art p { margin: 6px 0; }
+.guide-msg { margin: 8px 0; padding: 10px 14px; background: var(--surface-2); border: 1px solid var(--border); border-inline-start: 4px solid var(--primary); border-radius: 10px; }
+.guide-msg p { margin: 0; color: var(--text); }
+.guide-msg cite { display: block; margin-top: 4px; font-style: normal; font-size: 0.85rem; color: var(--muted); }
+.guide-toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; list-style: none; }
+.guide-toc a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-weight: 600; font-size: 0.9rem; }
 .src-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 .src-table th, .src-table td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); }
 .src-table td:last-child, .src-table th:last-child { text-align: right; font-variant-numeric: tabular-nums; }

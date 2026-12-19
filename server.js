@@ -2559,6 +2559,7 @@ function llmsFullTxt() {
   L.push("- Bazı ilanlar \"Vitrin\" etiketiyle ana sayfada ve listelerde üst sırada gösterilir. Bu, sitenin kendi sayfalarındaki yerleşimdir; ilanın kalitesi, doğruluğu ya da arama motorlarındaki sırası hakkında bir değerlendirme değildir.");
   L.push("- İlan vermek ÜCRETSİZDİR; emlak ve araç ilanları Ticaret Bakanlığı'nın e-Devlet tabanlı EİDS yetki doğrulaması olumlu sonuçlanınca yayına girer (elle yayına alma yoktur).");
   L.push("- Emlak ofisleri ve galeriler için ayrı bilgi sayfası: " + SITE + "/emlak-ofisleri.html (işletme hesabı, EİDS doğrulama adımları, mağaza sayfası, Vitrin paketleri).");
+  L.push("- EİDS rehberleri: " + SITE + "/eids-hata-mesajlari.html (TB ve ERR hata mesajlarının anlamı) · " + SITE + "/tasinmaz-numarasi.html (taşınmaz numarası ve plaka) · " + SITE + "/emlakci-malik-eids-izni.html (emlak ofisi ve malik izni).");
   if (CONF.company.legalName) L.push("- İşletmeci: " + CONF.company.legalName + " (" + CONF.company.taxOffice + " V.D. " + CONF.company.taxNo + " · MERSİS " + CONF.company.mersis + ")");
   L.push("- İletişim: " + (CONF.company.phone ? CONF.company.phone.display + " · " : "") + CONF.company.email);
   if (CONF.company.address) L.push("- Adres: " + CONF.company.address);
@@ -2876,6 +2877,7 @@ function seoRouteList() {
 function sitemapXml() {
   const base = (CONF.seo.siteUrl || "").replace(/\/$/, "");
   const pages = ["", "/ilanlar.html", "/ihaleler.html", "/ilan-ver.html", "/emlak-ofisleri.html", "/rehber.html", "/eids.html",
+    "/eids-hata-mesajlari.html", "/tasinmaz-numarasi.html", "/emlakci-malik-eids-izni.html",
     "/kullanim-kosullari.html", "/kvkk.html", "/cerez-politikasi.html"];
   const esc = (u) => u.replace(/&/g, "&amp;");
   const shopUrls = [...new Set(LISTINGS.filter((l) => l.status === "active" && l.ownerId).map((l) => l.ownerId))]
@@ -2883,7 +2885,7 @@ function sitemapXml() {
       `  <url><loc>${esc(base + "/magaza.html?u=" + encodeURIComponent(uid))}</loc><changefreq>weekly</changefreq></url>`);
   const seoUrls = seoRouteList().map(([slug]) =>
     `  <url><loc>${esc(base + "/" + slug)}</loc><changefreq>daily</changefreq><priority>0.8</priority></url>`);
-  const FREQ = { "": "daily", "/ilanlar.html": "daily", "/ihaleler.html": "daily", "/ilan-ver.html": "monthly", "/emlak-ofisleri.html": "monthly", "/rehber.html": "monthly", "/eids.html": "monthly" };   // yasal sayfalar: yearly (sık değişmiyor)
+  const FREQ = { "": "daily", "/ilanlar.html": "daily", "/ihaleler.html": "daily", "/ilan-ver.html": "monthly", "/emlak-ofisleri.html": "monthly", "/rehber.html": "monthly", "/eids.html": "monthly", "/eids-hata-mesajlari.html": "monthly", "/tasinmaz-numarasi.html": "monthly", "/emlakci-malik-eids-izni.html": "monthly" };   // yasal sayfalar: yearly (sık değişmiyor)
   const urls = pages.map((u) => `  <url><loc>${esc(base + (u || "/"))}</loc><changefreq>${FREQ[u] || "yearly"}</changefreq></url>`)
     .concat(seoUrls, shopUrls)
     .concat(LISTINGS.filter((l) => l.status === "active").map((l) => {

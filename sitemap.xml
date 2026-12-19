@@ -7,6 +7,9 @@
   <url><loc>https://www.ilanai.info/eids.html</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
   <url><loc>https://www.ilanai.info/ilan-ver.html</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
   <url><loc>https://www.ilanai.info/emlak-ofisleri.html</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://www.ilanai.info/eids-hata-mesajlari.html</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://www.ilanai.info/tasinmaz-numarasi.html</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://www.ilanai.info/emlakci-malik-eids-izni.html</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
   <url><loc>https://www.ilanai.info/kullanim-kosullari.html</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
   <url><loc>https://www.ilanai.info/kvkk.html</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
   <url><loc>https://www.ilanai.info/cerez-politikasi.html</loc><changefreq>yearly</changefreq><priority>0.2</priority></url>
