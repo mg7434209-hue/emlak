@@ -464,7 +464,6 @@
         title: $("#pTitle").value.trim(),
         desc: $("#pDesc").value.trim(),
         photos: photos.slice(),
-        featured: $("#pFeatured").checked,
         seller: { name: sellerName, type: sellerType,
           license: sellerType === "ofis" ? ($("#pLicense").value || "").replace(/\D/g, "") || undefined : undefined },
         phone: normPhone($("#pPhone").value),
@@ -621,7 +620,6 @@
       else if (n === 2) $("#ilanVerForm").style.display = "";
     }
     // Yönetici/yönetici üye: öne çıkarma kutusu yalnız onlara (üye için etkisizdi, karışıklık yaratıyordu)
-    if (adminToken() || (me && me.role === "admin")) $("#pFeaturedWrap").hidden = false;
 
 
     // Önizleme: ilan sayfasındaki görünümün özeti + hazırlık denetimi (engelleyici değil)

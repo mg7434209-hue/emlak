@@ -102,7 +102,7 @@
     if (options && options.latest && date.today) badges.push('<span class="home-card-badge today">Bugün eklendi</span>');
     else if (options && options.latest && date.fresh) badges.push('<span class="home-card-badge new">Yeni ilan</span>');
     if (options && options.drop && drop) badges.push('<span class="home-card-badge drop">Fiyatı düştü · %' + drop.pct + '</span>');
-    if (l.featured) badges.push('<span class="home-card-badge featured">' + EMLAK.icon("star") + ' Öne çıkan</span>');
+    if (l.featured) badges.push('<span class="home-card-badge featured">' + EMLAK.icon("star") + ' Vitrin</span>');
     if (options && options.deal && price && price.key === "firsat") badges.push('<span class="home-card-badge ai">AI fırsat fiyatı</span>');
     return badges.join("");
   }
@@ -115,7 +115,6 @@
     if (price && price.key === "firsat") score += 19;
     else if (price && price.key === "uygun") score += 9;
     else if (price && price.key === "ustu") score -= 8;
-    if (l.featured) score += 7;
     if (l.desc) score += 7;
     score += Math.min(9, photos * 3);
     score += Math.min(8, features * 2);
@@ -175,6 +174,7 @@
     const out = [];
     const tag = new Map();
     const push = (l, why) => { if (out.length < FEED_MAX && !tag.has(l.id)) { out.push(l); tag.set(l.id, why); } };
+    safeList.filter((l) => l.vitrinHome).sort((a, b) => new Date(b.date) - new Date(a.date)).forEach((l) => push(l, "vitrin"));   // Ana Sayfa Vitrini önce
     if (valuable.length) {
       const ranked = valuable.slice().sort((a, b) => aiScore(b) - aiScore(a) || new Date(b.date) - new Date(a.date));
       push(ranked[Math.floor(Date.now() / 86400000) % ranked.length], "daily");
@@ -203,11 +203,11 @@
     if (!root) return;
     const pool = (Array.isArray(list) ? list : []).filter((l) => l && l.id && safePhoto(l.photos && l.photos[0]));
     if (!pool.length) return;
-    pool.sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || new Date(b.date) - new Date(a.date));
+    pool.sort((a, b) => (b.vitrinHome ? 1 : 0) - (a.vitrinHome ? 1 : 0) || new Date(b.date) - new Date(a.date));
     const l = pool[0];
     const meta = (l.segment === "vasita" ? [l.year, l.km ? fmt(l.km) + " km" : ""] : [l.rooms, l.m2 ? fmt(l.m2) + " m²" : ""]).filter(Boolean).join(" · ");
     root.innerHTML = '<div class="h-feat">' +
-      '<div class="h-feat-media">' + thumb(l) + '<span class="h-feat-tag">' + (l.featured ? "Öne çıkan ilan" : "Yeni ilan") + '</span></div>' +
+      '<div class="h-feat-media">' + thumb(l) + '<span class="h-feat-tag">' + (l.vitrinHome ? "Vitrin ilanı" : "Yeni ilan") + '</span></div>' +
       '<div class="h-feat-body"><div class="h-feat-title">' + esc(l.title || "İlan") + '</div>' +
       '<div class="h-feat-loc">' + EMLAK.icon("pin") + ' ' + esc([l.city, l.district].filter(Boolean).join(", ") || "Konum belirtilmemiş") + '</div>' +
       '<div class="h-feat-row"><span class="h-feat-price">' + priceText(l) + '</span><span class="h-feat-meta">' + esc(meta) + '</span></div></div>' +

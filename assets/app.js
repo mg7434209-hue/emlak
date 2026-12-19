@@ -414,6 +414,59 @@
       .filter(Boolean).join("\n");
   }
   /** İletiyi pencerede gösterir: düzenlenebilir metin + tek dokunuşla WhatsApp + kopyala. Hiçbir şey sunucuya gitmez. */
+  /**
+   * VİTRİN penceresi (ORTAK): Hesabım'da üye talep eder, yönetim panelinde yönetici başlatır/kaldırır.
+   * opts: { admin, submit(value) → Promise<{error?}> }. Paketler ve süreler config.vitrin'den; fiyat yazılmaz.
+   */
+  function openVitrin(l, opts) {
+    const V = C.vitrin || {}, admin = !!(opts && opts.admin), req = l.vitrinReq || null, cur = l.vitrin || {};
+    const old = $("#vitrinDlg"); if (old) old.remove();
+    const host = document.createElement("div");
+    host.className = "modal-back ui-dialog"; host.id = "vitrinDlg";
+    const day = (iso) => new Date(iso).toLocaleDateString("tr-TR");
+    const live = (k) => typeof cur[k] === "string" && Date.parse(cur[k]) > Date.now();
+    const names = (ids) => (ids || []).map((id) => ((V.packages || []).find((x) => x.id === id) || {}).title || id).join(" + ");
+    host.innerHTML = `<div class="modal-card modal-note" role="dialog" aria-modal="true" aria-label="${esc(V.name || "Vitrin")}">
+      <div class="modal-head"><b>${EMLAK.icon("star")} ${admin ? "Vitrin: " + esc(l.title) : "İlanı vitrine çıkar"}</b>
+        <button class="icon-btn" id="vtClose" type="button" aria-label="Kapat">${EMLAK.icon("close")}</button></div>
+      ${admin && req ? `<p class="notice">Üye talebi: <b>${esc(names(req.pkgs))}</b> · ${esc(String(req.weeks))} hafta · ${esc(day(req.at))}</p>` : ""}
+      <div class="vt-list">${(V.packages || []).map((p) => `<label class="vt-opt">
+        <input type="checkbox" value="${esc(p.id)}" ${req ? ((req.pkgs || []).indexOf(p.id) >= 0 ? "checked" : "") : (live(p.id) ? "" : "checked")}>
+        <span class="vt-txt"><b>${esc(p.title)}</b>${live(p.id) ? ` <small class="vt-on">vitrinde · bitiş ${esc(day(cur[p.id]))}</small>` : ""}<br><small>${esc(p.desc)}</small></span>
+        <span class="vt-free">${esc(V.freeNote || "")}</span></label>`).join("")}</div>
+      <label for="vtWeeks">Süre</label>
+      <select id="vtWeeks">${(V.weeks || []).map((w) => `<option value="${w}" ${req && +req.weeks === w ? "selected" : ""}>${w} hafta</option>`).join("")}</select>
+      ${admin ? "" : `<p class="kf-hint">${esc(V.note || "")}</p>`}
+      <p class="notice" id="vtOut" role="alert" hidden></p>
+      <div class="cf-actions">
+        <button class="btn" id="vtOk" type="button">${admin ? "Vitrini başlat" : "Talep gönder"}</button>
+        ${admin && (live("home") || live("top")) ? '<button class="btn ghost" id="vtClear" type="button">Vitrinden kaldır</button>' : ""}
+        ${admin && req ? '<button class="btn ghost" id="vtDismiss" type="button">Talebi kapat</button>' : ""}
+      </div></div>`;
+    document.body.appendChild(host);
+    const out = $("#vtOut", host);
+    const close = () => { document.removeEventListener("keydown", onKey); host.remove(); };
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    document.addEventListener("keydown", onKey);
+    $("#vtClose", host).addEventListener("click", close);
+    host.addEventListener("click", (e) => { if (e.target === host) close(); });
+    const send = async (value, btn) => {
+      btn.disabled = true;
+      let r = null;
+      try { r = await opts.submit(value); } catch (e) { r = { error: "İşlem tamamlanamadı. Biraz sonra tekrar deneyin." }; }
+      btn.disabled = false;
+      if (r && r.error) { out.textContent = r.error; out.hidden = false; return; }
+      close();
+    };
+    $("#vtOk", host).addEventListener("click", (e) => {
+      const pkgs = $$(".vt-opt input:checked", host).map((x) => x.value);
+      if (!pkgs.length) { out.textContent = "En az bir paket seçin."; out.hidden = false; return; }
+      send({ pkgs, weeks: +$("#vtWeeks", host).value }, e.currentTarget);
+    });
+    const c = $("#vtClear", host); if (c) c.addEventListener("click", (e) => send({ clear: true }, e.currentTarget));
+    const d = $("#vtDismiss", host); if (d) d.addEventListener("click", (e) => send({ dismiss: true }, e.currentTarget));
+  }
+
   function openOwnerNote(license) {
     const N = EJ.ownerNote || {};
     const old = $("#ownerNote"); if (old) old.remove();
@@ -1283,7 +1336,7 @@
     C, D, AI, A, $, $$, fmt, priceSuffix, fmtPrice, MD, favs, toggleFav, adminTokKey, adminLogoutKey, adminToken,
     recentIds, pushRecent, bumpViews, safePhoto, thumbHTML, esc, UI, safeJson, userPost, EIDS_BADGE_TEXT, fmtDay,
     eidsStateInfo, eidsStateHTML, eidsStart, siteStatus, listingState, stateChipHTML, journeySteps, journeyHTML, journeySummary,
-    createOtp, ownerNoteText, openOwnerNote, ilanDraft, normPhone, LAND, floorPosOf, renderKindFields, collectKindFields,
+    createOtp, ownerNoteText, openOwnerNote, openVitrin, ilanDraft, normPhone, LAND, floorPosOf, renderKindFields, collectKindFields,
     fillKindSelect, UPC, UP_MAX, UP_TYPES, UP_LABEL, UP_MAX_MB, photoAccept, photoRuleText, addPhotoFiles,
     openConfirmModal, openListingEditor, renderCards, jsonLdStr, hasServerLd, setMetaProp, observeReveals, sparkline,
     fillCitySelect, fillDistrictSelect,

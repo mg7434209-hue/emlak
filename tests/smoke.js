@@ -341,6 +341,25 @@ const daire = (over) => Object.assign({
     const pc = (await call("api/listings")).j.listings.find((x) => x.id === car.j.id);
     assert.ok(pc.eidsVerified); assert.ok(!/07\s?ABC\s?123/i.test(JSON.stringify(pc)), "tam plaka herkese açık");
     const log = fs.readFileSync(path.join(DATA, "eids-audit.jsonl"), "utf8"); assert.ok(log.includes('"plaka":"07ABC123"') && log.includes('"api":"arac"'));
+    // VİTRİN: üye talep eder, yönetim başlatır; bayraklar yalnız sunucuda türetilir; talep ve bitiş tarihleri herkese gitmez
+    const vid = b.id, pubOf = async () => (await call("api/listings")).j.listings.find((x) => x.id === vid);
+    assert.strictEqual((await post("api/my/action", { id: vid, action: "vitrin-request", value: { pkgs: ["yok"], weeks: 1 } }, hY)).s, 400);
+    assert.strictEqual((await post("api/my/action", { id: vid, action: "vitrin-request", value: { pkgs: ["home"], weeks: 3 } }, hY)).s, 400, "listede olmayan süre kabul edildi");
+    assert.strictEqual((await post("api/my/action", { id: a.id, action: "vitrin-request", value: { pkgs: ["home"], weeks: 1 } }, hY)).s, 400, "yayında olmayan ilan için talep alındı");
+    assert.strictEqual((await post("api/my/action", { id: vid, action: "vitrin-request", value: { pkgs: ["home", "top"], weeks: 2 } }, hY)).s, 200);
+    let pv = await pubOf(); assert.ok(!pv.featured && !pv.vitrinHome && !("vitrinReq" in pv), "talep tek başına vitrine çıkardı ya da herkese sızdı");
+    assert.deepStrictEqual((await adminListing(vid)).vitrinReq.pkgs, ["home", "top"]);
+    assert.strictEqual((await post("api/my/action", { id: vid, action: "edit", value: { featured: true, vitrinHome: true, vitrinTop: true, vitrin: { home: "2099-01-01T00:00:00Z" } } }, hY)).s, 200);
+    pv = await pubOf(); assert.ok(!pv.featured && !pv.vitrinHome && !pv.vitrinTop, "üye düzenlemeyle kendini vitrine çıkardı");
+    assert.strictEqual((await post("api/admin/action", { id: vid, action: "vitrin", value: { pkgs: ["home"], weeks: 1 } })).s, 401);
+    assert.strictEqual((await post("api/admin/action", { id: vid, action: "vitrin", value: { pkgs: ["home"], weeks: 1 } }, hAdm)).s, 200);
+    pv = await pubOf(); assert.deepStrictEqual([pv.featured, pv.vitrinHome, pv.vitrinTop], [true, true, false]); assert.ok(!("vitrin" in pv) && !("vitrinReq" in pv));
+    l = await adminListing(vid); assert.ok(!l.vitrinReq && Date.parse(l.vitrin.home) > Date.now() + 6 * 86400000 && Date.parse(l.vitrin.home) < Date.now() + 8 * 86400000);
+    assert.ok((await call("api/my/notifications", null, hY)).text.includes("vitrinde"), "vitrin bildirimi gitmedi");
+    const feed1 = ((await call("")).text.split('id="homeFeed">')[1] || "").match(/ilan\.html\?id=([A-Z0-9]+)/);
+    assert.strictEqual(feed1 && feed1[1], vid, "Ana Sayfa Vitrini ilanı akışın başında değil");
+    assert.strictEqual((await post("api/admin/action", { id: vid, action: "vitrin", value: { clear: true } }, hAdm)).s, 200);
+    pv = await pubOf(); assert.ok(!pv.featured && !pv.vitrinHome);
   });
   await t("EİDS yönetici kartı: mod, health ve bağlantı testi mock'ta canlıya gitmez; uçlar yetkisize kapalı", async () => {
     for (const p of ["api/admin/eids/health", "api/admin/eids/conntest", "api/admin/eids/revoke"]) assert.strictEqual((await post(p, {})).s, 401, p);

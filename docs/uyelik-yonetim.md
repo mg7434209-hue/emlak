@@ -175,3 +175,17 @@ Yalnız bu ÜÇ hizmet iletisi gönderilir; pazarlama/duyuru iletisi YOK. Test: 
   sayaçlar, son hata metni — DEĞER DÖNMEZ), `POST /api/admin/mail/test` (yalnız yöneticinin kendi hesap adresine ya da `ADMIN_EMAIL`'e;
   dakikada 1, saatte 5), `POST /api/admin/mail/alerts-run` (arama bildirimi işini şimdi çalıştır). `GET /api/site/status` → `mail`.
 - EİDS, ihale ve açılış duyurusu bildirimleri e-postayla GÖNDERİLMEZ (site içi bildirim). E-posta adresi doğrulaması yoktur.
+## VİTRİN: ilanı öne çıkarma paketleri (19 Ara 2026) — `config.vitrin` + server.js "VİTRİN" + app.js `openVitrin`
+İki paket: **Ana Sayfa Vitrini** (`home`: ana sayfa akışının başı + büyük kart) ve **Üst Sıra** (`top`: ilan listesi, kategori/bölge
+sayfalarında varsayılan sıralamada üstte, `ai.js rank`). Süreler `config.vitrin.weeks` (1, 2, 4 hafta).
+- TANITIM DÖNEMİNDE ÜCRETSİZ, FİYAT YAZILMAZ (işletme kararı): hiç uygulanmamış bir fiyatı üstü çizili göstermek yanıltıcı indirimdir.
+  Ödeme akışı YOK. Ücretli döneme geçilirse fiyat config'e eklenir ve ödeme ayrıca kurulur (satış = mesafeli hizmet sözleşmesi, fatura).
+  Google sıralaması vaadi YAZILMAZ; satılan yalnız site içi görünürlüktür.
+- AKIŞ: üye Hesabım › İlanlarım'da yayındaki ilanda "Vitrine çıkar" → `POST /api/my/action {action:"vitrin-request", value:{pkgs, weeks}}`
+  → `l.vitrinReq`. Yönetim panelinde ilan satırındaki "Vitrin talebi" / "Vitrin" düğmesi → `POST /api/admin/action {action:"vitrin",
+  value:{pkgs, weeks}}` başlatır (bitiş = şimdi + hafta), `{clear:true}` kaldırır, `{dismiss:true}` talebi kapatır. Sahibe site içi bildirim.
+- VERİ: kaynak `l.vitrin = {home: bitişISO, top: bitişISO}`. Türetilen `vitrinHome`, `vitrinTop`, `featured` (= herhangi biri) YALNIZ
+  `syncVitrin()` ile yazılır (başlatma, açılış, saatlik iş: süre dolunca iner). İstemci bu alanları GÖNDEREMEZ (ilan oluşturma siler,
+  düzenlemeler eski değeri korur; test denetler). `pub()` `vitrin` ve `vitrinReq`'i herkese vermez; yalnız bayraklar gider.
+- ETİKET: vitrindeki ilan kartta ve detayda "Vitrin" etiketi taşır (ücretli yerleşimin açıkça belirtilmesi; kaldırma).
+  AI puanı (`home.js aiScore`) vitrinden ETKİLENMEZ. Eski yönetici "Öne Çıkar" düğmesi ve ilan-ver'deki "öne çıkar" kutusu kalktı.

@@ -1016,6 +1016,15 @@ input.invalid, select.invalid, textarea.invalid { border-color: var(--over); out
 .modal-card.modal-note { width: min(560px, 100%); display: grid; gap: 10px; }
 .modal-card.modal-note .modal-head { margin-bottom: 0; }
 .modal-note textarea { font-size: .92rem; line-height: 1.45; }
+/* Vitrin penceresi: paket seçenekleri (config.vitrin); ücret yerine tanıtım notu */
+.vt-list { display: grid; gap: 8px; }
+.vt-opt { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 12px; border: 1px solid var(--border-strong); border-radius: 12px; cursor: pointer; margin: 0; }
+.vt-opt input { width: 20px; height: 20px; margin: 0; }
+.vt-opt small { color: var(--muted); font-weight: 400; }
+.vt-txt b { color: var(--text); }
+.vt-opt:has(input:checked) { border-color: var(--primary); background: var(--info-bg); }
+.vt-free { font-size: .8rem; font-weight: 700; color: var(--primary); text-align: right; max-width: 9em; }
+.vt-opt small.vt-on { color: var(--primary); font-weight: 700; }
 /* Gönderim sonrası ekranı (İlan Ver 4. adım): durum çipi + neden + çizgi + tek sonraki adım */
 .ivd-state { display: grid; gap: 10px; justify-items: center; margin: 14px auto 6px; max-width: 640px; }
 .ivd-state .yol { width: 100%; text-align: left; }

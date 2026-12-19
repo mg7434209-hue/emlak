@@ -113,7 +113,7 @@
       const stats = [
         ["Yayında", rows.filter((l) => l.status === "active").length],
         ["Bekleyen", rows.filter((l) => l.status === "pending").length],
-        ["Öne Çıkan", rows.filter((l) => l.featured && l.status === "active").length],
+        ["Vitrinde", rows.filter((l) => l.featured && l.status === "active").length],
         ["Toplam Görüntülenme", rows.reduce((a, l) => a + (l.views || 0), 0)],
         ["Okunmamış Mesaj", unread],
         ["Üye", users.length],
@@ -154,7 +154,7 @@
             <td style="text-align:right;white-space:nowrap">
               ${l.status === "pending" ? `<button class="btn ghost sm" data-act="reject" data-id="${esc(l.id)}">Reddet</button>` : ""}
               ${l.status === "active" ? `<button class="btn ghost sm" data-act="reject" data-id="${esc(l.id)}">Yayından Kaldır</button>` : ""}
-              ${l.status === "active" ? `<button class="btn ghost sm" data-act="${l.featured ? "unfeature" : "feature"}" data-id="${esc(l.id)}">${EMLAK.icon("star")} ${l.featured ? "Kaldır" : "Öne Çıkar"}</button>` : ""}
+              ${l.status === "active" ? `<button class="btn ${l.vitrinReq ? "" : "ghost "}sm" data-act="vitrin" data-id="${esc(l.id)}">${EMLAK.icon("star")} ${l.vitrinReq ? "Vitrin talebi" : l.featured ? "Vitrinde" : "Vitrin"}</button>` : ""}
               <button class="btn ghost sm" data-act="edit" data-id="${esc(l.id)}">Düzenle</button>
               <button class="btn ghost sm" data-act="remove" data-id="${esc(l.id)}" style="color:var(--over);border-color:var(--over)">Sil</button>
             </td></tr>`;
@@ -167,6 +167,15 @@
       }));
       $$("#adminTable [data-act]").forEach((b) => b.addEventListener("click", async () => {
         const act = b.dataset.act, id = b.dataset.id;
+        if (act === "vitrin") {
+          const lv = rows.find((x) => x.id === id);
+          if (lv) EMLAK.app.openVitrin(lv, { admin: true, submit: async (value) => {
+            const r = await api("api/admin/action", { method: "POST", body: JSON.stringify({ id, action: "vitrin", value }) });
+            if (!r || !r.error) refresh().catch(() => {});
+            return r;
+          } });
+          return;
+        }
         if (act === "edit") {
           const l = rows.find((x) => x.id === id);
           openListingEditor(l, (patch) =>

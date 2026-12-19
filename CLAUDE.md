@@ -248,4 +248,5 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
 - Üyelik, mesajlaşma, şikayet, satıcı gizliliği, yönetim paneli, künye, üye çağrısı bandı, e-posta: @docs/uyelik-yonetim.md
 - SEO/AEO, kategori rotaları, `build-seo.js`: @docs/seo-aeo.md
 - İhale: @docs/ihale.md
+- Vitrin (öne çıkarma paketleri: Ana Sayfa Vitrini, Üst Sıra; tanıtım döneminde ücretsiz, fiyat yazılmaz): docs/uyelik-yonetim.md "VİTRİN"
 - Açık işler listesi: `docs/eksikler.md`

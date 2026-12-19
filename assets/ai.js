@@ -540,10 +540,10 @@
   }
 
   // ── Öne çıkan öncelikli sıralama ────────────────────────────────────────
-  // Öne çıkarılmış ilanlar, mevcut sıra korunarak listenin başına alınır.
+  // "Üst Sıra" vitrinindeki ilanlar (vitrinTop), mevcut sıra korunarak listenin başına alınır.
   function rank(list) {
-    const feat = list.filter((l) => l.featured);
-    return feat.concat(list.filter((l) => !l.featured));
+    const feat = list.filter((l) => l.vitrinTop);
+    return feat.concat(list.filter((l) => !l.vitrinTop));
   }
 
   // ── Kredi hesabı (anüite) ───────────────────────────────────────────────

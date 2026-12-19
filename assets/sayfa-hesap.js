@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   const { C, D, A, $, $$, fmt, priceSuffix, esc, UI, thumbHTML, eidsStart, openListingEditor, siteStatus, listingState,
-    stateChipHTML, journeySteps, journeyHTML, journeySummary, createOtp, openOwnerNote, ilanDraft } = EMLAK.app;
+    stateChipHTML, journeySteps, journeyHTML, journeySummary, createOtp, openOwnerNote, openVitrin, ilanDraft } = EMLAK.app;
 
   // ── Hesabım: ilanlarım, mesajlarım, hesap bilgileri ─────────────────────
   function pageHesap() {
@@ -256,7 +256,8 @@
         const perf = [`${EMLAK.icon("eye")} ${fmt(l.views || 0)} görüntülenme`, `${EMLAK.icon("chat")} ${fmt(msgN)} mesaj`]
           .concat(l.favCount > 0 ? [`${EMLAK.icon("heart")} ${fmt(l.favCount)} favori`] : [])       // favori sayısı yalnız sunucuda varsa
           .concat([(l.photos || []).length ? `${EMLAK.icon("camera")} ${l.photos.length} fotoğraf` : "fotoğrafsız"])
-          .concat(l.featured ? [EMLAK.icon("star") + " öne çıkan"] : []);
+          .concat(l.featured ? [EMLAK.icon("star") + " vitrinde"] : [])
+          .concat(l.vitrinReq && !l.featured ? [EMLAK.icon("star") + " vitrin talebi iletildi"] : []);
         const steps = (l.segment || "emlak") === "diger" ? null : journeySteps({ user: u, listing: l, state: ls, publishEnabled: site.publishEnabled });
         const act = ls.action === "yardim"
           ? `<a class="btn sm" href="rehber.html">${esc(ls.actionLabel)}</a>`
@@ -278,6 +279,7 @@
             ${ls.owner ? `<button class="btn ghost sm" data-owner="${esc(l.id)}" type="button">${EMLAK.icon("send")} Malike ileti gönder</button>` : ""}
             ${live && (l.segment || "emlak") !== "diger" && site.publishEnabled !== false
               ? `<a class="btn ghost sm" href="ihale-olustur.html?ilan=${encodeURIComponent(l.id)}">${EMLAK.icon("gavel")} İhaleye çıkar</a>` : ""}
+            ${live && C.vitrin ? `<button class="btn ghost sm" data-vitrin="${esc(l.id)}" type="button">${EMLAK.icon("star")} ${l.featured ? "Vitrini uzat" : "Vitrine çıkar"}</button>` : ""}
             <div class="my-acts2">
               <a class="btn ghost sm" href="${href}">${live ? "Gör" : "Önizle"}</a>
               <button class="btn ghost sm" data-my="edit" data-id="${esc(l.id)}" type="button">Düzenle</button>
@@ -294,6 +296,14 @@
         if (a === "kimlik") { const e = await eidsStart($("#myOut"), b); if (e) $("#myOut").scrollIntoView({ behavior: "smooth", block: "nearest" }); return; }
         if (a === "duzelt") return editListing(l, true);
         return runQuery(l, b);                 // sorgu | tekrar | yenile
+      }));
+      $$("#myList [data-vitrin]").forEach((b) => b.addEventListener("click", () => {
+        const l = byId(b.dataset.vitrin); if (!l) return;
+        openVitrin(l, { submit: async (value) => {
+          const r = await A.myAction(l.id, "vitrin-request", value);
+          if (!r || !r.error) { UI.notice("Vitrin talebiniz iletildi. Başlatıldığında bildirim alacaksınız."); refresh(); }
+          return r;
+        } });
       }));
       $$("#myList [data-owner]").forEach((b) => b.addEventListener("click", () => { const l = byId(b.dataset.owner); if (l) openOwnerNote(l.seller && l.seller.license); }));
       $$("#myList [data-my]").forEach((btn) => btn.addEventListener("click", async () => {

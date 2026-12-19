@@ -159,6 +159,7 @@
         .map((h) => ({ price: +h.price, date: str(h.date, 40) })).slice(-10),
       views: num(l.views) || 0, favCount: num(l.favCount) || 0,
       featured: !!l.featured,
+      vitrinHome: l.vitrinHome === true, vitrinTop: l.vitrinTop === true,   // Vitrin (sunucu türetir; istemci üretemez)
       // EİDS (sunucudan gelir; istemci üretemez — sunucu ilan oluştururken bu alanları siler)
       eidsVerified: l.eidsVerified === true,
       publishUntil: typeof l.publishUntil === "string" ? l.publishUntil.slice(0, 30) : undefined,

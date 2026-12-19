@@ -133,7 +133,22 @@ EMLAK.config = {
   },
 
   // ── İlan öne çıkarma ────────────────────────────────────────────────────
-  featured: { label: "⭐ Öne Çıkan" },
+  featured: { label: "Vitrin" },
+
+  // ── VİTRİN: ilanı öne çıkarma paketleri (TEK KAYNAK; server.js + app.js okur) ──
+  // Tanıtım döneminde ÜCRETSİZ ve fiyat YAZILMAZ (işletme kararı 19 Ara 2026): hiç uygulanmamış bir fiyatı üstü çizili
+  // göstermek yanıltıcı indirim olur. Üye talep eder, yönetim panelden başlatır. Ücretli döneme geçilirse fiyat buraya
+  // `price` alanı olarak eklenir ve ödeme akışı kurulur. Google sıralaması vaadi YAZILMAZ; satılan site içi görünürlüktür.
+  vitrin: {
+    name: "Vitrin",
+    freeNote: "Tanıtım döneminde ücretsiz",
+    weeks: [1, 2, 4],
+    packages: [
+      { id: "home", title: "Ana Sayfa Vitrini", desc: "İlanınız ana sayfadaki ilan akışının başında gösterilir." },
+      { id: "top", title: "Üst Sıra", desc: "İlanınız ilan listesinde, kategori ve bölge sayfalarında varsayılan sıralamada üstte gösterilir." },
+    ],
+    note: "Talebiniz site yönetimine iletilir; başlatıldığında size bildirim gelir. Vitrindeki ilanlar “Vitrin” etiketiyle gösterilir.",
+  },
 
   // ── Piyasa verisi: il → ilçe → ortalama satılık ₺/m² (konut) ─────────────
   // Kira ₺/m²/ay = satılık m² fiyatı × rentYieldMonthly

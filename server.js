@@ -111,6 +111,31 @@ function tapuConflict(l) {
   return { hard: own ? own.id : null, ids: others.map((x) => x.id) };
 }
 // Herkese açık görünüm: taşınmaz numarası maskeli, iç alanlar yok
+// ── VİTRİN (ücretli öne çıkarma; tanıtım döneminde ücretsiz, yönetim başlatır) ─────────────────────────────
+// Kaynak l.vitrin = { home: bitişISO, top: bitişISO }. Türetilen bayraklar (vitrinHome, vitrinTop, featured) YALNIZ buradan
+// yazılır; istemci gönderemez. Süre dolunca saatlik iş bayrakları indirir. Paket ve süre listesi config.vitrin.
+const VITRIN = CONF.vitrin || { packages: [], weeks: [] };
+const VITRIN_IDS = (VITRIN.packages || []).map((x) => x.id);
+function syncVitrin(l) {
+  const v = l.vitrin || {};
+  const on = (k) => typeof v[k] === "string" && Date.parse(v[k]) > Date.now();
+  const home = on("home"), top = on("top"), feat = home || top;
+  const changed = !!l.vitrinHome !== home || !!l.vitrinTop !== top || !!l.featured !== feat;
+  l.vitrinHome = home; l.vitrinTop = top; l.featured = feat;
+  return changed;
+}
+function syncAllVitrin() {
+  let n = 0;
+  for (const l of LISTINGS) if (syncVitrin(l)) n++;
+  if (n) saveListings(LISTINGS);
+}
+function vitrinPick(b) {
+  const pkgs = (Array.isArray(b && b.pkgs) ? b.pkgs : []).filter((x, i, a) => VITRIN_IDS.indexOf(x) >= 0 && a.indexOf(x) === i);
+  const weeks = (VITRIN.weeks || []).indexOf(+(b && b.weeks)) >= 0 ? +b.weeks : 0;
+  return pkgs.length && weeks ? { pkgs, weeks } : null;
+}
+const vitrinTitles = (pkgs) => pkgs.map((id) => ((VITRIN.packages || []).find((x) => x.id === id) || {}).title || id).join(" + ");
+
 function pub(l) {
   if (!l) return l;
   let o = l;
@@ -133,6 +158,7 @@ function pub(l) {
   delete o.eidsVerified; delete o.publishUntil;        // rozet yalnız burada, sunucudaki gerçek durumdan üretilir
   if (l.status === "active" && l.eidsCheck && l.eidsCheck.state === "ONAYLI") { o.eidsVerified = true; if (l.publishUntil) o.publishUntil = l.publishUntil; }
   delete o.eidsCheck; delete o.eidsLock; delete o.legacy;
+  delete o.vitrin; delete o.vitrinReq;                 // herkese yalnız türetilen bayraklar (vitrinHome/vitrinTop) gider
   if (o.details && o.details.plaka) o.details = Object.assign({}, o.details, { plaka: ARAC.maskPlaka(ARAC.normalizePlaka(o.details.plaka) || "") || "•••" });
   // EİDS: herkese yalnız "doğrulandı + bitiş tarihi" görünür (belge yolu asla)
   if (o.eids) o = Object.assign({}, o, { eids: o.eids.verified ? { verified: true, expires: o.eids.expires } : undefined });
@@ -1183,7 +1209,7 @@ async function handleApi(req, res, urlPath) {
     // (Elle "EİDS izin belgesi" akışı yeni ilanlarda KALDIRILDI: yetki, EİDS API sorgusuyla doğrulanır.)
     const ph = persistPhotos(l.id, b.photos, { ownerId: l.ownerId }); // base64 → DATA_DIR/uploads dosyaları
     l.photos = ph.photos;
-    if (!isAdmin) l.featured = false; // öne çıkarma yalnızca admin kararıyla
+    delete l.vitrin; delete l.vitrinReq; l.featured = false; l.vitrinHome = false; l.vitrinTop = false;   // vitrin yalnız yönetim kararıyla (syncVitrin)
     LISTINGS.unshift(l);
     saveListings(LISTINGS);
     const eq = requestPublish(l, { silent: true });   // arka planda EİDS sorgusu (kullanıcı beklemez)
@@ -1523,6 +1549,15 @@ async function handleApi(req, res, urlPath) {
       saveListings(LISTINGS);
       return sendJson(res, 200, { ok: true });
     }
+    if (b.action === "vitrin-request") {              // üye vitrin talep eder; başlatma yönetimdedir (tanıtım döneminde ücretsiz)
+      const pick = vitrinPick(b.value);
+      if (!pick) return sendJson(res, 400, { error: "Paket ve süre seçin." });
+      if (l.status !== "active") return sendJson(res, 400, { error: "Vitrin yalnız yayındaki ilan için talep edilebilir." });
+      if (!rateLimit(req, "vitrin", 10, 60 * 60 * 1000)) return sendJson(res, 429, { error: "Çok fazla deneme. Biraz sonra tekrar deneyin." });
+      l.vitrinReq = { pkgs: pick.pkgs, weeks: pick.weeks, at: new Date().toISOString() };
+      saveListings(LISTINGS);
+      return sendJson(res, 200, { ok: true });
+    }
     if (b.action === "eids-submit") {                // "yeniden dene" ve "ilanı yenile": her ikisi de YENİ EİDS sorgusudur
       if (!PUBLISH_ENABLED) return sendJson(res, 403, { error: PUBLISH_LOCK_MSG, locked: true });
       if (l.adminRemoved) return sendJson(res, 403, { error: "Bu ilan yönetim tarafından yayından kaldırıldı; Yardım ve İletişim üzerinden bize yazın." });
@@ -1568,7 +1603,7 @@ async function handleApi(req, res, urlPath) {
       // değişimidir: yetki o numara için verildiğinden ilan yayından çekilir ve YENİ EİDS sorgusu açılır.
       status: keyChanged ? "pending" : l.status,
       eidsCheck: l.eidsCheck, eidsLock: l.eidsLock, publishUntil: l.publishUntil, eidsVerifiedAt: l.eidsVerifiedAt, legacy: l.legacy,
-      featured: l.featured, updated: new Date().toISOString(),
+      featured: l.featured, vitrinHome: l.vitrinHome, vitrinTop: l.vitrinTop, updated: new Date().toISOString(),
     });
     let eq = null;
     if (keyChanged) { delete l.eidsLock; delete l.publishUntil; delete l.eidsVerifiedAt; delete l.eidsCheck; EIDS.cancel(l.id); eq = requestPublish(l, { silent: true }); }
@@ -1702,8 +1737,21 @@ async function handleApi(req, res, urlPath) {
         return sendJson(res, 403, { error: "İlanlar yalnız EİDS olumlu yanıtıyla yayına girer; elle yayına alma kapalıdır.", eidsOnly: true, locked: !PUBLISH_ENABLED });
       case "reject": l.status = "rejected"; l.adminRemoved = new Date().toISOString(); EIDS.cancel(l.id); break;
       case "remove": dropPhotos(l.photos); EIDS.cancel(l.id); LISTINGS.splice(i, 1); break;
-      case "feature": l.featured = true; break;
-      case "unfeature": l.featured = false; break;
+      case "vitrin": {                                   // { pkgs:[...], weeks } başlatır/yeniler · { clear:true } kaldırır · { dismiss:true } talebi kapatır
+        const v = b.value && typeof b.value === "object" ? b.value : {};
+        if (v.dismiss) { delete l.vitrinReq; break; }
+        if (v.clear) { delete l.vitrin; delete l.vitrinReq; syncVitrin(l); break; }
+        const pick = vitrinPick(v);
+        if (!pick) return sendJson(res, 400, { error: "Paket ve süre seçin." });
+        if (l.status !== "active") return sendJson(res, 400, { error: "Yalnız yayındaki ilan vitrine çıkarılabilir." });
+        const until = new Date(Date.now() + pick.weeks * 7 * 86400000).toISOString();
+        l.vitrin = Object.assign({}, l.vitrin);
+        pick.pkgs.forEach((k) => { l.vitrin[k] = until; });
+        delete l.vitrinReq;
+        syncVitrin(l);
+        if (l.ownerId) pushNotification(l.ownerId, { type: "vitrin", title: "İlanınız vitrinde", text: "“" + l.title + "” için " + vitrinTitles(pick.pkgs) + " başlatıldı (" + pick.weeks + " hafta).", ilanId: l.id });
+        break;
+      }
       case "price": {
         const p = Math.round(+b.value);
         if (!Number.isFinite(p) || p <= 0) return sendJson(res, 400, { error: "Geçersiz fiyat." });
@@ -1732,6 +1780,7 @@ async function handleApi(req, res, urlPath) {
           eidsCheck: l.eidsCheck, eidsLock: l.eidsLock, publishUntil: l.publishUntil, eidsVerifiedAt: l.eidsVerifiedAt, legacy: l.legacy,
           dupOf: merged.dupOf,
           id: l.id, date: l.date, status: l.status, ownerId: l.ownerId, views: l.views || 0,
+          featured: l.featured, vitrinHome: l.vitrinHome, vitrinTop: l.vitrinTop,
           favCount: l.favCount || 0, photos: keptPhotos, priceHistory: hist,
           updated: new Date().toISOString(),
         });
@@ -2571,6 +2620,7 @@ function renderHomeHtml(html) {
   const feed = [];
   const seen = new Set();
   const push = (l) => { if (feed.length < 8 && !seen.has(l.id)) { seen.add(l.id); feed.push(l); } };
+  active.filter((l) => l.vitrinHome).sort((a, b) => new Date(b.date) - new Date(a.date)).forEach(push);   // Ana Sayfa Vitrini önce (home.js ile AYNI)
   if (ai && valuable.length) {
     const ranked = ai.rank(valuable.slice());
     push(ranked[Math.floor(Date.now() / 86400000) % ranked.length]);
@@ -3103,6 +3153,8 @@ sweepOrphanPhotos(); // boyut defterini kur + yetim fotoğrafları temizle
   if (n) { saveListings(LISTINGS); console.log("İlan süresi " + days + " güne uzatıldı: " + n + " ilan."); }
 })();
 
+syncAllVitrin();
+setInterval(syncAllVitrin, 60 * 60 * 1000).unref();
 expireEids();
 setInterval(expireEids, 60 * 60 * 1000).unref();
 setInterval(expirePublished, 60 * 60 * 1000).unref();
