@@ -253,5 +253,4 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
 - İlan denetim yardımcısı (şüpheli ilanı YALNIZ yöneticiye işaretler; durum/yayın/sahip bildirimi değiştirmez; `ai-denetim.js`, `l.mod` herkese/üyeye gitmez): docs/uyelik-yonetim.md "İLAN DENETİMİ"
 - Ölçek ölçümü ve JSON deposunun sınırları (`tools/olcek-olcum.js`, ilan hız sınırı üye başına, `config.limits`, `GET /api/listings` önbelleği): @docs/olcek.md
 - BÜYÜME (paylaş + QR kod, çerezsiz ziyaret kaynağı sayacı `?k=`, IndexNow, `GUNLUK-OZET` günlük satırı; `buyume.js`, `assets/paylas.js`, `assets/qr.js`): docs/uyelik-yonetim.md "BÜYÜME"; IndexNow ve landing: docs/seo-aeo.md "Büyüme"
-- Ölçek ölçümü ve JSON deposunun sınırları- Ölçek ölçümü ve JSON deposunun sınırları (`tools/olcek-olcum.js`, ilan hız sınırı üye başına, `config.limits`, `GET /api/listings` önbelleği): @docs/olcek.md
 - Açık işler listesi: `docs/eksikler.md`
