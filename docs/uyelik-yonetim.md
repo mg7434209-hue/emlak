@@ -217,3 +217,25 @@ sayfalarında varsayılan sıralamada üstte, `ai.js rank`). Süreler `config.vi
   (`lastError` KISA ve içeriksiz). Panel: ilan satırında "Denetim notu (N)" düğmesi (görülmemişte dolu, görülmüşte sönük) → pencere (etiket + not + kaynak: AI çipi mor / "Kural" nötr; "Gördüm", "Yeniden denetle");
   durum süzgecinde "Denetim notu olanlar"; EİDS sekmesinde "İlan denetimi" kartı (AI açık/kapalı, sayılar, son hata).
 - YENİ KURAL/KOD: kural `rules()`'a + etiket `config…codes`'a; AI kodu `aiCodes`'a + `systemPrompt()` açıklamasına; testte karşılığını yaz. Eşikler tahmindir, işletme onayıyla değişir.
+
+## BÜYÜME: paylaş, QR kod, ziyaret kaynağı sayacı, günlük özet (19 Ara 2026) — `buyume.js` · `assets/paylas.js` · `assets/qr.js`
+Ne yapmaz: çerez, analitik kimliği, dış betik/yazı tipi, IP/UA saklama, kişi bazlı kimlik, ziyaretçi sayısı iddiası.
+- **PAYLAŞ (ilan.html)**: yayındaki ilanda `.share-group` = WhatsApp (`wa.me/?text=` başlık + adres) · "Bağlantıyı kopyala" · `navigator.share` varsa "Diğer uygulamalar". Önizlemede ve yayında olmayan ilanda ÇIKMAZ.
+  Adresler `?k=wa|kopya|paylas` taşır (`config.sources.codes`). Panoya kopyalama başarısızsa adres bildirimde yazılır (elle kopyalanır).
+- **Hesabım › İlanlarım**: yalnız YAYINDAKİ ilanda "Paylaş" (aynı grup, pencerede) ve "QR kod" (pencere: QR + ilan no + başlık + adres; "Yazdır" yalnız QR kartını basar — `body.print-qr`; "SVG indir" `data:` adresiyle).
+  İlanı yayında olan üyeye "Mağaza bağlantımı kopyala" ve "Mağaza QR kodu". QR adresi `…&k=qr`. QR her temada siyah-beyazdır (okuyucu için şart; tek sabit renk istisnası `style.css` `.qr-box` + `qr.js` SVG).
+- **QR ÜRETİCİ** (`assets/qr.js`, bağımlılıksız, yalnız hesap.html yükler): bayt kipi, hata düzeltme M, sürüm 1–10 (≤ 213 bayt), 8 maske + ceza ile seçim, biçim/sürüm BCH. DOĞRULAMA: bağımsız çözücü zxing-cpp ile 300 rastgele
+  metin (her sürüm 1–10 ve 8 maskenin hepsi, Türkçe karakter dahil) %100 çözüldü; OpenCV `QRCodeDetector` yerel ölçekte 293/300 (başarısızlar yüksek sürümlerde detektör zayıflığı; küçültülmüş görüntüde 299/300).
+  Yapısal test `tests/qr.test.js` (npm test); çözücü denetimi isteğe bağlı: `QR_DECODER_PY=<zxing-cpp kurulu python> node tests/qr.test.js` (kurulum `tools/qr-dogrula.py` başlığında; depoya bağımlılık EKLENMEZ).
+  Adres 213 bayttan uzunsa kod üretilmez (uyarı gösterilir).
+- **ZİYARET KAYNAĞI SAYACI** (`buyume.js view()`, `server.js sendHtml`): her HTML sayfa açılışı bir kez sayılır. KAYNAK: geçerli `k` (`^[a-z0-9-]{1,24}$` → `k:<kod>`), yoksa Referer ALAN ADI kovası
+  (`EMLAK.sourceBucket`, tablo `config.sources.hosts`: google, bing, yandex, instagram, facebook, whatsapp, x, youtube, yapay-zeka, diger, direkt); site içi gezinme sayılmaz (kendi alan adı). SAYILMAYAN: HEAD, önceden yükleme/iframe,
+  UA'sı "Mozilla/" ile başlamayan ya da robot/araç/önizleme anahtar sözcüğü taşıyan (Googlebot, curl, WhatsApp önizlemesi, GPTBot…), `admin.html`. Günde en çok `config.sources.maxCodesPerDay` (30) FARKLI k kodu ayrı sayılır; fazlası `diger-kod`.
+  DEPO: `DATA_DIR/kaynak.json` = `{ "YYYY-MM-DD" (İstanbul günü): { "<kaynak>": n, "kayit:<kaynak>": n } }`; 120 gün tutulur, 10 sn gecikmeli yazılır, SIGTERM/SIGINT'te boşaltılır, atomik. Yalnız toplam: IP, UA, Referer adresi, kimlik YOK.
+  Dosya servis edilmez (`isPublicPath` yalnız kökte `.html .txt…` + `assets/`). Okuma: `GET /api/admin/kaynak` (yalnız yönetici) → Yönetim paneli "Kaynaklar" sekmesi (7 ve 30 gün, ziyaret + üyelik, IndexNow son sonucu).
+  İSTEMCİ (`app.js captureSource`): `?k=` adres çubuğundan silinir; sekmenin kaynağı sessionStorage `emlakai.src`'ye yazılır (`k:<kod>` ya da ilk dış yönlendiren kovası; cerez-politikasi.html'de yazılı).
+- **KAYIT KAYNAĞI**: `giris.html` kayıtta `src` gönderir; `POST /api/auth/register` yalnız `kayit:<kaynak>` sayacını artırır — kaynak ÜYEYE YAZILMAZ (test users.json'u tarar). Geçersiz/eksik → `kayit:bilinmiyor`.
+- **EMLAK OFİSLERİ SAYFASI** (`emlak-ofisleri.html`): bkz. docs/seo-aeo.md "Büyüme". `giris.html?tip=emlak_isletmesi|galeri` hesap türünü önceden seçer (yalnız seçenekteki değerler); `next=ilan-ver.html` kayıttan sonra İlan Ver'e götürür.
+- **GÜNLÜK ÖZET** (`buyume.js summary()`): açılıştan ~1 dk sonra ve saatlik stdout'a TEK satır `GUNLUK-OZET {json}`. YALNIZ SAYILAR: üye toplam / son 24 sa (türe göre), ilan durumlara göre + son 24 saatte yayına giren (`eidsVerifiedAt`),
+  bekleyen Vitrin talebi, açık şikayet, son 24 sa mesaj sayısı, bugün/dün açılış ve kayıt kaynaklara göre, fotoğraf MB. Ad, e-posta, telefon, başlık, ilan no, jeton YOK (test). Dışarıdan bir okuyucu satırı sunucu günlüğünden alır.
+  Yeni alan eklerken kişisel veri/kimlik EKLEME; testin sızıntı listesine bak.

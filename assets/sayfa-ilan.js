@@ -179,6 +179,13 @@
     const own = !!(l.user || (meU && l.ownerId && meU.uid === l.ownerId));
     const canMsg = D.hasServer();
     const showBar = !preview && !own && (contact || canMsg);
+    // Paylaşım grubu yalnız yayındaki (herkese açık) ilanda: önizlemede ve yayında olmayan ilanda çıkmaz
+    const shareOk = !preview && !l.user && (!l.status || l.status === "active") && !!EMLAK.share;
+    const shareSummary = l.segment === "vasita"
+      ? `${l.title}\n${fmtPrice(l)} · ${l.year} · ${fmt(l.km)} km · ${l.fuel} · ${l.gear}\nKonum: ${l.city} / ${l.district}`
+      : l.segment === "diger"
+      ? `${l.title}\n${fmtPrice(l)} · ${l.kindLabel || ""}\nKonum: ${l.city} / ${l.district}`
+      : `${l.title}\n${fmtPrice(l)}${l.rooms ? " · " + l.rooms : ""} · ${fmt(l.m2)} m²\nKonum: ${l.city} / ${l.district}${l.locality ? " · " + l.locality : ""}`;
 
     root.innerHTML = `
       ${preview ? `<div class="container" style="padding-top:14px"><div class="notice" style="border:1px solid var(--accent);color:var(--accent)">
@@ -284,10 +291,8 @@
           ${D.hasServer() ? '<a class="btn' + (contact ? " ghost" : "") + '" href="#msgCard">' + EMLAK.icon("mail") + ' Satıcıya mesaj gönder</a>' : ""}
           ${l.contact && l.contact.phone === false ? '<small style="color:var(--muted)">Satıcı telefonunu paylaşmıyor; site içi mesajla ulaşabilirsiniz.</small>' : ""}
           <button class="btn ghost" data-fav="${esc(l.id)}">${EMLAK.icon("heart", favs().includes(l.id) ? "on" : "")} ${favs().includes(l.id) ? "Favorilerde" : "Favorilere Ekle"}</button>
-          <div style="display:flex;gap:8px">
-            <button class="btn ghost sm" id="shareBtn" type="button" style="flex:1">Paylaş</button>
-            <button class="btn ghost sm" id="printBtn" type="button" style="flex:1">Yazdır / PDF</button>
-          </div>
+          ${shareOk ? EMLAK.share.groupHTML(canon.href, l.title, shareSummary) : ""}
+          <button class="btn ghost sm" id="printBtn" type="button">Yazdır / PDF</button>
           ${l.user ? `<button class="btn ghost" id="removeBtn" style="color:var(--over);border-color:var(--over)">İlanı Kaldır</button>` : ""}
           </div>
           <div class="sc-group sc-safety">
@@ -409,22 +414,8 @@
       }
     });
 
-    // Paylaş: özet metin + bağlantı (mobilde sistem paylaşımı, masaüstünde pano)
-    const shareBtn = $("#shareBtn", root);
-    shareBtn.addEventListener("click", async () => {
-      const summary = l.segment === "vasita"
-        ? `${l.title}\n${fmtPrice(l)} · ${l.year} · ${fmt(l.km)} km · ${l.fuel} · ${l.gear}\nKonum: ${l.city} / ${l.district}`
-        : l.segment === "diger"
-        ? `${l.title}\n${fmtPrice(l)} · ${l.kindLabel || ""}\nKonum: ${l.city} / ${l.district}`
-        : `${l.title}\n${fmtPrice(l)}${l.rooms ? " · " + l.rooms : ""} · ${fmt(l.m2)} m²\nKonum: ${l.city} / ${l.district}${l.locality ? " · " + l.locality : ""}`;
-      const url = canon.href;
-      try {
-        if (navigator.share) { await navigator.share({ title: l.title, text: summary, url }); return; }
-        await navigator.clipboard.writeText(summary + "\n" + url);
-        shareBtn.textContent = "Kopyalandı ✓";
-        setTimeout(() => { shareBtn.textContent = "Paylaş"; }, 1800);
-      } catch (e) { /* kullanıcı paylaşımı iptal etti */ }
-    });
+    // Paylaş (WhatsApp · bağlantıyı kopyala · sistem paylaşımı): bağlantılar ?k= kaynak kodu taşır, canonical temiz kalır
+    if (shareOk) EMLAK.share.wire(root, { url: canon.href, title: l.title, summary: shareSummary });
     $("#printBtn", root).addEventListener("click", () => window.print());
     // Telefonu göster: numara ilk dokunuşta açılır (toplu numara kazımaya karşı)
     // Yan karttaki düğme ile telefondaki alt çubuğun "Ara" düğmesi AYNI kuralı paylaşır: biri açınca ikisi de açılır.

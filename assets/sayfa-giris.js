@@ -21,6 +21,9 @@
     }
     if (A.user()) { goNext(); return; }
     if (new URLSearchParams(location.search).get("kayit") === "1") selectTab("register");
+    // Emlak ofisleri sayfasından gelen bağlantı hesap türünü önceden seçer (yalnız listedeki değerler; kullanıcı değiştirebilir)
+    { const tip = new URLSearchParams(location.search).get("tip"), sel = $("#rType");
+      if (sel && Array.prototype.some.call(sel.options, (o) => o.value === tip)) sel.value = tip; }
 
     function selectTab(name) {
       $$("#authTabs .tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
@@ -100,6 +103,7 @@
         out.innerHTML = '<span style="color:var(--over)">Devam etmek için Kullanım Koşulları ve KVKK Aydınlatma Metni onayını işaretleyin.</span>'; return;
       }
       payload.consent = true;
+      const src = EMLAK.app.sourceOfTab(); if (src) payload.src = src;   // yalnız günlük toplam için; üyeye yazılmaz
       run("#registerSubmit", "#registerOut", () => A.register(payload));
     });
     $("#rPass").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#registerSubmit").click(); });

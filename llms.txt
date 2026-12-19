@@ -8,6 +8,7 @@
 - [Ana sayfa](https://www.ilanai.info/): doğal dille ilan arama (taşınmaz + araç)
 - [İlanlar](https://www.ilanai.info/ilanlar.html): filtreli satılık/kiralık taşınmaz ve araç listesi
 - [İlan Ver](https://www.ilanai.info/ilan-ver.html): ücretsiz ilan verme; yapay zekâ metinden ve fotoğraflardan ilanı hazırlar
+- [Emlak ofisleri ve galeriler](https://www.ilanai.info/emlak-ofisleri.html): işletme hesabı, EİDS doğrulama adımları, mağaza sayfası, Vitrin paketleri
 - [Yardım ve iletişim](https://www.ilanai.info/rehber.html): sık sorulan sorular, ilan kuralları, güvenli alışveriş
 - [Kullanım koşulları](https://www.ilanai.info/kullanim-kosullari.html) · [KVKK](https://www.ilanai.info/kvkk.html) · [Çerez ve cihaz depolama](https://www.ilanai.info/cerez-politikasi.html)
 

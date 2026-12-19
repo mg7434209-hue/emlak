@@ -231,6 +231,48 @@ const robotsMeta = (html) => { const m = html.match(/<meta name="robots" content
     assert.ok(!/Google|garanti|ücret/i.test(r.text.split("\n").find((x) => /Vitrin/.test(x)) || ""), "Vitrin satırında sıralama/ücret vaadi");
   });
 
+  await t("emlak-ofisleri.html: dizine açık, başlık/açıklama sınırı, tek h1, SSS 5–7 ve FAQPage metni görünen metinle AYNI", async () => {
+    const r = await get("/emlak-ofisleri.html");
+    assert.strictEqual(r.s, 200);
+    assert.ok(!/noindex/.test(robotsMeta(r.text)) && !r.h.get("x-robots-tag"));
+    const ti = (r.text.match(/<title>([^<]*)<\/title>/) || [])[1] || "", d = (r.text.match(/<meta name="description" content="([^"]*)"/) || [])[1] || "";
+    assert.ok(ti.length <= 60 && ti.length > 20, "başlık " + ti.length);
+    assert.ok(d.length >= 70 && d.length <= 160, "açıklama " + d.length);
+    assert.strictEqual((r.text.match(/<h1[ >]/g) || []).length, 1, "tek h1 değil");
+    assert.ok(r.text.includes('<link rel="canonical" href="https://www.ilanai.info/emlak-ofisleri.html">'));
+    const dec = (x) => x.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
+    const vis = [...r.text.matchAll(/<details class="faq-item"><summary>([^<]*)<\/summary>\s*<p>([\s\S]*?)<\/p>\s*<\/details>/g)].map((m) => [dec(m[1]), dec(m[2])]);
+    assert.ok(vis.length >= 5 && vis.length <= 7, "SSS adedi " + vis.length);
+    const ld = [...r.text.matchAll(/<script type="application\/ld\+json">([^<]*)<\/script>/g)].map((m) => JSON.parse(m[1]));
+    const faq = ld.find((x) => x["@type"] === "FAQPage");
+    assert.ok(faq, "FAQPage yok");
+    assert.deepStrictEqual(faq.mainEntity.map((q) => [q.name, q.acceptedAnswer.text]), vis, "şema metni görünen metinden farklı");
+    assert.ok(ld.some((x) => x["@type"] === "BreadcrumbList"));
+    // CTA: hesap türü önceden seçili kayıt sayfasına gider, kayıttan sonra İlan Ver'e döner
+    assert.ok(r.text.includes("giris.html?kayit=1&amp;tip=emlak_isletmesi&amp;next=ilan-ver.html") && r.text.includes("tip=galeri"));
+    // iddialar yapılandırmadan: sayılar config ile aynı
+    const cfg = fs.readFileSync(path.join(ROOT, "assets/config.js"), "utf8");
+    assert.ok(r.text.includes('data-c="quota-biz">' + (cfg.match(/emlak_isletmesi: (\d+), galeri/) || [])[1] + " MB"), "işletme kotası config ile aynı değil");
+    assert.ok(/<ol><li>Telefon doğrulama<\/li><li>e-Devlet kimliği<\/li><li>İlan bilgileri<\/li><li>EİDS yetki sorgusu<\/li><li>Yayında<\/li><\/ol>/.test(r.text), "beş adım config'ten basılmamış");
+    assert.ok(!/\d+\s*(₺|TL)|ücreti|fiyatı:/.test(dec(r.text.split("<main>")[1].split("</main>")[0]).replace(/fiyat yayınlanmamıştır/g, "")), "sayfada fiyat sözü var");
+    assert.ok(!/en çok tercih|1 numara|birinci|binlerce|müşteri yorumu/i.test(r.text), "kanıtsız üstünlük iddiası");
+  });
+  await t("emlak-ofisleri.html: site haritası, llms.txt ve her sayfanın alt bilgisinde bağlantı var; sayfa script'i bağlı", async () => {
+    assert.ok((await get("/sitemap.xml", { Accept: "application/xml" })).text.includes("https://www.ilanai.info/emlak-ofisleri.html"));
+    assert.ok(fs.readFileSync(path.join(ROOT, "sitemap.xml"), "utf8").includes("/emlak-ofisleri.html"));
+    assert.ok((await get("/llms.txt", { Accept: "text/plain" })).text.includes("/emlak-ofisleri.html"));
+    for (const f of rootHtml.filter((x) => x !== "404.html" && x !== "admin.html")) {
+      const raw = fs.readFileSync(path.join(ROOT, f), "utf8");
+      if (/class="footer-links"/.test(raw)) assert.ok(raw.includes('<a href="emlak-ofisleri.html">Emlak ofisleri ve galeriler</a>'), f + ": alt bilgide bağlantı yok");
+    }
+    assert.ok(fs.readFileSync(path.join(ROOT, "build-seo.js"), "utf8").includes("Emlak ofisleri ve galeriler"), "build-seo iskeletinde yok");
+  });
+  await t("giriş sayfası: hesap türü seçici ?tip= değerlerini taşıyor (emlak_isletmesi, galeri)", async () => {
+    const g = fs.readFileSync(path.join(ROOT, "giris.html"), "utf8");
+    assert.ok(g.includes('value="emlak_isletmesi"') && g.includes('value="galeri"'));
+    assert.ok(/get\("tip"\)/.test(fs.readFileSync(path.join(ROOT, "assets/sayfa-giris.js"), "utf8")));
+  });
+
   console.log(`\n${passed} geçti, ${failures.length} başarısız`);
   if (failures.length) { console.log(log.slice(-2000)); done(1); } else done(0);
 })();

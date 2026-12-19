@@ -1345,6 +1345,29 @@
       ds.map((d) => `<option>${esc(d)}</option>`).join("");
   }
 
+  // ── Ziyaret kaynağı (çerezsiz; ayrıntı docs/uyelik-yonetim.md "BÜYÜME") ─────────────────────────────
+  // Paylaşım bağlantısındaki `?k=<kod>` sunucuda sayfa açılışıyla sayılır; burada yalnız (1) adres çubuğundan silinir
+  // (kopyalanan adres temiz kalsın), (2) sekmenin kaynağı sessionStorage `emlakai.src`'ye yazılır — kayıt olurken günlük
+  // TOPLAMA eklensin diye (üyeye yazılmaz). Kaynak: k kodu ("k:wa") ya da ilk dış yönlendiren kovası ("google"); kayıt yoksa boş.
+  function captureSource() {
+    let src = "";
+    try {
+      const sp = new URLSearchParams(location.search), k = sp.get("k");
+      if (k !== null) {
+        if (C.sources.codeRe.test(k)) src = "k:" + k;
+        sp.delete("k");
+        const qs = sp.toString();
+        history.replaceState(history.state, "", location.pathname + (qs ? "?" + qs : "") + location.hash);
+      }
+      if (!src && !sessionStorage.getItem("emlakai.src")) {
+        const b = EMLAK.sourceBucket(document.referrer, [location.hostname]);
+        if (b !== "ic") src = b;
+      }
+      if (src) sessionStorage.setItem("emlakai.src", src);
+    } catch (e) { /* depolama ya da history kapalı */ }
+  }
+  function sourceOfTab() { try { return sessionStorage.getItem("emlakai.src") || ""; } catch (e) { return ""; } }
+
   // ═════════════════════════ SAYFALAR ═════════════════════════
   // Sayfa kodu ayrı dosyalardadır (assets/sayfa-*.js; her HTML çekirdek + kendi sayfa dosyasını yükler).
   // Sayfa dosyaları ortak yardımcılara YALNIZ bu ad alanı üzerinden erişir (yeni global AÇMA) ve
@@ -1357,12 +1380,13 @@
     createOtp, ownerNoteText, openOwnerNote, openVitrin, ilanDraft, normPhone, LAND, floorPosOf, renderKindFields, collectKindFields,
     fillKindSelect, UPC, UP_MAX, UP_TYPES, UP_LABEL, UP_MAX_MB, photoAccept, photoRuleText, addPhotoFiles,
     openConfirmModal, openListingEditor, renderCards, jsonLdStr, hasServerLd, setMetaProp, observeReveals, sparkline,
-    fillCitySelect, fillDistrictSelect,
+    fillCitySelect, fillDistrictSelect, sourceOfTab,
     pages: {},
   };
 
   // ── Başlat ──────────────────────────────────────────────────────────────
   document.addEventListener("DOMContentLoaded", async () => {
+    captureSource();
     await D.init(); // sunucu API'si varsa ilanları oradan yükle
     // Oturum sunucuda hâlâ geçerli mi? (süre dolumu / askıya alınma)
     if (D.hasServer() && A.token()) await A.refresh();

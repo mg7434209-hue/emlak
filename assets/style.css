@@ -1212,3 +1212,42 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   .vt-opt { grid-template-columns: auto minmax(0, 1fr); }   /* Vitrin penceresi: "Tanıtım döneminde ücretsiz" notu metnin altına iner */
   .vt-free { grid-column: 2; text-align: left; max-width: none; font-size: 0.875rem; }
 }
+
+/* ── PAYLAŞ · QR KOD · EMLAK OFİSLERİ SAYFASI (20 Ara 2026) ───────────────────────────────────────────────── */
+.share-group { display: grid; gap: 8px; }
+.share-title { display: inline-flex; align-items: center; gap: 6px; font-size: 0.95rem; }
+.share-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.share-row .btn { flex: 1 1 auto; justify-content: center; }
+.share-ttl { font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+.share-ttl small { font-weight: 400; color: var(--muted); }
+/* QR her temada siyah-beyaz kalır (okuyucu için şart; renk değişkeni kullanılmaz) */
+.qr-card { display: grid; justify-items: center; gap: 6px; text-align: center; }
+.qr-box { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 8px; line-height: 0; }
+.qr-box svg { display: block; width: min(260px, 68vw); height: auto; }
+.qr-no, .qr-ttl { margin: 0; overflow-wrap: anywhere; }
+.qr-ttl { font-weight: 700; }
+.qr-url { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+@media print {
+  body.print-qr > *:not(.ui-dialog) { display: none !important; }
+  body.print-qr .ui-dialog { position: static; background: none; display: block; padding: 0; }
+  body.print-qr .modal-card { box-shadow: none; border: 0; width: auto; max-width: none; padding: 0; }
+  body.print-qr .modal-head, body.print-qr .kf-hint, body.print-qr .cf-actions { display: none !important; }
+  body.print-qr .qr-card { color: #000; }
+  body.print-qr .qr-box { border: 0; }
+  body.print-qr .qr-box svg { width: 12cm; }
+  body.print-qr .qr-ttl { font-size: 1.4rem; }
+  body.print-qr .qr-no { font-size: 1.2rem; }
+}
+.ag-cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.ag-art h2 { margin: 28px 0 10px; }
+.ag-art h2:first-child { margin-top: 4px; }
+.ag-art ol, .ag-art ul { margin: 8px 0 8px 1.2rem; display: grid; gap: 6px; }
+.ag-art .tool-card { cursor: default; }
+.ag-art .tool-card:hover { transform: none; box-shadow: none; border-color: var(--border); }
+.ag-art .tool-card > span { color: var(--text); }
+.ag-art .tool-card span span { color: inherit; font-size: inherit; }
+.ag-faq { margin-top: 10px; }
+.src-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.src-table th, .src-table td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+.src-table td:last-child, .src-table th:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.src-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 10px; }

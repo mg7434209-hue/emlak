@@ -64,6 +64,7 @@ function chrome(body, { title, desc, canonical, jsonld }) {
   <footer class="site-footer">
     <div class="container">
       <div class="footer-links">
+        <a href="emlak-ofisleri.html">Emlak ofisleri ve galeriler</a>
         <a href="rehber.html">Rehber</a>
         <a data-c-tel href="#" hidden>—</a>
         <a data-c-mail href="#">—</a>
@@ -207,7 +208,7 @@ const hydrateCompany = (html) => {
 
 // Paylaşım etiketleri (Open Graph + Twitter kartı): dizine açık sayfalarda eksikse başlık/açıklamadan türetilip eklenir;
 // tür (og:type), site adı, dil, görsel ve twitter:card her sayfada AYNI kalıptadır.
-const SOCIAL_PAGES = ["index.html", "ilanlar.html", "ihaleler.html", "ilan-ver.html", "rehber.html", "eids.html",
+const SOCIAL_PAGES = ["index.html", "ilanlar.html", "ihaleler.html", "ilan-ver.html", "emlak-ofisleri.html", "rehber.html", "eids.html",
   "kullanim-kosullari.html", "kvkk.html", "cerez-politikasi.html", "ilan.html", "magaza.html"];
 const hydrateSocial = (html, f, pageUrl) => {
   if (!SOCIAL_PAGES.includes(f)) return html;
@@ -227,6 +228,28 @@ const hydrateSocial = (html, f, pageUrl) => {
   return html;
 };
 
+// Emlak ofisleri sayfası (emlak-ofisleri.html): sayılar ve adımlar config'ten, SSS şeması görünen sorulardan üretilir (metin TEK yerde: sayfa).
+const decodeEnt = (t) => t.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+const hydrateAgency = (html) => {
+  const q = (C.upload || {}).quota || {}, lim = C.limits || {}, V = C.vitrin || {};
+  const mb = (n) => String(n) + " MB";
+  const facts = {
+    "quota-biz": mb((q.perUserMBByType || {}).emlak_isletmesi || q.perUserMB), "quota-ind": mb(q.perUserMB), photos: String(C.upload.maxPhotos),
+    "listing-days": String(C.eids.defaultListingDays || 30),
+    "vitrin-free": V.freeNote || "Tanıtım döneminde ücretsiz", "vitrin-free-l": String(V.freeNote || "Tanıtım döneminde ücretsiz").toLocaleLowerCase("tr-TR"),
+  };
+  html = html.replace(/(<span data-c="([\w-]+)">)[^<]*(<\/span>)/g, (m, a, k, z) => (k in facts ? a + coEsc(facts[k]) + z : m));
+  html = html.replace(/<!--JOURNEY:START-->[\s\S]*?<!--JOURNEY:END-->/, () =>
+    "<!--JOURNEY:START--><ol>" + C.eids.journey.map((s) => "<li>" + coEsc(s.label) + "</li>").join("") + "</ol><!--JOURNEY:END-->");
+  const qa = [], re = /<details class="faq-item"><summary>([^<]*)<\/summary>\s*<p>([\s\S]*?)<\/p>\s*<\/details>/g;
+  let m;
+  while ((m = re.exec(html))) qa.push({ "@type": "Question", name: decodeEnt(m[1]), acceptedAnswer: { "@type": "Answer", text: decodeEnt(m[2].replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim() } });
+  const ld = qa.length ? `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: qa })}</script>` : "";
+  const bc = `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+    { "@type": "ListItem", position: 1, name: "Ana Sayfa", item: URL0 + "/" }, { "@type": "ListItem", position: 2, name: "Emlak ofisleri ve galeriler", item: URL0 + "/emlak-ofisleri.html" }] })}</script>`;
+  return html.replace(/<!--FAQLD:START-->[\s\S]*?<!--FAQLD:END-->/, () => "<!--FAQLD:START-->" + ld + bc + "<!--FAQLD:END-->");
+};
+
 let synced = 0;
 fs.readdirSync(__dirname)
   .filter((f) => f.endsWith(".html"))
@@ -235,6 +258,7 @@ fs.readdirSync(__dirname)
     let html = fs.readFileSync(file, "utf8");
     const before = html;
     const pageUrl = URL0 + (f === "index.html" ? "/" : "/" + f);
+    if (f === "emlak-ofisleri.html") html = hydrateAgency(html);
     html = hydrateSocial(hydrateCompany(stripStamps(html)), f, pageUrl)
       .replace(/(<link rel="canonical" href=")[^"]*(")/g, `$1${pageUrl}$2`)
       .replace(/(<meta property="og:url" content=")[^"]*(")/g, `$1${pageUrl}$2`)
@@ -253,6 +277,7 @@ const staticPages = [
   ["rehber.html", "0.8", "weekly"],
   ["eids.html", "0.6", "monthly"],
   ["ilan-ver.html", "0.7", "monthly"],
+  ["emlak-ofisleri.html", "0.7", "monthly"],
   ["kullanim-kosullari.html", "0.3", "yearly"],
   ["kvkk.html", "0.3", "yearly"],
   ["cerez-politikasi.html", "0.2", "yearly"],
@@ -323,6 +348,7 @@ fs.writeFileSync(path.join(__dirname, "llms.txt"),
 - [Ana sayfa](${URL0}/): doğal dille ilan arama (taşınmaz + araç)
 - [İlanlar](${URL0}/ilanlar.html): filtreli satılık/kiralık taşınmaz ve araç listesi
 - [İlan Ver](${URL0}/ilan-ver.html): ücretsiz ilan verme; yapay zekâ metinden ve fotoğraflardan ilanı hazırlar
+- [Emlak ofisleri ve galeriler](${URL0}/emlak-ofisleri.html): işletme hesabı, EİDS doğrulama adımları, mağaza sayfası, Vitrin paketleri
 - [Yardım ve iletişim](${URL0}/rehber.html): sık sorulan sorular, ilan kuralları, güvenli alışveriş
 - [Kullanım koşulları](${URL0}/kullanim-kosullari.html) · [KVKK](${URL0}/kvkk.html) · [Çerez ve cihaz depolama](${URL0}/cerez-politikasi.html)
 

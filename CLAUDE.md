@@ -20,6 +20,7 @@ Sayfalar (kök dizinde, `.html` uzantılı): `index.html` (ana sayfa) · `ilanla
 `rehber.html` (Yardım ve İletişim, SSS + FAQPage JSON-LD) · `eids.html` (emlakçı/malik EİDS rehberi) · `kvkk.html` `kullanim-kosullari.html`
 `cerez-politikasi.html` (taslak, hukukçu onayı gerekir) · `404.html` · `admin.html` (menüde yok, robots'ta engelli) ·
 `stil-rehberi.html` (bileşen başvuru sayfası: renk rolleri, düğmeler, çipler, form alanları, kart; menüde yok, noindex, robots'ta engelli, sitemap dışı).
+`emlak-ofisleri.html` (emlak ofisleri ve galeriler için tanıtım sayfası, dizine AÇIK; sayılar/adımlar/SSS şeması `build-seo.js hydrateAgency` ile config'ten ve görünen sorulardan; CTA `giris.html?kayit=1&tip=emlak_isletmesi|galeri&next=ilan-ver.html`; footer bağlantısı TÜM sayfalarda + `build-seo.js` iskeletinde).
 KALDIRILDI (server.js GONE → 301): `degerleme.html`, `asistan.html`, `bolge-fiyatlari.html`.
 Nav: Ana Sayfa · İlanlar · İhale · Favoriler · + İlan Ver (CTA); oturum bağlantısı, ✉ Mesajlar ve hesap menüsü `app.js injectAuthLink()`
 ile ENJEKTE edilir (sayfalara elle eklenmez). Footer: Yardım ve İletişim · e-posta · yasal bağlantılar · `<!-- COMPANY -->` künyesi (build doldurur).
@@ -251,4 +252,6 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
 - Vitrin (öne çıkarma paketleri: Ana Sayfa Vitrini, Üst Sıra; tanıtım döneminde ücretsiz, fiyat yazılmaz): docs/uyelik-yonetim.md "VİTRİN"
 - İlan denetim yardımcısı (şüpheli ilanı YALNIZ yöneticiye işaretler; durum/yayın/sahip bildirimi değiştirmez; `ai-denetim.js`, `l.mod` herkese/üyeye gitmez): docs/uyelik-yonetim.md "İLAN DENETİMİ"
 - Ölçek ölçümü ve JSON deposunun sınırları (`tools/olcek-olcum.js`, ilan hız sınırı üye başına, `config.limits`, `GET /api/listings` önbelleği): @docs/olcek.md
+- BÜYÜME (paylaş + QR kod, çerezsiz ziyaret kaynağı sayacı `?k=`, IndexNow, `GUNLUK-OZET` günlük satırı; `buyume.js`, `assets/paylas.js`, `assets/qr.js`): docs/uyelik-yonetim.md "BÜYÜME"; IndexNow ve landing: docs/seo-aeo.md "Büyüme"
+- Ölçek ölçümü ve JSON deposunun sınırları- Ölçek ölçümü ve JSON deposunun sınırları (`tools/olcek-olcum.js`, ilan hız sınırı üye başına, `config.limits`, `GET /api/listings` önbelleği): @docs/olcek.md
 - Açık işler listesi: `docs/eksikler.md`
