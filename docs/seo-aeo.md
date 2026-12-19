@@ -68,7 +68,7 @@ orada).
 `sitemap.xml`, `robots.txt`, `llms.txt` bu betikle
 `assets/config.js`'ten ÜRETİLİR (elle düzenleme; kaynak değişince
 `npm run build` çalıştırıp çıktıyı da commit'le — `npm start` de önce build
-çalıştırır). ALAN ADI TEK KAYNAKTAN: `config.seo.siteUrl` (şu an Railway adresi) değişince
+çalıştırır). ALAN ADI TEK KAYNAKTAN: `config.seo.siteUrl` (`https://www.ilanai.info`) değişince
 `npm run build` TÜM statik sayfaların `canonical`, `og:url`, `og:image` ve elle
 yazılmış JSON-LD `"item"` adreslerini yeniden yazar — HTML'lerde adres ELLE
 düzeltilmez. JSON-LD:

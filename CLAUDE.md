@@ -223,8 +223,8 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
   gelmeden açma.
 - Hiçbir kullanıcı verisi silinmez: ilan "yayından kaldırma" = `rejected`; toplu değişiklik betikleri önce dry-run ve yedek.
 - Marka **İlan AI** (eski EmlakAI); localStorage `emlakai.*` anahtarları ve global `EMLAK` bilerek DEĞİŞMEDİ.
-- Alan adı: `config.seo.siteUrl` şu an Railway adresi; alan adı Railway'e bağlanınca `https://www.ilanai.info` yap + `npm run build`
-  (canonical/OG/sitemap yeniden yazılır). `HOST_OK` ve `ilanai.info → www` 301 zaten hazır.
+- Alan adı: `config.seo.siteUrl` = `https://www.ilanai.info` (canonical/OG/sitemap buradan; değişirse `npm run build`).
+  `HOST_OK` ve `ilanai.info → www` 301 hazır.
 
 ## Canlıya alma
 - Railway varsayılan dal `claude/ai-real-estate-platform-89ai1h`'dan yayın yapar; özellik dalları birleştirilmeden canlıya çıkmaz.
