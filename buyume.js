@@ -121,7 +121,7 @@ module.exports = function createGrowth(ctx) {
   const INCONF = CONF.indexnow || {};
   const IN = (() => {
     const env = String(process.env.INDEXNOW || "").trim();
-    const enabled = env !== "0" && (env === "1" || !!process.env.RAILWAY_ENVIRONMENT) && !!ctx.publishEnabled && !!INCONF.key;
+    const enabled = env !== "0" && (env === "1" || !!(process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_PROJECT_ID)) && !!ctx.publishEnabled && !!INCONF.key;
     const endpoint = process.env.INDEXNOW_URL || INCONF.endpoint;
     const STATE = path.join(DATA_DIR, "indexnow-durum.json");
     const queue = new Set();
