@@ -429,6 +429,42 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
       await two.ctx.close();
     });
 
+    await t("KÜÇÜK GÖRSEL (gerçek tarayıcı): yükleme anında üretilir; listede/Hesabım'da .t. adresi yüklenir, tam fotoğraf istenmez; detay galerisi tam fotoğrafı kullanır; Hesabım işletme kotasını (300 MB) yazar", async () => {
+      const { ctx, pg } = await newCtx({ user: true });
+      await pg.goto(BASE + "hesap.html", { waitUntil: "load" }); await sleep(700);
+      const sent = await pg.evaluate(async () => {
+        const cv = document.createElement("canvas"); cv.width = 2000; cv.height = 1500; const g = cv.getContext("2d");
+        for (let i = 0; i < 400; i++) { g.fillStyle = `hsl(${(i * 37) % 360},60%,${30 + (i % 40)}%)`; g.fillRect((i * 97) % 2000, (i * 53) % 1500, 160, 120); }
+        const blob = await new Promise((r) => cv.toBlob(r, "image/jpeg", 0.95));
+        const photos = []; const errs = await EMLAK.app.addPhotoFiles([new File([blob], "kucuk-test.jpg", { type: "image/jpeg" })], photos);
+        const th = EMLAK.data.thumbs.of(photos);
+        const r = await EMLAK.data.submit({ segment: "emlak", category: "satilik", kind: "daire", kindLabel: "Daire", city: "İzmir", district: "Konak", price: 3100000, m2: 100, rooms: "2+1", title: "Küçük görsel deneme dairesi", desc: "x", photos, seller: { name: "T", type: "sahibinden" }, details: { tasinmazNo: "104555111" } }, null);
+        return { errs, hasThumb: !!th[0], r };
+      });
+      assert.deepStrictEqual(sent.errs, []); assert.ok(sent.hasThumb, "tarayıcı küçük görsel üretmedi"); assert.ok(sent.r.ok, JSON.stringify(sent.r)); assert.ok(!sent.r.photoWarning, sent.r.photoWarning);
+      const id = sent.r.id; let l = null;
+      for (let i = 0; i < 60 && !l; i++) { l = (await (await fetch(BASE + "api/listings")).json()).listings.find((x) => x.id === id); if (!l) await sleep(100); }
+      assert.ok(l, "ilan yayına girmedi"); const full = l.photos[0], thumb = full.replace(/\.(webp|jpg)$/, ".t.$1");
+      const fb = Buffer.from(await (await fetch(BASE + full)).arrayBuffer()), tb = Buffer.from(await (await fetch(BASE + thumb)).arrayBuffer());
+      assert.ok(tb.length < fb.length && tb.length < 60 * 1024, `küçük görsel yeterince küçük değil: ${tb.length} / ${fb.length}`);
+      const dim = await pg.evaluate(async (u) => { const b = await createImageBitmap(await (await fetch(u)).blob()); return [b.width, b.height]; }, "/" + thumb);
+      assert.ok(dim[0] <= 480 && dim[0] >= 100, "küçük görsel genişliği " + dim[0]);
+      const reqs = []; pg.on("request", (rq) => reqs.push(rq.url().replace(BASE, "")));
+      await pg.goto(BASE + "ilanlar.html", { waitUntil: "networkidle" }); await sleep(600);
+      const src = await pg.evaluate((tid) => { const a = document.querySelector('.card a[href*="' + tid + '"]'); const c = a && a.closest(".card"); const i = c && c.querySelector(".thumb img"); return i ? i.getAttribute("src") : null; }, id);
+      assert.strictEqual(src, thumb, "listede küçük görsel kullanılmadı: " + src);
+      assert.ok(reqs.includes(thumb) && !reqs.includes(full), "listede tam fotoğraf istendi: " + reqs.filter((x) => x.startsWith("u/")));
+      await pg.goto(BASE + "ilan.html?id=" + id, { waitUntil: "load" }); await sleep(900);
+      assert.strictEqual(await pg.locator("#galleryMain img").first().getAttribute("src"), full, "detay galerisi tam fotoğrafı göstermiyor");
+      assert.ok(new RegExp('property="og:image" content="[^"]*' + full.replace(/[.]/g, "\\.") + '"').test(await (await fetch(BASE + "ilan.html?id=" + id)).text()), "og:image tam fotoğraf değil");
+      await pg.goto(BASE + "hesap.html", { waitUntil: "load" }); await sleep(900);
+      assert.ok((await pg.locator("#myList .my-thumb img").first().getAttribute("src")).endsWith(".t.webp") || (await pg.locator("#myList .my-thumb img").first().getAttribute("src")).endsWith(".t.jpg"), "Hesabım satırı küçük görsel kullanmıyor");
+      assert.ok(/\/ 300\.0 MB/.test(await pg.locator("#myStats").innerText()), "işletme kotası Hesabım'da yazmıyor: " + await pg.locator("#myStats").innerText());
+      assert.ok(!/İlan Hakkı/.test(await pg.locator("#myStats").innerText()), "sınır yokken ilan hakkı kutusu çıktı");
+      assert.deepStrictEqual(pg.__errs, []);
+      await ctx.close();
+    });
+
     await t("yönetim: 'Yayınla' yok; EİDS kartı mock; 'Yetki düştü' ilanı yayından kaldırır (site içi onay penceresi)", async () => {
       const { ctx, pg } = await newCtx({ admin: true, theme: "dark" });
       await pg.goto(BASE + "admin.html", { waitUntil: "load" }); await sleep(700);

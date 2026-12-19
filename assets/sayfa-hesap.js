@@ -135,7 +135,7 @@
       else say((r && r.error) || "Kaydedilemedi.", true);
     });
 
-    function renderStats(storage) {
+    function renderStats(storage, quota) {
       $("#myStats").innerHTML = [
         ["Yayında", listings.filter((l) => l.status === "active").length],
         ["Yayında değil", listings.filter((l) => l.status !== "active").length],
@@ -149,7 +149,9 @@
           const pct = storage.quotaBytes ? Math.min(100, Math.round(storage.usedBytes / storage.quotaBytes * 100)) : 0;
           return `<div class="stat-box"><b>${mb(storage.usedBytes)} / ${mb(storage.quotaBytes)} MB</b>` +
             `<span>Fotoğraf Alanı (%${pct})</span></div>`;
-        })() : "");
+        })() : "")
+        // İlan adedi sınırı konduysa "N / sınır" (sınır yoksa kutu çıkmaz; rakam ve ücret yazılmaz)
+        + (quota && quota.limit != null ? `<div class="stat-box"><b>${fmt(quota.count)} / ${fmt(quota.limit)}</b><span>İlan Hakkı</span></div>` : "");
     }
     // Yalnız ilan listesi + sayaçlar (EİDS sorgusu sonucu beklenirken; hesap formuna DOKUNMAZ)
     async function refreshListings() {
@@ -159,7 +161,7 @@
       const before = sig();
       await A.refresh();                       // sorgu sonucu kimliği düşürmüş olabilir (ERR-002): çizgi gerçek durumu göstersin
       listings = a.listings || [];
-      renderStats(a.storage);
+      renderStats(a.storage, a.quota);
       renderListings();
       if (sig() !== before) renderVerify();    // hesap formuna yalnız doğrulama durumu değiştiyse dokunulur
       return true;
@@ -189,7 +191,7 @@
       sent = (b && b.sent) || [];
       const u = A.user() || {};
       $("#hesapWelcome").textContent = (u.name || "") + " · " + (u.email || "");
-      renderStats(a.storage);
+      renderStats(a.storage, a.quota);
       updateMsgBadge();
       const yeni = searches.reduce((t, x) => t + (x.newCount || 0), 0);
       $("#mySearchBadge").textContent = yeni ? "(" + yeni + " yeni)" : (searches.length ? "(" + searches.length + ")" : "");

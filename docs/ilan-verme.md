@@ -49,9 +49,20 @@ maxWidth, quality, targetKB, minQuality, preferWebp, maxStoredKB, `quota`);
   (JPEG'e göre çok daha küçük); dosya `targetKB` altına inene kadar önce
   kalite `minQuality`'ye kadar düşürülür, sonra genişlik %20 azaltılır
   (en fazla 3 tur, 900px'in altına inilmez). 4 MP'lik bir fotoğraf ~300 KB olur.
+- KÜÇÜK GÖRSEL (19 Ara 2026; kart/liste/Hesabım/mağaza/favori/benzer ilan/ana sayfa akışı): tarayıcı yükleme anında `resizePhoto` ile aynı tuvalden ikinci,
+  küçük kopya üretir (`config.upload.thumb`: 480 px, ~35 KB hedef; fotoğrafla AYNI biçim) ve `D.thumbs`'a (yalnız sayfa belleği) koyar; `D.submit` ve ilan düzenleme
+  penceresi bunu isteğe `thumbs` dizisi olarak (`photos` ile aynı sıra, kayıtlı fotoğraf için `null`) ekler. Sunucu `u/<ad>.<ux>` yanına `u/<ad>.t.<ux>` yazar:
+  YOL FOTOĞRAFTAN TÜRETİLİR (`EMLAK.thumbOf` = server `thumbNameOf`), ilan verisinde ayrıca tutulmaz. Doğrulama fotoğraftan sıkı: aynı tür, `maxStoredKB` (120) altı,
+  başlık baytları (RIFF…WEBP / JPEG / PNG), ilan-üye-site kotaları; uymayan küçük görsel SESSİZCE yazılmaz (ilan kaydedilir, kartlar özgün fotoğrafı gösterir). Küçük görsel
+  boyut defterine ve kotalara girer, fotoğrafla birlikte silinir (`dropPhotos`), yetim süpürücüsü onu fotoğrafın eşi sayar. `.t.` adlı dosya FOTOĞRAF olarak gösterilemez
+  (`persistPhotos` reddeder). ESKİ fotoğrafların küçüğü yoktur: `/u/<ad>.t.<ux>` yoksa sunucu özgün fotoğrafı verir (kırık görsel olmaz).
+  Detay galerisinin ana görseli, OG görseli, site haritası, JSON-LD ve bot gövdesi TAM fotoğrafı kullanır; detaydaki şerit önizlemeleri küçük görseldir.
+  Yeni kart/liste türü eklersen `thumbHTML(l)` ya da `EMLAK.thumbOf` kullan; tam boy yalnız tek büyük görselde.
 - KOTA ÜÇ KATMANDIR (`config.upload.quota`, hepsi SUNUCUDA zorlanır —
   istemci yalnızca erken uyarır): fotoğraf başına `maxStoredKB`, ilan başına
-  `perListingMB`, üye başına `perUserMB`, site toplamı `totalGB`. Aşan fotoğraf
+  `perListingMB`, üye başına (HESAP TÜRÜNE GÖRE: `perUserMB` bireysel 40 MB, `perUserMBByType` emlak_isletmesi/galeri 300 MB), site toplamı `totalGB` (4; Volume 5 GB).
+  `userType` yalnız KAYITTA seçilir ve üye beyanıdır (doğrulanmaz; `/api/auth/update` değiştirmez, yönetici panelinde de değiştirme yoktur); işletme kotası bu yüzden
+  kayıtta "emlak işletmesi/galeri" seçen herkese açıktır — doğrulama şeması kararı işletmeye aittir. Aşan fotoğraf
   YAZILMAZ; `photoWarning` ile sebebi kullanıcıya söylenir (ilanKota/uyeKota/depo).
 - Depo defteri: `PHOTO_SIZES` (dosya→bayt) + `USAGE_BYTES` açılışta
   `scanUploads()` ile kurulur, her yazma/silmede güncellenir — her istekte disk

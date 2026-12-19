@@ -181,10 +181,13 @@ function loadListings() {
     return seeded;
   }
 }
+// Herkese açık ilan listesinin (GET /api/listings) önbelleği bu sayaca bağlıdır: ilan ya da üye kaydı her yazıldığında artar.
+let LIST_VER = 0;
 function saveListings(list) {
+  LIST_VER++;
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const tmp = STORE + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(list, null, 1));
+  fs.writeFileSync(tmp, JSON.stringify(list));   // kompakt: girintili yazım dosyayı ~%20 şişirip yazım süresini uzatıyordu (docs/olcek.md)
   fs.renameSync(tmp, STORE);
 }
 let LISTINGS = loadListings();
@@ -231,8 +234,46 @@ const MAX_PHOTO_BYTES = (UP.maxStoredKB || 900) * 1024;
 // ilan başına, ÜYE başına ve SİTE toplamı. Aşan fotoğraf yazılmaz, sebebi söylenir.
 const QUOTA = UP.quota || {};
 const LISTING_QUOTA = (QUOTA.perListingMB || 5) * 1024 * 1024;
-const USER_QUOTA = (QUOTA.perUserMB || 40) * 1024 * 1024;
+const USER_QUOTA = (QUOTA.perUserMB || 40) * 1024 * 1024;      // bireysel (hesap türüne özel değer yoksa varsayılan)
 const SITE_QUOTA = (QUOTA.totalGB || 2) * 1024 * 1024 * 1024;
+// Hesap türüne göre üye kotası (config.upload.quota.perUserMBByType). Tür bilinmiyorsa bireysel.
+function userQuotaOf(u) {
+  const mb = u && QUOTA.perUserMBByType && QUOTA.perUserMBByType[u.userType];
+  return mb > 0 ? mb * 1024 * 1024 : USER_QUOTA;
+}
+const userByUid = (uid) => (uid ? USERS.find((x) => x.uid === uid) : null);
+// KÜÇÜK GÖRSEL: `u/<ad>.<uzantı>` → `u/<ad>.t.<uzantı>`. Yol fotoğraf yolundan türetilir; ilan verisinde ayrıca tutulmaz.
+const THUMB_CFG = UP.thumb || {};
+const MAX_THUMB_BYTES = (THUMB_CFG.maxStoredKB || 120) * 1024;
+const thumbNameOf = (name) => {
+  const m = /^([\w.-]+?)\.(webp|jpg|png)$/.exec(String(name || ""));
+  return m && !/\.t$/.test(m[1]) ? m[1] + ".t." + m[2] : null;
+};
+// Başlık baytları: etiketi webp/jpeg/png olan ama başka içerik taşıyan dosya yazılmasın.
+function magicOk(buf, mime) {
+  if (mime === "webp") return buf.length > 12 && buf.toString("latin1", 0, 4) === "RIFF" && buf.toString("latin1", 8, 12) === "WEBP";
+  if (mime === "png") return buf.length > 8 && buf[0] === 0x89 && buf.toString("latin1", 1, 4) === "PNG";
+  return buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff; // jpg / jpeg
+}
+
+// ÜYE BAZLI SINIRLAR (config.limits). Testte EMLAK_TEST_LIMITS (JSON) config üzerine biner — CANLIDA TANIMLAMA.
+const LIMITS = (() => {
+  const base = JSON.parse(JSON.stringify(CONF.limits || {}));
+  if (process.env.EMLAK_TEST_LIMITS) {
+    try {
+      const o = JSON.parse(process.env.EMLAK_TEST_LIMITS);
+      ["postsPerHour", "activeListings"].forEach((k) => { if (o[k]) base[k] = Object.assign({}, base[k], o[k]); });
+      ["postsPerHourIp", "maxListings", "maxMembers"].forEach((k) => { if (o[k] != null) base[k] = o[k]; });
+    } catch (e) { console.warn("EMLAK_TEST_LIMITS okunamadı."); }
+  }
+  return base;
+})();
+const typeOf = (u) => (u && ["emlak_isletmesi", "galeri"].includes(u.userType) ? u.userType : "bireysel");
+const postsPerHourOf = (u) => (LIMITS.postsPerHour && LIMITS.postsPerHour[typeOf(u)]) || 10;
+// Hesabın ücretsiz ilan adedi sınırı: null/yok = sınırsız. Sayılan = reddedilmemiş ilanlar (yayında + yayına hazırlanan).
+const activeLimitOf = (u) => { const v = LIMITS.activeListings && LIMITS.activeListings[typeOf(u)]; return Number.isFinite(v) && v >= 0 ? v : null; };
+const countOwned = (uid) => { let n = 0; for (const l of LISTINGS) if (l.ownerId === uid && l.status !== "rejected") n++; return n; };
+const minutesText = (ms) => { const m = Math.max(1, Math.ceil(ms / 60000)); return m >= 60 ? "yaklaşık 1 saat" : m + " dakika"; };
 
 // Yüklenen dosyaların boyut defteri: yazınca eklenir, silinince düşülür.
 // Böylece her istekte disk taranmaz.
@@ -257,8 +298,11 @@ function noteDelete(name) {
   const size = PHOTO_SIZES.get(name) || 0;
   PHOTO_SIZES.delete(name); USAGE_BYTES = Math.max(0, USAGE_BYTES - size);
 }
-const photoBytesOf = (photos) => (photos || []).reduce(
-  (t, p) => t + (typeof p === "string" && p.indexOf("u/") === 0 ? (PHOTO_SIZES.get(p.slice(2)) || 0) : 0), 0);
+const photoBytesOf = (photos) => (photos || []).reduce((t, p) => {
+  if (typeof p !== "string" || p.indexOf("u/") !== 0) return t;
+  const n = p.slice(2), tn = thumbNameOf(n);
+  return t + (PHOTO_SIZES.get(n) || 0) + (tn ? (PHOTO_SIZES.get(tn) || 0) : 0);   // küçük görsel de kotaya girer
+}, 0);
 // Bir üyenin (belirtilen ilan HARİÇ) toplam fotoğraf alanı.
 function userPhotoBytes(uid, exceptId) {
   if (!uid) return 0;
@@ -276,22 +320,23 @@ function storageStats() {
     const b = photoBytesOf(l.photos);
     if (!b) continue;
     const key = l.ownerId || "(üyesiz)";
-    const cur = byUser.get(key) || { bytes: 0, listings: 0, name: (l.seller && l.seller.name) || "" };
+    const cur = byUser.get(key) || { bytes: 0, listings: 0, name: (l.seller && l.seller.name) || "", type: (userByUid(l.ownerId) || {}).userType || "bireysel", quota: userQuotaOf(userByUid(l.ownerId)) };
     cur.bytes += b; cur.listings += 1;
     byUser.set(key, cur);
   }
   const top = [...byUser.entries()]
-    .map(([uid, v]) => ({ uid, name: v.name, bytes: v.bytes, listings: v.listings }))
+    .map(([uid, v]) => ({ uid, name: v.name, bytes: v.bytes, listings: v.listings, type: v.type, quotaBytes: v.quota }))
     .sort((x, y) => y.bytes - x.bytes).slice(0, 10);
   return {
     usedBytes: USAGE_BYTES, files: PHOTO_SIZES.size,
     siteQuotaBytes: SITE_QUOTA, userQuotaBytes: USER_QUOTA, listingQuotaBytes: LISTING_QUOTA,
+    userQuotaByType: Object.assign({ bireysel: USER_QUOTA }, Object.fromEntries(Object.keys(QUOTA.perUserMBByType || {}).map((k) => [k, userQuotaOf({ userType: k })]))),
     usedPct: SITE_QUOTA ? Math.round((USAGE_BYTES / SITE_QUOTA) * 100) : 0,
     warnPct: QUOTA.warnPct || 80, topUsers: top,
   };
 }
 
-const BODY_PHOTOS = Math.ceil(MAX_PHOTOS * MAX_PHOTO_BYTES * 1.4) + 512 * 1024; // fotoğraflı istek gövdesi sınırı
+const BODY_PHOTOS = Math.ceil(MAX_PHOTOS * (MAX_PHOTO_BYTES + MAX_THUMB_BYTES) * 1.4) + 512 * 1024; // fotoğraflı istek gövdesi sınırı
 // Yükleme dizini açılışta hazırlanır ve GERÇEKTEN yazılabilir mi denenir —
 // yazılamıyorsa fotoğraflar sessizce kaybolmasın, panel/istemci haber alsın.
 let UPLOADS_OK = false, UPLOADS_ERR = "";
@@ -320,12 +365,15 @@ function persistPhotos(id, photos, opts) {
   let dropped = 0, reason = null;
   const note = (r) => { dropped++; if (!reason) reason = r; };
   const ownerId = opts && opts.ownerId;
+  const userQuota = userQuotaOf(userByUid(ownerId));          // hesap türüne göre
+  const thumbs = opts && Array.isArray(opts.thumbs) ? opts.thumbs : [];
   // Bu ilanın KORUNAN (yeniden gönderilen) dosyaları da bütçeye sayılır;
   // üye kotasında bu ilan hariç tutulur, yerine burada hesaplanan yeni toplam girer.
   let listingBytes = 0;
   const otherBytes = userPhotoBytes(ownerId, id);
   (photos || []).slice(0, MAX_PHOTOS).forEach((p, i) => {
     if (typeof p !== "string") { note("bicim"); return; }
+    if (/^u\/[\w.-]+$/.test(p) && /\.t\.(webp|jpg|png)$/.test(p)) { note("bicim"); return; }   // küçük görsel dosyası fotoğraf olarak gösterilemez
     if (/^u\/[\w.-]+$/.test(p) || /^assets\/img\//.test(p)) { // zaten dosya
       listingBytes += photoBytesOf([p]);
       out.push(p); return;
@@ -336,7 +384,7 @@ function persistPhotos(id, photos, opts) {
     if (!buf.length) { note("bicim"); return; }
     if (buf.length > MAX_PHOTO_BYTES) { note("boyut"); return; }
     if (listingBytes + buf.length > LISTING_QUOTA) { note("ilanKota"); return; }
-    if (ownerId && otherBytes + listingBytes + buf.length > USER_QUOTA) { note("uyeKota"); return; }
+    if (ownerId && otherBytes + listingBytes + buf.length > userQuota) { note("uyeKota"); return; }
     if (USAGE_BYTES + buf.length > SITE_QUOTA) { note("depo"); return; }
     const name = id + "-" + (i + 1) + "-" + crypto.randomBytes(3).toString("hex") + (EXT_OF[m[1]] || ".jpg");
     try {
@@ -345,6 +393,19 @@ function persistPhotos(id, photos, opts) {
       noteWrite(name, buf.length);
       listingBytes += buf.length;
       out.push("u/" + name);
+      // Küçük görsel (isteğe bağlı): fotoğrafla AYNI tür, başlık baytı doğru, sınır içinde, kotalar içinde. Olmazsa ilan
+      // yine kaydedilir; kartlar o fotoğrafın özgününü gösterir (uyarı gerekmez).
+      const tm = typeof thumbs[i] === "string" ? DATA_URI.exec(thumbs[i]) : null;
+      const tn = thumbNameOf(name);
+      if (tm && tn && (tm[1] === "jpg" ? "jpeg" : tm[1]) === (m[1] === "jpg" ? "jpeg" : m[1])) {
+        const tb = Buffer.from(tm[2], "base64");
+        if (tb.length && tb.length <= MAX_THUMB_BYTES && magicOk(tb, tm[1]) &&
+            listingBytes + tb.length <= LISTING_QUOTA && (!ownerId || otherBytes + listingBytes + tb.length <= userQuota) &&
+            USAGE_BYTES + tb.length <= SITE_QUOTA) {
+          try { fs.writeFileSync(path.join(UPLOAD_DIR, tn), tb); noteWrite(tn, tb.length); listingBytes += tb.length; }
+          catch (e) { console.error("Küçük görsel yazılamadı:", tn, e.code || e.message); }
+        }
+      }
     } catch (e) {
       UPLOADS_OK = false;
       note("disk");
@@ -360,7 +421,7 @@ const PHOTO_MSG = {
   bicim: "Bazı dosyalar desteklenmeyen biçimde olduğu için eklenemedi (yalnızca JPG, PNG, WEBP).",
   adet: "En fazla " + MAX_PHOTOS + " fotoğraf eklenebilir; fazlası atlandı.",
   ilanKota: "İlan başına fotoğraf alanı (" + Math.round(LISTING_QUOTA / 1048576) + " MB) doldu; kalan fotoğraflar eklenmedi.",
-  uyeKota: "Hesabınızın fotoğraf alanı (" + Math.round(USER_QUOTA / 1048576) + " MB) doldu. Eski ilanlarınızdan fotoğraf silerek yer açabilir ya da bizimle iletişime geçebilirsiniz.",
+  uyeKota: "Hesabınızın fotoğraf alanı doldu. Eski ilanlarınızdan fotoğraf silerek yer açabilir ya da bizimle iletişime geçebilirsiniz.",
   depo: "Sitenin fotoğraf deposu doldu; fotoğraflar şimdilik kaydedilemiyor. Yönetici bilgilendirildi, lütfen daha sonra tekrar deneyin.",
 };
 const photoWarning = (r) => (r.dropped ? { photosDropped: r.dropped, photoWarning: PHOTO_MSG[r.reason] || PHOTO_MSG.bicim } : null);
@@ -370,6 +431,8 @@ function dropPhotos(photos) {
     const name = p.slice(2);
     try { fs.unlinkSync(path.join(UPLOAD_DIR, name)); } catch (e) {}
     noteDelete(name);
+    const tn = thumbNameOf(name);                      // küçük görseli de sil (eski fotoğraflarda yoktur)
+    if (tn && PHOTO_SIZES.has(tn)) { try { fs.unlinkSync(path.join(UPLOAD_DIR, tn)); } catch (e) {} noteDelete(tn); }
   });
 }
 
@@ -380,7 +443,7 @@ function sweepOrphanPhotos() {
   scanUploads();
   const used = new Set();
   for (const l of LISTINGS) for (const p of l.photos || []) {
-    if (typeof p === "string" && p.indexOf("u/") === 0) used.add(p.slice(2));
+    if (typeof p === "string" && p.indexOf("u/") === 0) { used.add(p.slice(2)); const tn = thumbNameOf(p.slice(2)); if (tn) used.add(tn); }
   }
   const limit = Date.now() - 24 * 3600 * 1000;
   let freed = 0, n = 0;
@@ -445,6 +508,7 @@ function loadUsers() {
   try { return JSON.parse(fs.readFileSync(USER_STORE, "utf8")); } catch (e) { return []; }
 }
 function saveUsers(list) {
+  LIST_VER++;                                    // gizlilik tercihi / takma ad / avatar değişince herkese açık liste yeniden üretilir
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const tmp = USER_STORE + ".tmp";
   fs.writeFileSync(tmp, JSON.stringify(list, null, 1));
@@ -571,17 +635,20 @@ function listingMatchesQuery(l, qs) {
 
 // ── Basit hız sınırı (bellek içi; IP + kova başına saatlik) ───────────────
 const HITS = new Map(); // "kova|ip" → [zaman damgaları]
-function rateLimit(req, bucket, max, windowMs) {
-  const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() ||
-    (req.socket && req.socket.remoteAddress) || "?";
-  const key = bucket + "|" + ip;
+// Anahtar bazlı çekirdek: { ok, retryMs } döner (retryMs = en eski vuruşun pencereden çıkmasına kalan süre).
+function hitLimit(key, max, windowMs) {
   const now = Date.now();
   const hits = (HITS.get(key) || []).filter((t) => now - t < windowMs);
-  if (HITS.size > 5000) HITS.clear(); // bellek tavanı
-  if (hits.length >= max) { HITS.set(key, hits); return false; }
+  if (HITS.size > 20000) HITS.clear(); // bellek tavanı
+  if (hits.length >= max) { HITS.set(key, hits); return { ok: false, retryMs: Math.max(1000, windowMs - (now - hits[0])) }; }
   hits.push(now);
   HITS.set(key, hits);
-  return true;
+  return { ok: true, retryMs: 0 };
+}
+const clientIp = (req) => String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() ||
+  (req.socket && req.socket.remoteAddress) || "?";
+function rateLimit(req, bucket, max, windowMs) {
+  return hitLimit(bucket + "|" + clientIp(req), max, windowMs).ok;
 }
 // Görüntülenme tekilleştirme: aynı IP aynı ilanı 12 saatte bir sayar
 const VIEW_SEEN = new Map();
@@ -973,7 +1040,7 @@ async function handleApi(req, res, urlPath) {
     if (pw.length < 8) return sendJson(res, 400, { error: "Şifre en az 8 karakter olmalı." });
     if (!phone) return sendJson(res, 400, { error: "Geçerli bir telefon girin (örn. 05XX XXX XX XX)." });
     if (USERS.some((u) => u.email === email)) return sendJson(res, 409, { error: "Bu e-posta ile zaten bir hesap var. Giriş yapın." });
-    if (USERS.length >= 5000) return sendJson(res, 429, { error: "Üye kapasitesi dolu." });
+    if (USERS.length >= (LIMITS.maxMembers || 5000)) return sendJson(res, 429, { error: "Üye kapasitesi dolu." });
     const u = {
       uid: "U" + Date.now().toString(36).toUpperCase() + crypto.randomBytes(2).toString("hex").toUpperCase(),
       name, email, phone, pass: hashPassword(pw),
@@ -1155,7 +1222,7 @@ async function handleApi(req, res, urlPath) {
 
   // GET /api/listings — herkese açık: yalnız aktif ilanlar
   if (urlPath === "/api/listings" && req.method === "GET") {
-    return sendJson(res, 200, { listings: LISTINGS.filter((l) => l.status === "active").map(pub) });
+    return sendListCached(req, res);
   }
 
   // POST /api/listings — ilan gönder (herkes; admin token'la doğrudan aktif)
@@ -1166,8 +1233,18 @@ async function handleApi(req, res, urlPath) {
     if (!isAdmin && !user) {
       return sendJson(res, 401, { error: "İlan vermek için giriş yapın ya da ücretsiz hesap oluşturun." });
     }
-    if (!isAdmin && !rateLimit(req, "post", 10, 60 * 60 * 1000)) {
-      return sendJson(res, 429, { error: "Saatlik ilan sınırına ulaştınız. Daha sonra tekrar deneyin." });
+    // Hız sınırı ÜYE başınadır (hesap türüne göre, config.limits.postsPerHour); IP için ayrı, daha gevşek bir tavan vardır:
+    // tek IP'den çalışan bir ofis kendi üyeleri yüzünden engellenmesin, ama tek kaynaktan toplu yükleme de durdurulsun.
+    if (!isAdmin) {
+      const per = postsPerHourOf(user);
+      const rm = hitLimit("post-u|" + user.uid, per, 60 * 60 * 1000);
+      if (!rm.ok) {
+        return sendJson(res, 429, { error: "Saatlik yeni ilan sınırına (saatte " + per + " ilan) ulaştınız. " + minutesText(rm.retryMs) + " sonra devam edebilirsiniz." });
+      }
+      const ri = hitLimit("post-ip|" + clientIp(req), LIMITS.postsPerHourIp || 120, 60 * 60 * 1000);
+      if (!ri.ok) {
+        return sendJson(res, 429, { error: "Bu bağlantıdan çok sayıda ilan gönderildi. " + minutesText(ri.retryMs) + " sonra tekrar deneyin." });
+      }
     }
     const b = await readBody(req, BODY_PHOTOS); // fotoğraflar base64
     const l = NORMALIZE(cleanTapuIn(b));
@@ -1182,7 +1259,14 @@ async function handleApi(req, res, urlPath) {
         !/^\d{5,12}$/.test(l.seller.license || "")) {
       return sendJson(res, 400, { error: "Emlak ofisi ilanlarında Yetki Belgesi Numarası zorunludur." });
     }
-    if (LISTINGS.length >= 2000) return sendJson(res, 429, { error: "İlan kapasitesi dolu." });
+    if (LISTINGS.length >= (LIMITS.maxListings || 10000)) return sendJson(res, 429, { error: "İlan kapasitesi dolu." });
+    // Hesap başına ilan adedi sınırı (config.limits.activeListings; null = sınırsız). Yönetici ve üyesiz yönetici oturumu hariç.
+    if (!isAdmin && user) {
+      const cap = activeLimitOf(user);
+      if (cap != null && countOwned(user.uid) >= cap) {
+        return sendJson(res, 403, { error: "Hesabınızdaki ilan sınırına (" + cap + " ilan) ulaştınız. Yeni ilan eklemek için mevcut ilanlarınızdan birini kaldırın ya da bizimle iletişime geçin.", limitReached: true, limit: cap, count: countOwned(user.uid) });
+      }
+    }
     // İstemcinin GÖNDEREMEYECEĞİ alanlar: sahiplik, sayaçlar, fiyat geçmişi.
     // (normalize bunları taşıyabilir; burada kesin olarak sunucu belirler.)
     delete l.user; delete l.ownerId; delete l.priceHistory; delete l.updated;
@@ -1207,7 +1291,7 @@ async function handleApi(req, res, urlPath) {
     }
     delete l.eids; delete l.eidsCheck; delete l.eidsLock; delete l.publishUntil; delete l.eidsVerifiedAt; delete l.legacy;   // istemci doğrulama durumu gönderemez
     // (Elle "EİDS izin belgesi" akışı yeni ilanlarda KALDIRILDI: yetki, EİDS API sorgusuyla doğrulanır.)
-    const ph = persistPhotos(l.id, b.photos, { ownerId: l.ownerId }); // base64 → DATA_DIR/uploads dosyaları
+    const ph = persistPhotos(l.id, b.photos, { ownerId: l.ownerId, thumbs: b.thumbs }); // base64 → DATA_DIR/uploads dosyaları
     l.photos = ph.photos;
     delete l.vitrin; delete l.vitrinReq; l.featured = false; l.vitrinHome = false; l.vitrinTop = false;   // vitrin yalnız yönetim kararıyla (syncVitrin)
     LISTINGS.unshift(l);
@@ -1380,7 +1464,9 @@ async function handleApi(req, res, urlPath) {
     return sendJson(res, 200, {
       listings: LISTINGS.filter((l) => l.ownerId === u.uid),
       // Üye kendi fotoğraf alanını görsün (kota dolmadan haberi olsun).
-      storage: { usedBytes: userPhotoBytes(u.uid), quotaBytes: USER_QUOTA },
+      storage: { usedBytes: userPhotoBytes(u.uid), quotaBytes: userQuotaOf(u) },
+      // Hesap başına ilan adedi: sınır yoksa limit null (arayüz "N / sınır" yazmaz)
+      quota: { count: countOwned(u.uid), limit: activeLimitOf(u) },
     });
   }
 
@@ -1589,7 +1675,7 @@ async function handleApi(req, res, urlPath) {
     delete merged.eids;                                // istemci "doğrulandı" gönderemez
     const newEids = l.eids;                            // eski elle belge kaydı SAKLANIR (yeni akışta kullanılmaz)
     const keyChanged = eidsKeyOf(merged) !== eidsKeyOf(l);   // taşınmaz no / plaka değişti → önceki yetki bu ilan için geçersiz
-    const ph = Array.isArray(patch.photos) ? persistPhotos(l.id, patch.photos, { ownerId: l.ownerId }) : null;
+    const ph = Array.isArray(patch.photos) ? persistPhotos(l.id, patch.photos, { ownerId: l.ownerId, thumbs: patch.thumbs }) : null;
     const keptPhotos = ph ? ph.photos : l.photos;
     if (ph) dropPhotos((l.photos || []).filter((x) => keptPhotos.indexOf(x) < 0));
     pushPriceHistory(l, merged.price);
@@ -1769,7 +1855,7 @@ async function handleApi(req, res, urlPath) {
         }
         { const tc = tapuConflict(Object.assign({}, merged, { id: l.id, ownerId: l.ownerId }));
           if (tc.ids.length) merged.dupOf = tc.ids; else delete merged.dupOf; }
-        const aph = Array.isArray(patch.photos) ? persistPhotos(l.id, patch.photos, { ownerId: l.ownerId }) : null;
+        const aph = Array.isArray(patch.photos) ? persistPhotos(l.id, patch.photos, { ownerId: l.ownerId, thumbs: patch.thumbs }) : null;
         const keptPhotos = aph ? aph.photos : l.photos;
         if (aph) dropPhotos((l.photos || []).filter((x) => keptPhotos.indexOf(x) < 0));
         editPhotoResult = aph;
@@ -2216,6 +2302,32 @@ function pickEncoding(req) {
 function encodeBuffer(buf, enc, cb) {
   if (enc === "br") return zlib.brotliCompress(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: buf.length } }, cb);
   return zlib.gzip(buf, cb);
+}
+// GET /api/listings: pub() eşlemeli yanıt ilan/üye kaydı değişmedikçe bir kez üretilir ve sıkıştırılır (LIST_VER, en çok 60 sn:
+// görüntülenme sayacı gibi bellekte değişen alanlar da sonunda yansısın). ETag + 304: tarayıcı değişmediyse gövde indirmez.
+let LIST_CACHE = null;
+function listCacheEntry() {
+  const now = Date.now();
+  if (LIST_CACHE && LIST_CACHE.ver === LIST_VER && now - LIST_CACHE.at < 60 * 1000) return LIST_CACHE;
+  const body = Buffer.from(JSON.stringify({ listings: LISTINGS.filter((l) => l.status === "active").map(pub) }), "utf8");
+  LIST_CACHE = { ver: LIST_VER, at: now, body, etag: 'W/"' + crypto.createHash("sha1").update(body).digest("base64url").slice(0, 22) + '"', enc: {} };
+  return LIST_CACHE;
+}
+function sendListCached(req, res) {
+  const c = listCacheEntry();
+  const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff", ETag: c.etag, Vary: "Accept-Encoding" };
+  if (req.headers["if-none-match"] === c.etag) { delete headers["Content-Type"]; res.writeHead(304, headers); return res.end(); }
+  const enc = pickEncoding(req);
+  if (!enc) { res.writeHead(200, headers); return res.end(c.body); }
+  if (!c.enc[enc]) {                                   // sıkıştırma bir kez, aynı anda gelen istekler aynı sözü bekler
+    c.enc[enc] = new Promise((resolve) => encodeBuffer(c.body, enc, (e, out) => resolve(e ? null : out)));
+  }
+  c.enc[enc].then((out) => {
+    if (!out) { res.writeHead(200, headers); return res.end(c.body); }
+    headers["Content-Encoding"] = enc;
+    res.writeHead(200, headers);
+    res.end(out);
+  });
 }
 function sendBody(req, res, headers, body) {
   const buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body), "utf8");
@@ -2969,12 +3081,17 @@ const server = http.createServer((req, res) => {
       if (!/^[\w.-]+$/.test(name) || name.indexOf("..") >= 0) {
         res.writeHead(400); return res.end("Bad request");
       }
-      const f = path.join(UPLOAD_DIR, name);
+      let f = path.join(UPLOAD_DIR, name), fname = name;
+      // Küçük görsel (<ad>.t.<uzantı>) yoksa (eski fotoğraflar) özgün fotoğraf verilir: kart bozulmaz.
+      if ((!fs.existsSync(f) || !fs.statSync(f).isFile()) && /\.t\.(webp|jpg|png)$/.test(name)) {
+        fname = name.replace(/\.t\.(webp|jpg|png)$/, ".$1");
+        f = path.join(UPLOAD_DIR, fname);
+      }
       if (!fs.existsSync(f) || !fs.statSync(f).isFile()) {
         res.writeHead(404); return res.end("404");
       }
       res.writeHead(200, {
-        "Content-Type": MIME[path.extname(name).toLowerCase()] || "application/octet-stream",
+        "Content-Type": MIME[path.extname(fname).toLowerCase()] || "application/octet-stream",
         "Cache-Control": "public, max-age=31536000, immutable",
         "X-Content-Type-Options": "nosniff",
       });

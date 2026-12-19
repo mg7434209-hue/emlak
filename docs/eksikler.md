@@ -127,6 +127,9 @@ E1, E2 ve H başlığı kullanıcı yanıtını bekler.
   konacak, üstü ücretli olacak (adet ve fiyat işletmeden gelecek; gelmeden rakam YAZILMAZ).
 - Ölçülen darboğazlar (ayarlardan): üye başına fotoğraf kotası 40 MB (12 fotoğraflı ~10 ilan), site toplamı 2 GB (Volume 5 GB),
   ilan hız sınırı IP başına 10/saat, kartlar tam boy fotoğrafı yükler (küçük görsel yok), `/api/listings` tüm ilanları tek yanıtta verir.
+- YAPILDI (19 Ara 2026, A): küçük görsel, üye türüne göre kota (300 MB / site 4 GB), üye bazlı ilan hız sınırı, ilan adedi sınırı MEKANİZMASI (rakam yok, hepsi `null`),
+  liste ucu önbellek + ETag + brotli, ölçüm betiği ve rapor (`docs/olcek.md`). KALAN: ana sayfa/kategori sayfalarının istek başına üretimi (10.000 ilanda 0,3–1,7 sn),
+  liste ucunun sunucu taraflı süzme + sayfalamaya geçişi (~5.000 ilan), `userType` doğrulaması (şu an kayıtta beyan).
 - Önerilen sıra: (A) küçük görsel + üye türüne göre kota + üye bazlı hız sınırı + liste ucunun hafifletilmesi · (B) emlak ofisleri için
   karşılama sayfası ve davet metinleri (ticari ileti/İYS kuralı teyit edilmeden toplu SMS/e-posta YOK) · (C) yönetimde günlük özet ·
   (D) reklam hazırlığı (ölçüm çerez/KVKK kararı gerektirir). Başkası adına hesap/ilan AÇILMAZ: yayın yalnız üyenin kendi EİDS doğrulamasıyla.

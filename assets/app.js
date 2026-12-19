@@ -77,7 +77,8 @@
     if (p) {
       // Boyut/kırpma CSS'ten gelir: kartta .card .thumb img (cover),
       // detay galerisinde .gallery img (contain) — satır içi stil YAZMA.
-      return `<img src="${p}" alt="${esc(l.title)}" loading="lazy">`;
+      // Kartlarda KÜÇÜK görsel (EMLAK.thumbOf); detay galerisi (big) tam fotoğrafı yükler.
+      return `<img src="${big ? p : EMLAK.thumbOf(p)}" alt="${esc(l.title)}" loading="lazy">`;
     }
     return thumbSVG(l, big);
   }
@@ -677,7 +678,22 @@
   }
   const dataUrlKB = (u) => Math.round((u.length - (u.indexOf(",") + 1)) * 0.75 / 1024);
 
+  // Küçük görsel (kart/liste): aynı tuvalden, config.upload.thumb ölçüsünde, fotoğrafla AYNI biçimde (sunucu uzantıyı eşler).
+  function makeThumb(src, mime) {
+    const T = UPC.thumb || {};
+    try {
+      const w = Math.min(src.width, T.width || 480);
+      const cv = document.createElement("canvas");
+      cv.width = Math.max(1, Math.round(w)); cv.height = Math.max(1, Math.round(src.height * (cv.width / src.width)));
+      cv.getContext("2d").drawImage(src, 0, 0, cv.width, cv.height);
+      let q = T.quality || 0.78, out = cv.toDataURL(mime, q);
+      while (dataUrlKB(out) > (T.targetKB || 35) && q > (T.minQuality || 0.4)) { q = Math.max(T.minQuality || 0.4, q - 0.1); out = cv.toDataURL(mime, q); }
+      return out.indexOf("data:" + mime) === 0 && dataUrlKB(out) <= (T.maxStoredKB || 120) ? out : null;
+    } catch (e) { return null; }
+  }
+
   // Fotoğrafı küçültüp base64'e çevirir; çözülemezse null döner (çağıran uyarır).
+  // Küçük görsel D.thumbs'a kaydedilir (yoksa kartlar özgün fotoğrafı gösterir; yükleme yine başarılıdır).
   // DEPOLAMA KONTROLÜ: hedef boyuta (config.upload.targetKB) inene kadar önce
   // kalite, sonra çözünürlük düşürülür — sunucuya devasa dosya gitmez.
   async function resizePhoto(file, maxW) {
@@ -704,7 +720,9 @@
         if (dataUrlKB(out) <= targetKB || width <= 900) break;
         width = Math.round(width * 0.8); // hâlâ büyükse çözünürlüğü düşür
       }
+      const th = makeThumb(src, mime);
       if (src.close) src.close(); // ImageBitmap belleğini bırak
+      if (th && out) D.thumbs.set(out, th);
       return out;
     } catch (e) {
       if (src.close) src.close();
@@ -889,7 +907,7 @@
     }
     function renderPhotos() {
       $("#ePhotos").innerHTML = photos.map((p, i) =>
-        `<span style="position:relative;display:inline-block"><img src="${safePhoto(p)}" alt="Fotoğraf ${i + 1}" style="width:110px;height:78px;object-fit:cover;border-radius:8px;border:1px solid var(--border)">
+        `<span style="position:relative;display:inline-block"><img src="${EMLAK.thumbOf(safePhoto(p))}" alt="Fotoğraf ${i + 1}" style="width:110px;height:78px;object-fit:cover;border-radius:8px;border:1px solid var(--border)">
          <button type="button" data-rm="${i}" aria-label="Fotoğrafı kaldır" style="position:absolute;top:-6px;right:-6px;background:var(--over);color:#fff;border:none;border-radius:999px;width:22px;height:22px;line-height:1">✕</button></span>`).join("") ||
         '<small style="color:var(--muted)">Fotoğraf yok — ilan kartında otomatik görsel kullanılır.</small>';
       $$("#ePhotos [data-rm]").forEach((b) => b.addEventListener("click", () => {
@@ -956,7 +974,7 @@
       const patch = {
         title: val("eTitle"), category: $("#eCat").value,
         price: +val("ePrice") || 0, city: $("#eCity").value, district: $("#eDistrict").value,
-        desc: val("eDesc"), photos: photos.slice(),
+        desc: val("eDesc"), photos: photos.slice(), thumbs: D.thumbs.of(photos),
         seller: { name: val("eSellerName") || "Sahibinden", type: $("#eSellerType").value,
           license: $("#eSellerType").value === "ofis" ? val("eLicense").replace(/\D/g, "") || undefined : undefined },
         phone: val("ePhone") ? normPhone(val("ePhone")) : null,

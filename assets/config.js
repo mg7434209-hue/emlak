@@ -92,6 +92,11 @@ EMLAK.kindIcon = function (kind) {
   };
   return m[kind] || "tag";
 };
+// Küçük görsel adresi: `u/<ad>.<uzantı>` → `u/<ad>.t.<uzantı>` (sunucu eski fotoğraflarda özgününü verir). Diğer yollar aynen kalır.
+EMLAK.thumbOf = function (p) {
+  var m = /^(u\/[\w.-]+?)\.(webp|jpg|png)$/.exec(typeof p === "string" ? p : "");
+  return m && !/\.t$/.test(m[1]) ? m[1] + ".t." + m[2] : p;
+};
 EMLAK.config = {
   brand: {
     name: "İlan AI",
@@ -1231,12 +1236,37 @@ EMLAK.config = {
     maxStoredKB: 900,       // sunucunun kabul ettiği fotoğraf başına üst sınır
     accept: ["image/jpeg", "image/png", "image/webp", "image/bmp", "image/x-ms-bmp"],
     acceptLabel: "JPG · PNG · WEBP · BMP",
+    // KÜÇÜK GÖRSEL (kart/liste): tarayıcı yükleme anında ikinci, küçük bir kopya üretir; sunucu `u/<ad>.<uzantı>` yanına
+    // `u/<ad>.t.<uzantı>` olarak yazar (yol fotoğraf yolundan TÜRETİLİR, ilan verisi değişmez). Eski fotoğrafların küçüğü
+    // yoktur: sunucu o adreste özgün fotoğrafı verir. Detay galerisi, OG görseli, site haritası ve JSON-LD TAM fotoğrafı kullanır.
+    thumb: {
+      width: 480,           // küçük görselin en fazla genişliği (px)
+      targetKB: 35,         // hedef boyut
+      quality: 0.78,        // başlangıç kalitesi
+      minQuality: 0.4,      // hedefe inmek için düşülebilecek en düşük kalite
+      maxStoredKB: 120,     // sunucunun kabul ettiği küçük görsel üst sınırı
+    },
     quota: {
-      perListingMB: 6,      // tek ilanın tüm fotoğrafları (12 × ~320 KB + pay)
-      perUserMB: 40,        // bir üyenin tüm ilanları toplamı
-      totalGB: 2,           // sitenin tamamı (disk/Volume koruması)
+      perListingMB: 6,      // tek ilanın tüm fotoğrafları (12 × (~320 KB + küçük görsel) + pay)
+      perUserMB: 40,        // bireysel bir üyenin tüm ilanları toplamı (hesap türü aşağıda ezmediyse)
+      perUserMBByType: { emlak_isletmesi: 300, galeri: 300 },   // hesap türüne göre (işletme onayı 19 Ara 2026)
+      totalGB: 4,           // sitenin tamamı (disk/Volume koruması; Volume 5 GB, pay bırakılır)
       warnPct: 80,          // panelde uyarı eşiği (%)
     },
+  },
+
+  // ── Üye bazlı sınırlar (server.js okur) ─────────────────────────────────
+  // postsPerHour: bir ÜYENİN saatte gönderebileceği yeni ilan sayısı (hesap türüne göre). postsPerHourIp: aynı IP'den tüm
+  // üyelerin toplamı için gevşek tavan (kötüye kullanım koruması; bir ofis tek IP'den çalışabilir).
+  // activeListings: hesap başına ÜCRETSİZ yayındaki ilan adedi. null = sınırsız. Sayı yazılınca sunucu o sayıyı aşan yeni
+  // ilanı reddeder, Hesabım "N / sınır" gösterir. Rakam ve ücret işletmeden gelmeden DOLDURULMAZ; metinlere fiyat YAZILMAZ.
+  // maxListings / maxMembers: sunucunun toplam kayıt tavanı (JSON dosya deposunun makul sınırı; docs/olcek.md).
+  limits: {
+    postsPerHour: { bireysel: 10, emlak_isletmesi: 40, galeri: 40 },
+    postsPerHourIp: 120,
+    activeListings: { bireysel: null, emlak_isletmesi: null, galeri: null },
+    maxListings: 10000,
+    maxMembers: 5000,
   },
 
   // ── AI İlan Stüdyosu (ilan-ver.html · assets/studio.js · ai-studio.js) ──

@@ -31,9 +31,10 @@
     return /^(data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+|assets\/img\/[\w./-]+|u\/[\w.-]+)$/.test(value) ? value : "";
   }
 
-  function thumb(l) {
+  // big=true (vitrin büyük kartı) tam fotoğrafı, kartlar KÜÇÜK görseli yükler (EMLAK.thumbOf).
+  function thumb(l, big) {
     const photo = safePhoto(l && l.photos && l.photos[0]);
-    if (photo) return '<img src="' + photo + '" alt="' + esc(l.title) + '" loading="lazy">';
+    if (photo) return '<img src="' + (big ? photo : EMLAK.thumbOf(photo)) + '" alt="' + esc(l.title) + '" loading="lazy">';
     // Yer tutucu: düz lacivert zemin + tür çizgi ikonu (app.js thumbSVG ile aynı)
     const gp = EMLAK.ICONS[EMLAK.kindIcon(l.kind)] || EMLAK.ICONS.tag;
     const seed = String(l.id || "home").split("").reduce((total, c) => total + c.charCodeAt(0), 0);
@@ -207,7 +208,7 @@
     const l = pool[0];
     const meta = (l.segment === "vasita" ? [l.year, l.km ? fmt(l.km) + " km" : ""] : [l.rooms, l.m2 ? fmt(l.m2) + " m²" : ""]).filter(Boolean).join(" · ");
     root.innerHTML = '<div class="h-feat">' +
-      '<div class="h-feat-media">' + thumb(l) + '<span class="h-feat-tag">' + (l.vitrinHome ? "Vitrin ilanı" : "Yeni ilan") + '</span></div>' +
+      '<div class="h-feat-media">' + thumb(l, true) + '<span class="h-feat-tag">' + (l.vitrinHome ? "Vitrin ilanı" : "Yeni ilan") + '</span></div>' +
       '<div class="h-feat-body"><div class="h-feat-title">' + esc(l.title || "İlan") + '</div>' +
       '<div class="h-feat-loc">' + EMLAK.icon("pin") + ' ' + esc([l.city, l.district].filter(Boolean).join(", ") || "Konum belirtilmemiş") + '</div>' +
       '<div class="h-feat-row"><span class="h-feat-price">' + priceText(l) + '</span><span class="h-feat-meta">' + esc(meta) + '</span></div></div>' +

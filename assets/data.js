@@ -261,12 +261,16 @@
     const r = await fetch("api/report", { method: "POST", headers, body: JSON.stringify(payload) });
     return r.json();
   }
+  // Yükleme anında üretilen küçük görseller: fotoğraf (data:) → küçük görsel (data:). Sayfa belleğinde tutulur, sunucuya
+  // `thumbs` dizisi olarak (photos ile aynı sırada; küçük görseli olmayan/kaydedilmiş fotoğraf için null) gider.
+  const THUMBS = new Map();
+  const thumbsOf = (photos) => (Array.isArray(photos) ? photos : []).map((p) => (typeof p === "string" && THUMBS.get(p)) || null);
   async function submit(l, adminToken) {
     const headers = { "Content-Type": "application/json" };
     if (adminToken) headers["X-Admin-Token"] = adminToken;
     const t = auth.token();
     if (t) headers["X-User-Token"] = t;
-    const r = await fetch("api/listings", { method: "POST", headers, body: JSON.stringify(l) });
+    const r = await fetch("api/listings", { method: "POST", headers, body: JSON.stringify(Object.assign({}, l, { thumbs: thumbsOf(l.photos) })) });
     return r.json();
   }
 
@@ -352,6 +356,7 @@
     sendMessage,
     report,
     hasServer: () => remote !== null,
+    thumbs: { set: (photo, thumb) => THUMBS.set(photo, thumb), of: thumbsOf },
     all: () => {
       const base = remote || REAL;
       const seen = new Set(base.map((l) => l.id));

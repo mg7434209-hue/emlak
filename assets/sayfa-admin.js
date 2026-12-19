@@ -66,10 +66,10 @@
       fill.style.background = pct >= 95 ? "var(--over)" : pct >= (st.warnPct || 80) ? "var(--accent)" : "var(--deal)";
       $("#storageTxt").textContent =
         `${mb(st.usedBytes)} / ${mb(st.siteQuotaBytes)} kullanıldı (%${pct}) · ${st.files} dosya · ` +
-        `üye başına ${mb(st.userQuotaBytes)}, ilan başına ${mb(st.listingQuotaBytes)} sınır`;
+        `üye başına ${Object.keys(st.userQuotaByType || {}).length ? Object.keys(st.userQuotaByType).map((k) => ({ bireysel: "bireysel", emlak_isletmesi: "emlak işletmesi", galeri: "galeri" }[k] || k) + " " + mb(st.userQuotaByType[k])).join(" · ") : mb(st.userQuotaBytes)}, ilan başına ${mb(st.listingQuotaBytes)} sınır`;
       $("#storageTop").innerHTML = (st.topUsers || []).length
         ? "<b>En çok yer kaplayanlar:</b> " + st.topUsers.slice(0, 5).map((u) =>
-            `${esc(u.name || u.uid)} — ${mb(u.bytes)} (${u.listings} ilan)`).join(" · ")
+            `${esc(u.name || u.uid)} — ${mb(u.bytes)}${u.quotaBytes ? " / " + mb(u.quotaBytes) : ""} (${u.listings} ilan)`).join(" · ")
         : "";
       const warn = $("#storageWarn");
       if (warn) {

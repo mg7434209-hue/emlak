@@ -59,8 +59,14 @@ Sahibinden mantığı: **ilan vermek üyelik ister** (yönetici oturumu hariç).
   ("pending") ile yüklenir. Yönetici `approve` HER ZAMAN 403 (`eidsOnly`); "Yayından Kaldır" (`reject`)
   geri çeker (`rejected` = "Yayında Değil"). `adminAutoPublish` artık okunmaz. Yedekten yükleme mevcut
   ilanları önce `DATA_DIR/backups/` altına yedekler; yedekten gelen ilan geçerli EİDS onayı yoksa `pending` olur.
-- HIZ SINIRI (bellek içi, IP başına): ilan 10/saat, mesaj 10/saat, kayıt 5/saat,
-  giriş 10/15 dk. Admin token'ı ilan sınırını atlar; mesajda bal küpü alanı var.
+- HIZ SINIRI (bellek içi, IP başına): mesaj 10/saat, kayıt 5/saat, giriş 10/15 dk.
+  YENİ İLAN ÜYE BAŞINADIR (19 Ara 2026; `config.limits.postsPerHour`: bireysel 10 · emlak işletmesi/galeri 40 saatte) + IP için gevşek tavan (`postsPerHourIp`, 120):
+  tek IP'den çalışan ofis kendi üyeleri yüzünden engellenmez. 429 mesajı beklenecek süreyi (kayan pencereden hesaplanır) ve config'teki sayıyı söyler.
+  HESAP BAŞINA İLAN ADEDİ SINIRI (`config.limits.activeListings`, tür başına; `null` = sınırsız, şimdilik hepsi null): sayı konursa sunucu reddedilmemiş ilan sayısı
+  sınıra ulaşan hesabın yeni ilanını 403 `limitReached` ile reddeder (mesajda fiyat/ücret sözü YOK); `/api/my/listings` → `quota: {count, limit}`, Hesabım "İlan Hakkı N / sınır"
+  kutusunu yalnız sınır varken gösterir. Toplam tavanlar `limits.maxListings` (10.000) / `maxMembers` (5.000). Testte `EMLAK_TEST_LIMITS` (JSON) config üzerine biner — CANLIDA TANIMLAMA.
+  `GET /api/listings` yanıtı ilan/üye kaydı yazıldıkça (`LIST_VER`) ve en çok 60 sn sonra yenilenen önbellekten gelir (ETag/304, brotli/gzip); `pub()` çıktısı değişen
+  her yol `saveListings`/`saveUsers` çağırdığı için önbellek kendiliğinden düşer — bellekte değişip kaydedilmeyen yeni bir alan eklersen o yolda da `LIST_VER++` yap. Admin token'ı ilan sınırını atlar; mesajda bal küpü alanı var.
 - FOTOĞRAF: istemci base64 gönderir, sunucu `DATA_DIR/uploads` altına dosya
   yazar ve ilanda `u/<dosya>` tutar; `/u/<dosya>` uzun önbellekle servis edilir.
   İlan silinince/fotoğraf çıkarılınca dosya da silinir. Fotoğrafı ASLA

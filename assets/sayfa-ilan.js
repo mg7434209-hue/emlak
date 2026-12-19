@@ -192,7 +192,7 @@
         <div class="detail-main">
           <h1 class="detail-title">${esc(l.title)}</h1>
           <div class="gallery" id="galleryMain">${thumbHTML(l, true)}</div>
-          ${(l.photos || []).length > 1 ? `<div class="photo-strip">${l.photos.map((p, i) => `<img src="${safePhoto(p)}" data-photo="${i}" alt="Fotoğraf ${i + 1}" class="${i === 0 ? "sel" : ""}">`).join("")}</div>` : ""}
+          ${(l.photos || []).length > 1 ? `<div class="photo-strip">${l.photos.map((p, i) => `<img src="${EMLAK.thumbOf(safePhoto(p))}" data-photo="${i}" alt="Fotoğraf ${i + 1}" class="${i === 0 ? "sel" : ""}">`).join("")}</div>` : ""}
           <div class="detail-card">
             <h2>Açıklama</h2>
             <p class="desc-text">${esc(desc)}</p>

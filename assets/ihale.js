@@ -64,7 +64,7 @@
     const target = a.phase === "scheduled" ? a.startsAt : a.endsAt;
     const photo = safePhoto(a.photo);
     return '<a class="auc-card" href="ihale.html?id=' + encodeURIComponent(a.aid) + '">' +
-      '<div class="auc-media">' + (photo ? '<img src="' + photo + '" alt="' + esc(a.title) + '" loading="lazy">' : '<div class="auc-noimg">' + EMLAK.icon("gavel") + '</div>') +
+      '<div class="auc-media">' + (photo ? '<img src="' + EMLAK.thumbOf(photo) + '" alt="' + esc(a.title) + '" loading="lazy">' : '<div class="auc-noimg">' + EMLAK.icon("gavel") + '</div>') +
       '<span class="auc-badge ' + ph[1] + '">' + ph[0] + '</span></div>' +
       '<div class="auc-body"><div class="auc-title">' + esc(a.title) + '</div>' +
       '<div class="auc-loc">' + EMLAK.icon("pin") + ' ' + esc([a.city, a.district].filter(Boolean).join(" / ") || "—") + '</div>' +

@@ -47,7 +47,9 @@ const daire = (over) => Object.assign({
 
 (async () => {
   const srv = spawn("node", ["server.js"], {
-    cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(PORT), DATA_DIR: DATA, ADMIN_PASS, FX_AUTO: "0", EIDS_ALLOW_MOCK_PUBLISH: "1", SMS_TEST_ECHO: "1", EIDS_MODE: "mock", AUCTION_EXT_MIN: "1", AUCTION_MIN_HOURS: "0.01", LISTINGS_PUBLISH_ENABLED: "true" }),
+    cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(PORT), DATA_DIR: DATA, ADMIN_PASS, FX_AUTO: "0", EIDS_ALLOW_MOCK_PUBLISH: "1", SMS_TEST_ECHO: "1", EIDS_MODE: "mock", AUCTION_EXT_MIN: "1", AUCTION_MIN_HOURS: "0.01", LISTINGS_PUBLISH_ENABLED: "true",
+      // üye bazlı sınırlar küçültülür (yalnız test): işletme 5/saat, galeri ilan hakkı 2, IP tavanı 10
+      EMLAK_TEST_LIMITS: JSON.stringify({ postsPerHour: { emlak_isletmesi: 5 }, activeListings: { galeri: 2 }, postsPerHourIp: 10 }) }),
     stdio: ["ignore", "pipe", "pipe"],
   });
   let log = "";
@@ -494,6 +496,135 @@ const daire = (over) => Object.assign({
     assert.strictEqual(u.userType, "emlak_isletmesi"); assert.ok(u.launchNotifyAt); assert.strictEqual(u.phoneVerified, false); assert.strictEqual(u.accountKind, "gercek");
     const txt = JSON.stringify(us); assert.ok(!/scrypt\$|"pass"|eidsKullaniciKodu|vergiNo"/.test(txt), "hassas alan sızdı");
   });
+  // ── Ölçek hazırlığı: küçük görsel, hesap türüne göre kota, üye bazlı hız sınırı, ilan adedi sınırı, liste önbelleği ──
+  const mkType = async (tag, type, ip) => (await post("api/auth/register", { name: "Üye " + tag, email: `${tag}${stamp}@ex.com`, phone: "05321112233", password: "Sifre12345!", consent: true, userType: type }, { "X-Forwarded-For": ip })).j;
+  const imgB64 = (mime, n, size) => `data:image/${mime};base64,` + Buffer.concat([
+    mime === "webp" ? Buffer.concat([Buffer.from("RIFF"), Buffer.from([n, 0, 0, 0]), Buffer.from("WEBP")]) : Buffer.from([0xff, 0xd8, 0xff, n]),
+    Buffer.alloc(size || 40, n)]).toString("base64");
+  const rawGet = (p, headers) => new Promise((ok, no) => { const r = require("http").request({ host: "127.0.0.1", port: PORT, path: p, headers: Object.assign({ "Accept-Encoding": "identity" }, headers) }, (res) => { const cs = []; res.on("data", (c) => cs.push(c)); res.on("end", () => ok({ s: res.statusCode, h: res.headers, body: Buffer.concat(cs) })); }); r.on("error", no); r.end(); });
+  const decode = (d) => Buffer.from(d.slice(d.indexOf(",") + 1), "base64");
+  let tn = 0; const tno = () => String(30000000 + (++tn));
+  const upDir = path.join(DATA, "uploads");
+
+  await t("KÜÇÜK GÖRSEL: fotoğrafın yanına .t. adıyla yazılır, kotaya girer; eski fotoğraf (küçüğü yok) aynı adreste özgünü verir; hatalı küçük görsel yazılmaz", async () => {
+    const T = await mkType("kucuk", "emlak_isletmesi", "5.5.5.1"); const h = { "X-User-Token": T.token };
+    const p1 = imgB64("webp", 1, 3000), t1 = imgB64("webp", 2, 500), p2 = imgB64("webp", 3, 3000), p3 = imgB64("jpeg", 4, 3000), t3 = imgB64("webp", 5, 400), p4 = imgB64("webp", 6, 3000), t4 = imgB64("webp", 7, 200 * 1024), p5 = imgB64("webp", 8, 3000), t5 = "data:image/webp;base64," + Buffer.from("bu webp degil bu webp degil").toString("base64");
+    const before = (await call("api/admin/listings", null, hAdm)).j.storage.usedBytes;
+    const r = await post("api/listings", daire({ details: { tasinmazNo: tno() }, photos: [p1, p2, p3, p4, p5], thumbs: [t1, null, t3, t4, t5] }), h);
+    assert.strictEqual(r.s, 200, JSON.stringify(r.j)); assert.ok(!r.j.photoWarning, "uyarı: " + r.j.photoWarning);
+    const mine = (await call("api/my/listings", {}, h)).j.listings.find((l) => l.id === r.j.id);
+    assert.strictEqual(mine.photos.length, 5);
+    const [a, b, c, d, e] = mine.photos; assert.ok(a.startsWith("u/") && a.endsWith(".webp"));
+    const tp = (x) => x.replace(/\.(webp|jpg)$/, ".t.$1");
+    const g = await rawGet("/" + tp(a)); assert.strictEqual(g.s, 200); assert.strictEqual(g.h["content-type"], "image/webp"); assert.ok(g.body.equals(decode(t1)), "küçük görsel içeriği");
+    assert.ok(fs.existsSync(path.join(upDir, tp(a).slice(2))), "küçük görsel diske yazılmadı");
+    const fb = await rawGet("/" + tp(b)); assert.strictEqual(fb.s, 200, "küçüğü olmayan fotoğraf 404"); assert.ok(fb.body.equals(decode(p2)), "yedek: özgün fotoğraf verilmeli");
+    assert.ok(!fs.existsSync(path.join(upDir, tp(b).slice(2))));
+    assert.ok(!fs.existsSync(path.join(upDir, tp(c).slice(2))), "tür uyuşmayan (jpeg foto + webp küçük) yazıldı");
+    assert.ok(!fs.existsSync(path.join(upDir, tp(d).slice(2))), "sınırı aşan küçük görsel yazıldı");
+    assert.ok(!fs.existsSync(path.join(upDir, tp(e).slice(2))), "başlığı webp olmayan küçük görsel yazıldı");
+    assert.strictEqual((await rawGet("/u/yok-ilan.t.webp")).s, 404);
+    // defter: yalnız bir küçük görsel + 5 fotoğraf
+    const after = (await call("api/admin/listings", null, hAdm)).j.storage.usedBytes;
+    const photosTotal = [p1, p2, p3, p4, p5].reduce((x, y) => x + decode(y).length, 0);
+    assert.strictEqual(after - before, photosTotal + decode(t1).length, "boyut defteri küçük görseli saymıyor");
+    // küçük görsel dosyası fotoğraf yolu olarak gösterilemez
+    const ed = await post("api/my/action", { id: r.j.id, action: "edit", value: { photos: [a, tp(a)] } }, h);
+    assert.strictEqual(ed.s, 200, JSON.stringify(ed.j));
+    const m2 = (await call("api/my/listings", {}, h)).j.listings.find((l) => l.id === r.j.id);
+    assert.deepStrictEqual(m2.photos, [a], "küçük görsel yolu fotoğraf olarak kabul edildi");
+    assert.ok(!fs.existsSync(path.join(upDir, b.slice(2))), "çıkarılan fotoğraf silinmedi");
+    assert.ok(fs.existsSync(path.join(upDir, tp(a).slice(2))), "kalan fotoğrafın küçüğü silindi");
+    // fotoğraf çıkarılınca küçüğü de silinir; ilan silinince ikisi de
+    const p6 = imgB64("webp", 9, 3000), t6 = imgB64("webp", 10, 300);
+    const ed2 = await post("api/my/action", { id: r.j.id, action: "edit", value: { photos: [p6, a], thumbs: [t6, null] } }, h); assert.strictEqual(ed2.s, 200);
+    const m3 = (await call("api/my/listings", {}, h)).j.listings.find((l) => l.id === r.j.id);
+    assert.ok(fs.existsSync(path.join(upDir, tp(m3.photos[0]).slice(2))), "düzenlemede yeni küçük görsel yazılmadı");
+    await post("api/my/action", { id: r.j.id, action: "edit", value: { photos: [m3.photos[0]] } }, h);
+    assert.ok(!fs.existsSync(path.join(upDir, a.slice(2))) && !fs.existsSync(path.join(upDir, tp(a).slice(2))), "çıkarılan fotoğrafın küçüğü kaldı");
+    const keep = m3.photos[0];
+    assert.strictEqual((await post("api/my/action", { id: r.j.id, action: "remove" }, h)).s, 200);
+    assert.ok(!fs.existsSync(path.join(upDir, keep.slice(2))) && !fs.existsSync(path.join(upDir, tp(keep).slice(2))), "ilan silinince fotoğraf/küçük görsel kaldı");
+    assert.strictEqual((await call("api/admin/listings", null, hAdm)).j.storage.usedBytes, before, "silinince defter sıfırlanmadı");
+  });
+
+  await t("YETİM SÜPÜRÜCÜ: açılışta ilana bağlı fotoğraf ve küçüğü kalır, yetim fotoğraf ve yetim küçük görsel (24 saatten eski) silinir, yeni olan korunur", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "emlak-sweep-")); const port = 4400 + Math.floor(Math.random() * 90);
+    fs.mkdirSync(path.join(dir, "uploads"));
+    const old = new Date(Date.now() - 3 * 86400000);
+    const mkf = (n) => { const f = path.join(dir, "uploads", n); fs.writeFileSync(f, "x".repeat(10)); fs.utimesSync(f, old, old); };
+    ["kal.webp", "kal.t.webp", "yetim.webp", "yetim.t.webp"].forEach(mkf);
+    fs.writeFileSync(path.join(dir, "uploads", "yeni.t.webp"), "x");        // 24 saatten yeni: korunur
+    fs.writeFileSync(path.join(dir, "listings.json"), JSON.stringify([{ id: "EASWEEP1", segment: "emlak", category: "satilik", kind: "daire", title: "x", price: 1, district: "Manavgat", city: "Antalya", status: "pending", photos: ["u/kal.webp"] }]));
+    const sv = spawn("node", ["server.js"], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(port), DATA_DIR: dir, ADMIN_PASS, FX_AUTO: "0", EIDS_MODE: "mock" }), stdio: "ignore" });
+    try {
+      let up = false; for (let i = 0; i < 60 && !up; i++) { try { up = (await fetch(`http://localhost:${port}/api/ai/status`)).ok; } catch (e) { await new Promise((r) => setTimeout(r, 250)); } }
+      assert.ok(up, "ikinci sunucu açılmadı");
+      const has = (n) => fs.existsSync(path.join(dir, "uploads", n));
+      assert.ok(has("kal.webp") && has("kal.t.webp"), "ilana bağlı fotoğraf/küçüğü silindi");
+      assert.ok(!has("yetim.webp") && !has("yetim.t.webp"), "yetim dosyalar silinmedi");
+      assert.ok(has("yeni.t.webp"), "yeni dosya silindi");
+    } finally { try { sv.kill(); } catch (e) { /* kapalı */ } fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  await t("KOTA hesap türüne göre: bireysel 40 MB, emlak işletmesi ve galeri 300 MB; yönetim panelinde türler görünür", async () => {
+    const B = await mkType("kotab", "bireysel", "5.5.5.2"), E = await mkType("kotae", "emlak_isletmesi", "5.5.5.3"), G = await mkType("kotag", "galeri", "5.5.5.4");
+    const q = async (u) => (await call("api/my/listings", {}, { "X-User-Token": u.token })).j.storage.quotaBytes;
+    assert.strictEqual(await q(B), 40 * 1048576); assert.strictEqual(await q(E), 300 * 1048576); assert.strictEqual(await q(G), 300 * 1048576);
+    const st = (await call("api/admin/listings", null, hAdm)).j.storage;
+    assert.strictEqual(st.siteQuotaBytes, 4 * 1024 * 1048576);
+    assert.deepStrictEqual(st.userQuotaByType, { bireysel: 40 * 1048576, emlak_isletmesi: 300 * 1048576, galeri: 300 * 1048576 });
+    // üye türü kayıttan sonra üye tarafından değiştirilemez (auth/update userType'ı yok sayar)
+    await post("api/auth/update", { userType: "galeri", name: "Üye kotab" }, { "X-User-Token": B.token });
+    assert.strictEqual(await q(B), 40 * 1048576, "üye türünü kendisi değiştirebildi");
+  });
+
+  await t("HIZ SINIRI üye başına: sınırı dolan üye başka IP'den de engelli, aynı IP'deki başka üye engellenmez; IP için ayrı gevşek tavan; mesaj bekleme süresini söyler", async () => {
+    const R = await mkType("hizr", "emlak_isletmesi", "5.5.6.1"), Bi = await mkType("hizb", "bireysel", "5.5.6.2");
+    const hR = { "X-User-Token": R.token, "X-Forwarded-For": "9.1.1.1" }, hB = { "X-User-Token": Bi.token, "X-Forwarded-For": "9.1.1.1" };
+    for (let i = 0; i < 5; i++) assert.strictEqual((await post("api/listings", daire({ details: { tasinmazNo: tno() } }), hR)).s, 200, "ilan " + (i + 1));
+    const over = await post("api/listings", daire({ details: { tasinmazNo: tno() } }), hR);
+    assert.strictEqual(over.s, 429); assert.ok(/dakika|saat/.test(over.j.error) && /5/.test(over.j.error), over.j.error);
+    assert.strictEqual((await post("api/listings", daire({ details: { tasinmazNo: tno() } }), Object.assign({}, hR, { "X-Forwarded-For": "9.2.2.2" }))).s, 429, "üye başka IP'den sınırı aştı");
+    for (let i = 0; i < 5; i++) assert.strictEqual((await post("api/listings", daire({ details: { tasinmazNo: tno() } }), hB)).s, 200, "aynı IP'deki başka üye engellendi " + i);
+    const ipCap = await post("api/listings", daire({ details: { tasinmazNo: tno() } }), hB);   // 11. istek: IP tavanı (test: 10)
+    assert.strictEqual(ipCap.s, 429); assert.ok(/bağlantıdan/.test(ipCap.j.error), ipCap.j.error);
+    assert.strictEqual((await post("api/listings", daire({ details: { tasinmazNo: tno() } }), Object.assign({}, hB, { "X-Forwarded-For": "9.3.3.3" }))).s, 200, "başka IP'den bireysel üye engellendi");
+  });
+
+  await t("İLAN ADEDİ SINIRI: config'te null = sınırsız; sayı konunca aşan ilan 403 + açık mesaj (fiyat/ücret sözü yok); Hesabım adedi/sınırı görür; silince yer açılır", async () => {
+    const G = await mkType("sinir", "galeri", "5.5.7.1"), Bi = await mkType("sinirb", "bireysel", "5.5.7.2");
+    const hG = { "X-User-Token": G.token, "X-Forwarded-For": "9.4.4.4" };
+    const ids = [];
+    for (let i = 0; i < 2; i++) { const r = await post("api/listings", daire({ details: { tasinmazNo: tno() } }), hG); assert.strictEqual(r.s, 200); ids.push(r.j.id); }
+    const r3 = await post("api/listings", daire({ details: { tasinmazNo: tno() } }), hG);
+    assert.strictEqual(r3.s, 403, JSON.stringify(r3.j)); assert.strictEqual(r3.j.limitReached, true);
+    assert.ok(/2/.test(r3.j.error) && !/ücret|₺|TL|fiyat/i.test(r3.j.error), "mesaj: " + r3.j.error);
+    const my = (await call("api/my/listings", {}, hG)).j; assert.deepStrictEqual(my.quota, { count: 2, limit: 2 });
+    assert.strictEqual((await post("api/my/action", { id: ids[0], action: "remove" }, hG)).s, 200);
+    assert.strictEqual((await post("api/listings", daire({ details: { tasinmazNo: tno() } }), hG)).s, 200, "silinen ilanın yeri açılmadı");
+    const mb = (await call("api/my/listings", {}, { "X-User-Token": Bi.token })).j; assert.strictEqual(mb.quota.limit, null, "sınırsız türde limit null olmalı");
+  });
+
+  await t("GET /api/listings: ETag + 304 + sıkıştırma; ilan yayına girince ve satıcı gizliliği değişince önbellek yenilenir (eski ETag 200 döner)", async () => {
+    const E = await mkType("liste", "emlak_isletmesi", "5.5.8.1"); const h = { "X-User-Token": E.token, "X-Forwarded-For": "9.5.5.5" };
+    const r0 = await rawGet("/api/listings"); assert.strictEqual(r0.s, 200); assert.ok(r0.h.etag, "ETag yok");
+    const n0 = await rawGet("/api/listings", { "If-None-Match": r0.h.etag }); assert.strictEqual(n0.s, 304);
+    const gz = await rawGet("/api/listings", { "Accept-Encoding": "gzip" }); assert.strictEqual(gz.h["content-encoding"], "gzip");
+    assert.strictEqual(require("zlib").gunzipSync(gz.body).toString(), r0.body.toString(), "gzip gövdesi ham gövdeyle aynı değil");
+    const br = await rawGet("/api/listings", { "Accept-Encoding": "br, gzip" }); assert.strictEqual(br.h["content-encoding"], "br");
+    assert.strictEqual(require("zlib").brotliDecompressSync(br.body).toString(), r0.body.toString());
+    const mk = await post("api/listings", daire({ title: "Önbellek deneme dairesi", seller: { name: "Önbellekli Satıcı", type: "sahibinden" }, details: { tasinmazNo: tno() } }), h); assert.strictEqual(mk.s, 200);
+    await yayinla(mk.j.id, h);
+    const r1 = await rawGet("/api/listings", { "If-None-Match": r0.h.etag }); assert.strictEqual(r1.s, 200, "yayına giren ilan listeye yansımadı (önbellek bayat)");
+    const l1 = JSON.parse(r1.body).listings.find((x) => x.id === mk.j.id); assert.ok(l1, "ilan listede yok"); assert.strictEqual(l1.seller.name, "Önbellekli Satıcı");
+    assert.ok(!r1.body.toString().includes('"eidsCheck"') && !r1.body.toString().includes('"vitrinReq"'), "iç alanlar listeye sızdı");
+    await post("api/auth/update", { privacy: { hideName: true } }, h);
+    const r2 = await rawGet("/api/listings", { "If-None-Match": r1.h.etag }); assert.strictEqual(r2.s, 200, "gizlilik değişikliği listeye yansımadı");
+    const l2 = JSON.parse(r2.body).listings.find((x) => x.id === mk.j.id); assert.notStrictEqual(l2.seller.name, "Önbellekli Satıcı", "gizlenen ad listede");
+    assert.ok(!r2.body.toString().includes("Önbellekli Satıcı"), "gizlenen ad başka alanda sızdı");
+  });
+
   await t("yetkisiz yönetici uçları kapalı", async () => {
     assert.strictEqual((await call("api/admin/listings")).s, 401);
     assert.strictEqual((await call("api/admin/users", {}, hS)).s, 401);

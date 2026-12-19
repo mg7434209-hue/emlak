@@ -244,9 +244,10 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
 
 ## Ayrıntılı belgeler
 - EİDS, SMS-OTP, yayın kuralı, ENV listesi: @docs/eids.md (kurulum sözleşmesi: `docs/eids-sozlesme.md`)
-- İlan verme, türe özel alanlar, fotoğraf kotası, AI İlan Stüdyosu: @docs/ilan-verme.md
+- İlan verme, türe özel alanlar, fotoğraf kotası (hesap türüne göre) ve KÜÇÜK GÖRSEL (`u/<ad>.t.<ux>`, kartlar `EMLAK.thumbOf` kullanır), AI İlan Stüdyosu: @docs/ilan-verme.md
 - Üyelik, mesajlaşma, şikayet, satıcı gizliliği, yönetim paneli, künye, üye çağrısı bandı, e-posta: @docs/uyelik-yonetim.md
 - SEO/AEO, kategori rotaları, `build-seo.js`: @docs/seo-aeo.md
 - İhale: @docs/ihale.md
 - Vitrin (öne çıkarma paketleri: Ana Sayfa Vitrini, Üst Sıra; tanıtım döneminde ücretsiz, fiyat yazılmaz): docs/uyelik-yonetim.md "VİTRİN"
+- Ölçek ölçümü ve JSON deposunun sınırları (`tools/olcek-olcum.js`, ilan hız sınırı üye başına, `config.limits`, `GET /api/listings` önbelleği): @docs/olcek.md
 - Açık işler listesi: `docs/eksikler.md`
