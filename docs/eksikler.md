@@ -120,3 +120,11 @@ Yap: işlenen veri, amaç, saklama süresi, aktarım bölümlerine ekle. Saklama
 
 A1 → A2 → A3 → B1–B4 → C1+C2 → E3 → D3 → D1+D2 → F1 → F2 → F3 → F5 → F4 → G1.
 E1, E2 ve H başlığı kullanıcı yanıtını bekler.
+
+## 11. Emlakçı daveti ve büyüme hazırlığı (19 Ara 2026, işletme isteği; PLAN, henüz yapılmadı)
+- DAVET DIŞI: Manavgat'taki "Trend Emlak" davet edilmez; adı sitede, davet metinlerinde ve reklamlarda KULLANILMAZ (işletme kararı).
+- Ölçülen darboğazlar (ayarlardan): üye başına fotoğraf kotası 40 MB (12 fotoğraflı ~10 ilan), site toplamı 2 GB (Volume 5 GB),
+  ilan hız sınırı IP başına 10/saat, kartlar tam boy fotoğrafı yükler (küçük görsel yok), `/api/listings` tüm ilanları tek yanıtta verir.
+- Önerilen sıra: (A) küçük görsel + üye türüne göre kota + üye bazlı hız sınırı + liste ucunun hafifletilmesi · (B) emlak ofisleri için
+  karşılama sayfası ve davet metinleri (ticari ileti/İYS kuralı teyit edilmeden toplu SMS/e-posta YOK) · (C) yönetimde günlük özet ·
+  (D) reklam hazırlığı (ölçüm çerez/KVKK kararı gerektirir). Başkası adına hesap/ilan AÇILMAZ: yayın yalnız üyenin kendi EİDS doğrulamasıyla.
