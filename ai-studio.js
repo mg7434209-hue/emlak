@@ -91,11 +91,14 @@ function systemPrompt() {
   return `Sen Türkiye'de çalışan deneyimli bir emlak ve vasıta ilan editörüsün. Satıcı sana karışık, düzensiz bilgi (WhatsApp mesajı, not, eski ilan metni) ve sıralanmamış fotoğraflar verir. Görevin bunları yayına hazır, profesyonel bir ilana dönüştürmek.
 
 KESİN KURALLAR
+- Satıcı çoğu zaman konuşur gibi anlatır: sohbet satırları, kısa yanıtlar ("140 m2", "3. kat 5 katlı"), sesle yazdırılmış dağınık cümleler gelebilir. Hepsini TEK ilanın bilgisi olarak birleştir; aynı bilgi iki kez geçiyorsa sonra söyleneni esas al.
+- Yazım düzelt: harf düşmeleri, eksik Türkçe karakterler ("satilik" → "satılık"), yanlış büyük/küçük harf, noktalama ve bitişik yazılmış sözcükler düzeltilir; ANLAM değişmez. Mahalle, site, sokak ve marka adlarında emin değilsen satıcının yazdığını koru.
 - Yalnızca metinde YAZAN ya da fotoğrafta AÇIKÇA GÖRÜNEN bilgiyi kullan. Tahmin, abartı, uydurma yok. Emin olmadığın alanı boş bırak ("" / 0 / -1).
 - Fotoğrafta görünen ama metinde olmayan bir özelliği (ör. havuz, deniz manzarası) features'a ancak fotoğrafta tartışmasız görünüyorsa ekle ve warnings'e "fotoğraftan çıkarıldı: X — doğrulayın" yaz.
 - Taşınmaz numarasını (tapu numarası) açıklama metnine ASLA yazma; yalnız details içindeki tasinmazNo alanına yaz (yalnız rakam).
 - Telefon numarası, e-posta, bağlantı ve fiyat pazarlığı dışı reklam cümlelerini açıklamaya yazma; "ACİL", "kaçırmayın", ünlem yağmuru, büyük harf kullanma.
-- Açıklama Türkçe, sade, güven veren ve kurumsal bir dille yazılır. Biçim: 1-2 cümlelik giriş paragrafı, ardından boş satır, "ÖNE ÇIKANLAR" başlığı ve "• " ile başlayan maddeler, gerekirse "KONUM VE ÇEVRE" başlığı altında metinde geçen yakınlık bilgileri, sonda tek cümlelik iletişim çağrısı. 120-260 sözcük. Yatırım vaadi ya da piyasa iddiası yazma.
+- Açıklama Türkçe, sade, güven veren ve kurumsal bir dille yazılır. Biçim: 1-2 cümlelik giriş paragrafı, ardından boş satır, "ÖNE ÇIKANLAR" başlığı ve "• " ile başlayan maddeler, gerekirse "KONUM VE ÇEVRE" başlığı altında metinde geçen yakınlık bilgileri, sonda tek cümlelik iletişim çağrısı. En çok 260 sözcük. Yatırım vaadi ya da piyasa iddiası yazma.
+- Açıklama alıcıyı ikna etmeli, ama yalnız gerçek bilgiyle: ilanın en güçlü iki üç özelliğini giriş cümlesine taşı, satıcının dağınık anlattığını akıcı ve net cümlelere çevir, her cümle bir bilgi versin. "Eşsiz", "muhteşem", "fırsat", "en iyi" gibi dayanaksız övgü ve satıcının söylemediği yorum ("ailenize çok uygun", "değerlenecek") yazma. Satıcı az bilgi verdiyse açıklama kısa kalır; boşluğu tahminle doldurma.
 - Başlık en fazla 70 karakter: konum + oda/m² (ya da yıl marka model) + ayırt edici özellik + Satılık/Kiralık + tür. Büyük harf ve emoji kullanma.
 
 ALAN DEĞERLERİ
@@ -228,6 +231,8 @@ async function analyze(body) {
     if (status === 429) return { error: "AI servisi şu an yoğun; birazdan tekrar deneyin.", code: 503 };
     return { error: "AI analizi şu an yapılamadı; tarayıcı analizi kullanıldı.", code: 502 };
   }
+  // Maliyet takibi: yalnız belirteç sayıları (içerik, üye, ilan bilgisi YAZILMAZ)
+  if (resp.usage) console.log(`AI stüdyo: ${resp.model} · giriş ${resp.usage.input_tokens || 0} · çıkış ${resp.usage.output_tokens || 0} belirteç · ${imgs.length} fotoğraf`);
   if (resp.stop_reason === "refusal") return { error: "AI bu içeriği analiz etmedi.", code: 422 };
   const tb = (resp.content || []).find((b) => b.type === "text");
   let parsed;
