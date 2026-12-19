@@ -126,6 +126,7 @@ main { flex: 1; }
   background: var(--cta); color: var(--on-color); margin-left: 6px;
 }
 .main-nav a.cta:hover { background: var(--cta-2); }
+.nav-lbl { display: none; }   /* ✉ bağlantısının yazısı yalnız telefon menüsünde görünür */
 .icon-btn {
   background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
   width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; font-size: 1.05rem;
@@ -710,7 +711,7 @@ button.chip { cursor: pointer; font: inherit; font-size: 0.8rem; }
 
 /* ── Güven & iletişim: sahibinden karşılığı özellikler ─────────────────── */
 .nav-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--over); color: var(--on-color); font-size: .7rem; font-weight: 700; margin-left: 2px; }
-.license-line { color: var(--deal); }
+.license-line { color: color-mix(in srgb, var(--deal) 75%, var(--text)); }   /* gri kutu üstünde yeşil 4,42:1 kalıyordu */
 .safety-box { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: var(--surface-2); font-size: .86rem; }
 .safety-box ul { margin: 6px 0 4px 18px; color: var(--muted); display: grid; gap: 3px; }
 .link-btn { background: none; border: none; color: var(--over); font-weight: 600; padding: 6px 0 0; font-size: .86rem; min-height: 32px; }
@@ -790,7 +791,7 @@ input.invalid, select.invalid, textarea.invalid { border-color: var(--over); out
 .ivp-desc { font-size: .9rem; color: var(--text); max-height: 220px; overflow-y: auto; padding: 10px 12px; background: var(--surface-2); border-radius: 10px; }
 .ivp-check { border: 1px solid var(--border); border-radius: 12px; padding: 14px; background: var(--surface-2); font-size: .9rem; }
 .ivp-check ul { list-style: none; margin: 8px 0 6px; display: grid; gap: 6px; padding: 0; }
-.ivp-check li.ok { color: var(--deal); } .ivp-check li.warn { color: var(--over); }
+.ivp-check li.ok { color: color-mix(in srgb, var(--deal) 75%, var(--text)); } .ivp-check li.warn { color: var(--over); }
 .iv-done { text-align: center; padding: 36px 22px; }
 .iv-done h2 { margin: 8px 0; }
 .iv-done p { color: var(--muted); margin: 6px auto; max-width: 520px; }
@@ -1163,7 +1164,7 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   .fav-btn::before { content: ""; position: absolute; z-index: -1; inset: 5px; border-radius: 999px; background: var(--glass); }
   .card .thumb .fav-btn .ic { inset: 5px; width: 34px; height: 34px; }   /* .card .thumb svg kuralı kalbi düğmeye yayıyor: eski 34 px'te kalsın */
   /* Küçük resim üstündeki kaldırma düğmeleri: görünen boy küçük kalır, dokunma alanı çevresine taşar */
-  .po-rm::after, .st-in button::after { content: ""; position: absolute; inset: -11px; }
+  .po-rm::after, .st-in button::after { content: ""; position: absolute; inset: -12px; }
 
   /* ── 4) Yazı ölçeği: gövde 16 · ikincil 14 · rozet 12 ── */
   small, label, .notice, .chip, button.chip, .breadcrumb, .stat-line, .card .meta, .card .loc,
@@ -1189,4 +1190,19 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   .yol-sum small { font-size: 0.875rem; }
   /* Gönderildi ekranında düğmeler yapışmaz: sıradaki adım (SMS kodu, e-Devlet) düğmelerin altında kalmasın */
   .iv-done .iv-actions { position: static; }
+  /* ── 6) Tarama düzeltmeleri (19 Ara 2026) ── */
+  .main-nav a .nav-lbl { display: inline; margin-left: 8px; font-size: 0.9rem; }   /* menüde ✉ yalnız simgeydi: yazısı da görünsün */
+  .btn { max-width: 100%; white-space: normal; text-align: center; }   /* uzun düğme metni (ör. malike ileti düğmesi) 320 px'te sayfayı taşırmasın */
+  .admin-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }   /* Hesabım / mağaza sayaçları 320–360 px'te tek sütuna düşüp ekranı uzatıyordu */
+  .admin-stats .stat-box { padding: 12px 8px; }
+  .admin-stats .stat-box b { font-size: 1.25rem; overflow-wrap: anywhere; }
+  /* Fotoğraf sırası: 112 px'lik küçük resimde ◀ ★ ▶ düğmeleri 44 px'e sığmıyordu → iki sütun; sil düğmesinin yazısı 12 px */
+  .photo-order { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
+  .po-item { width: auto; }
+  .po-item img { width: 100%; height: auto; aspect-ratio: 112 / 80; }
+  .po-bar button, .st-ph-bar button { min-width: 44px; }
+  .po-rm, .st-in button { font-size: 0.75rem; }
+  .icon-btn { flex: none; min-width: 44px; }   /* başlık satırında sıkışıp 33 px'e inmesin */
+  .vt-opt { grid-template-columns: auto minmax(0, 1fr); }   /* Vitrin penceresi: "Tanıtım döneminde ücretsiz" notu metnin altına iner */
+  .vt-free { grid-column: 2; text-align: left; max-width: none; font-size: 0.875rem; }
 }

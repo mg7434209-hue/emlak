@@ -1249,7 +1249,7 @@
           return `<figure class="st-ph${it.selected ? "" : " off"}${it.cover ? " cover" : ""}">
             <div class="st-ph-img"><img src="${src}" alt="${esc(label)}">
               ${it.cover ? '<span class="st-tag cover">Kapak</span>' : ""}
-              ${it.useFixed ? '<span class="st-tag fix">${EMLAK.icon("sparkle")} Düzeltildi</span>' : ""}
+              ${it.useFixed ? `<span class="st-tag fix">${EMLAK.icon("sparkle")} Düzeltildi</span>` : ""}
               <span class="st-q ${q >= 75 ? "good" : q >= 50 ? "mid" : "low"}">${q}</span></div>
             <figcaption><b>${esc(label)}</b>
               ${it.ai && it.ai.caption ? `<span>${esc(it.ai.caption)}</span>` : ""}
