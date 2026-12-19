@@ -1196,7 +1196,7 @@
       // Üst çubukta ✉ Mesajlar (okunmamış rozetli) + hesap menüsü (ilan sahibine giden site içi mesajlar buraya düşer)
       const mi = document.createElement("a");
       mi.id = "msgLink"; mi.href = "hesap.html#mesajlar"; mi.title = "Mesajlarım"; mi.setAttribute("aria-label", "Mesajlarım");
-      mi.innerHTML = EMLAK.icon("mail") + (A.unread > 0 ? ` <span class="nav-badge">${A.unread}</span>` : "");
+      mi.innerHTML = EMLAK.icon("mail") + '<span class="nav-lbl">Mesajlarım</span>' + (A.unread > 0 ? ` <span class="nav-badge">${A.unread}</span>` : "");
       nav.insertBefore(mi, a);
       const menu = document.createElement("div");
       menu.className = "user-menu"; menu.id = "userMenu"; menu.hidden = true;

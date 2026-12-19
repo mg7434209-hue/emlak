@@ -485,6 +485,55 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
       await ctx.close();
     });
 
+    await t("telefon 320/360 px: tüm herkese açık sayfalarda yatay taşma yok; ✉ menü satırı yazılı; düzenleme penceresi kapat düğmesi 44 px; malike ileti düğmesi taşmaz; yeşil yazı gri kutuda ≥ 4,5:1", async () => {
+      const pages = ["", "ilanlar.html", "ilanlar.html?q=daire", "ilan.html?id=" + listingId, "ilan-ver.html", "giris.html", "sifre-sifirla.html", "hesap.html", "favoriler.html", "ihaleler.html", "ihale-olustur.html",
+        "rehber.html", "eids.html", "kvkk.html", "kullanim-kosullari.html", "cerez-politikasi.html", "404.html", "izmir-satilik-daire"];
+      for (const w of [320, 360]) {
+        const { ctx, pg } = await newCtx({ w, h: 844, user: true });
+        for (const p of pages) {
+          await pg.goto(BASE + p, { waitUntil: "load" }); await sleep(350);
+          const over = await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+          assert.ok(over <= 1, `${p || "index"} ${w}px yatay taşma ${over}px`);
+        }
+        // ✉ bağlantısı menüde simge + yazı
+        await pg.goto(BASE, { waitUntil: "load" }); await sleep(400); await pg.click("#menuToggle"); await sleep(200);
+        assert.ok(/Mesajlarım/.test(await pg.locator("#msgLink").innerText()) && await pg.locator("#msgLink .nav-lbl").isVisible(), "menüde ✉ satırının yazısı yok");
+        await pg.click("#menuToggle");
+        // ilan düzenleme penceresi: kapat düğmesi sıkışmaz
+        await pg.goto(BASE + "hesap.html", { waitUntil: "load" }); await sleep(900);
+        const ed = await pg.$(".my-row a:has-text('Düzenle'), .my-row button:has-text('Düzenle')");
+        if (ed) { await ed.click(); await sleep(500); const bx = await pg.locator("#editClose").boundingBox(); assert.ok(bx.width >= 43.5 && bx.height >= 43.5, `editClose ${bx.width}×${bx.height}`); }
+        // İlan Ver formunda emlak ofisi seçilince malike ileti düğmesi 320 px'e sığar
+        await pg.goto(BASE + "ilan-ver.html", { waitUntil: "load" }); await sleep(700);
+        await fillForm(pg, "104001" + w, "Taşma denemesi");
+        const nb = await pg.evaluate(() => { const b = document.querySelector("#ownerNoteBtn"); const r = b && b.getBoundingClientRect(); return r ? { right: r.right, vw: innerWidth, vis: r.width > 0 } : null; });
+        assert.ok(!nb || !nb.vis || nb.right <= nb.vw, "malike ileti düğmesi ekrandan taştı: " + JSON.stringify(nb));
+        assert.strictEqual(await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, "ilan-ver formu taşıyor");
+        assert.deepStrictEqual(pg.__errs, []);
+        await ctx.close();
+      }
+      const lic = await newCtx({ w: 390, h: 844, theme: "light" });
+      await lic.pg.goto(BASE + "ilan.html?id=" + listingId, { waitUntil: "load" }); await sleep(800);
+      const ratio = await lic.pg.evaluate(() => {
+        const e = document.querySelector(".license-line"); if (!e) return 99;
+        const rgb = (c) => c.match(/[\d.]+/g).slice(0, 3).map(Number), L = (a) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(a[0]) + 0.7152 * f(a[1]) + 0.0722 * f(a[2]); };
+        let bg = null; for (let n = e; n && !bg; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (c && !/rgba\(.*, 0\)|transparent/.test(c)) bg = rgb(c); }
+        const a = L(rgb(getComputedStyle(e).color)), b = L(bg || [255, 255, 255]); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      });
+      assert.ok(ratio >= 4.5, "Yetki belge satırı kontrastı " + ratio.toFixed(2));
+      await lic.ctx.close();
+    });
+
+    await t("kaynak denetimi: stüdyo 'Düzeltildi' etiketi şablon dizesi (tek tırnaklı dizide ${…} çalışmaz); fotoğraf sırası telefonda iki sütun", async () => {
+      const src = fs.readFileSync(path.join(ROOT, "assets/sayfa-ilan-ver.js"), "utf8");
+      assert.ok(!/'[^'\n]*\$\{EMLAK\.icon/.test(src), "tek tırnaklı dizide ${EMLAK.icon(...)} var: metin olduğu gibi görünür");
+      const { ctx, pg } = await newCtx({ w: 390, h: 844, user: true });
+      await pg.goto(BASE + "ilan-ver.html", { waitUntil: "load" }); await sleep(600);
+      const cols = await pg.evaluate(() => { const d = document.createElement("div"); d.className = "photo-order"; document.body.appendChild(d); const c = getComputedStyle(d).gridTemplateColumns.split(" ").length; d.remove(); return c; });
+      assert.strictEqual(cols, 2, "fotoğraf sırası iki sütun değil");
+      await ctx.close();
+    });
+
     await t("stil rehberi: çipler EMLAK.chip() ile aynı (simge + sözcük); Inter dosyadan yüklü; alan sınırı --border-strong", async () => {
       for (const theme of ["light", "dark"]) {
         const { ctx, pg } = await newCtx({ theme });
