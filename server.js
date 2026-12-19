@@ -367,6 +367,7 @@ function persistPhotos(id, photos, opts) {
   const ownerId = opts && opts.ownerId;
   const userQuota = userQuotaOf(userByUid(ownerId));          // hesap türüne göre
   const thumbs = opts && Array.isArray(opts.thumbs) ? opts.thumbs : [];
+  const keep = opts && opts.keep ? (opts.keep === "all" ? "all" : new Set(opts.keep)) : null;
   // Bu ilanın KORUNAN (yeniden gönderilen) dosyaları da bütçeye sayılır;
   // üye kotasında bu ilan hariç tutulur, yerine burada hesaplanan yeni toplam girer.
   let listingBytes = 0;
@@ -374,6 +375,9 @@ function persistPhotos(id, photos, opts) {
   (photos || []).slice(0, MAX_PHOTOS).forEach((p, i) => {
     if (typeof p !== "string") { note("bicim"); return; }
     if (/^u\/[\w.-]+$/.test(p) && /\.t\.(webp|jpg|png)$/.test(p)) { note("bicim"); return; }   // küçük görsel dosyası fotoğraf olarak gösterilemez
+    // Yüklenmiş dosya yolu (u/…) YALNIZ bu ilanın mevcut fotoğrafıysa korunur (opts.keep). Aksi hâlde başka ilanın
+    // fotoğraf yolunu yazan biri onu kendi ilanına bağlayıp ilanı silerek dosyayı sildirebilirdi.
+    if (/^u\/[\w.-]+$/.test(p) && !(keep === "all" || (keep && keep.has(p)))) { note("bicim"); return; }
     if (/^u\/[\w.-]+$/.test(p) || /^assets\/img\//.test(p)) { // zaten dosya
       listingBytes += photoBytesOf([p]);
       out.push(p); return;
@@ -1675,7 +1679,7 @@ async function handleApi(req, res, urlPath) {
     delete merged.eids;                                // istemci "doğrulandı" gönderemez
     const newEids = l.eids;                            // eski elle belge kaydı SAKLANIR (yeni akışta kullanılmaz)
     const keyChanged = eidsKeyOf(merged) !== eidsKeyOf(l);   // taşınmaz no / plaka değişti → önceki yetki bu ilan için geçersiz
-    const ph = Array.isArray(patch.photos) ? persistPhotos(l.id, patch.photos, { ownerId: l.ownerId, thumbs: patch.thumbs }) : null;
+    const ph = Array.isArray(patch.photos) ? persistPhotos(l.id, patch.photos, { ownerId: l.ownerId, thumbs: patch.thumbs, keep: l.photos || [] }) : null;
     const keptPhotos = ph ? ph.photos : l.photos;
     if (ph) dropPhotos((l.photos || []).filter((x) => keptPhotos.indexOf(x) < 0));
     pushPriceHistory(l, merged.price);
@@ -1855,7 +1859,7 @@ async function handleApi(req, res, urlPath) {
         }
         { const tc = tapuConflict(Object.assign({}, merged, { id: l.id, ownerId: l.ownerId }));
           if (tc.ids.length) merged.dupOf = tc.ids; else delete merged.dupOf; }
-        const aph = Array.isArray(patch.photos) ? persistPhotos(l.id, patch.photos, { ownerId: l.ownerId, thumbs: patch.thumbs }) : null;
+        const aph = Array.isArray(patch.photos) ? persistPhotos(l.id, patch.photos, { ownerId: l.ownerId, thumbs: patch.thumbs, keep: l.photos || [] }) : null;
         const keptPhotos = aph ? aph.photos : l.photos;
         if (aph) dropPhotos((l.photos || []).filter((x) => keptPhotos.indexOf(x) < 0));
         editPhotoResult = aph;
@@ -1991,7 +1995,7 @@ async function handleApi(req, res, urlPath) {
       if (typeof raw.publishUntil === "string") l.publishUntil = raw.publishUntil;
       if (raw.eidsCheck && typeof raw.eidsCheck === "object" && EIDS_SVC.STATES.indexOf(raw.eidsCheck.state) >= 0) l.eidsCheck = raw.eidsCheck;
       if (l.status === "active" && !eligibleForPublish(l)) l.status = "pending";   // yedekten de EİDS onayı olmadan yayına alınamaz
-      l.photos = persistPhotos(l.id, raw.photos, { ownerId: l.ownerId }).photos;
+      l.photos = persistPhotos(l.id, raw.photos, { ownerId: l.ownerId, keep: "all" }).photos;   // yedekten yükleme (yalnız yönetici)
       if (Array.isArray(raw.priceHistory)) l.priceHistory = raw.priceHistory.slice(0, 10);
       fresh.push(l);
     });

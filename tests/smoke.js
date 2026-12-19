@@ -543,6 +543,17 @@ const daire = (over) => Object.assign({
     await post("api/my/action", { id: r.j.id, action: "edit", value: { photos: [m3.photos[0]] } }, h);
     assert.ok(!fs.existsSync(path.join(upDir, a.slice(2))) && !fs.existsSync(path.join(upDir, tp(a).slice(2))), "çıkarılan fotoğrafın küçüğü kaldı");
     const keep = m3.photos[0];
+    // BAŞKASININ FOTOĞRAF YOLU: başka üye bu yolu kendi ilanına yazamaz (yeni ilan + düzenleme); ilanını silince dosya yerinde kalır
+    const X = await mk("fotocalan"); const hX = { "X-User-Token": X.token, "X-Forwarded-For": "9.9.7.7" };
+    const rx = await post("api/listings", daire({ title: "Yol denemesi", details: { tasinmazNo: tno() }, photos: [keep, p1] }), hX);
+    assert.strictEqual(rx.s, 200, JSON.stringify(rx.j));
+    let mx = (await call("api/my/listings", {}, hX)).j.listings.find((l) => l.id === rx.j.id);
+    assert.ok(mx.photos.length === 1 && mx.photos.indexOf(keep) < 0, "başkasının fotoğraf yolu yeni ilana bağlandı");
+    await post("api/my/action", { id: rx.j.id, action: "edit", value: { photos: [mx.photos[0], keep] } }, hX);
+    mx = (await call("api/my/listings", {}, hX)).j.listings.find((l) => l.id === rx.j.id);
+    assert.ok(mx.photos.indexOf(keep) < 0, "başkasının fotoğraf yolu düzenlemeyle bağlandı");
+    assert.strictEqual((await post("api/my/action", { id: rx.j.id, action: "remove" }, hX)).s, 200);
+    assert.ok(fs.existsSync(path.join(upDir, keep.slice(2))), "başka üyenin ilanı silinince bu üyenin fotoğrafı da silindi");
     assert.strictEqual((await post("api/my/action", { id: r.j.id, action: "remove" }, h)).s, 200);
     assert.ok(!fs.existsSync(path.join(upDir, keep.slice(2))) && !fs.existsSync(path.join(upDir, tp(keep).slice(2))), "ilan silinince fotoğraf/küçük görsel kaldı");
     assert.strictEqual((await call("api/admin/listings", null, hAdm)).j.storage.usedBytes, before, "silinince defter sıfırlanmadı");

@@ -177,3 +177,8 @@ sırasız bırakır (en çok `config.studio.maxInputPhotos`):
   Site TEK zorunlu çerez kullanır (`eids_state`, e-Devlet dönüşü) → çerez bandı yok. Kayıtta onay zorunlu (`consent:true`,
   `LEGAL_VERSION` ile kayda geçer). Ziyaretçi sayacı ham IP SAKLAMAZ (tuzlu özet). Yeni veri toplarsan
   KVKK metnini de güncelle (özellikle yurt dışı aktarım: Railway, isteğe bağlı Anthropic).
+
+## Fotoğraf yolu güvenliği (19 Ara 2026)
+`persistPhotos()` istekte gelen `u/…` yolunu YALNIZ o ilanın mevcut fotoğrafıysa korur (`opts.keep`; yedekten yükleme `"all"`).
+Yeni ilanda `u/…` yolu kabul edilmez. Eskiden başka ilanın fotoğraf yolunu yazan üye onu kendi ilanına bağlayıp ilanı silerek
+dosyayı sildirebiliyordu (test: smoke "BAŞKASININ FOTOĞRAF YOLU"). Fotoğraf adedi `data.js` içinde de `config.upload.maxPhotos`'tan gelir.

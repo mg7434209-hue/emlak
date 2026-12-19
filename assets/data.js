@@ -90,6 +90,7 @@
   const LS_KEY = "emlakai.userListings";
   // Fotoğraf beyaz listesi: base64 (form önizlemesi), repo içi görsel ya da
   // sunucunun yazdığı yükleme dosyası (`u/<dosya>` → /u/... ile servis edilir).
+  const MAXP = (C.upload && C.upload.maxPhotos) || 12;   // fotoğraf adedi tek kaynaktan (eskiden burada 8'e kırpılıyordu)
   const SAFE_PHOTO = /^(data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+|assets\/img\/[\w./-]+|u\/[\w.-]+)$/;
   const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
   // DİKKAT: boş değer 0 SAYILMAZ. `+null === 0` olduğu için eski sürüm
@@ -125,7 +126,7 @@
       year: num(l.year), km: num(l.km),
       fuel: str(l.fuel, 20) || undefined, gear: str(l.gear, 20) || undefined,
       features: (Array.isArray(l.features) ? l.features : []).map((f) => str(f, 40)).filter(Boolean).slice(0, 20),
-      photos: (Array.isArray(l.photos) ? l.photos : []).filter((p) => typeof p === "string" && SAFE_PHOTO.test(p)).slice(0, 8),
+      photos: (Array.isArray(l.photos) ? l.photos : []).filter((p) => typeof p === "string" && SAFE_PHOTO.test(p)).slice(0, MAXP),
       seller: {
         name: str(seller.name, 80) || "Sahibinden", type: seller.type === "ofis" ? "ofis" : "sahibinden",
         // Emlakçı Yetki Belgesi No (Taşınmaz Ticareti Hakkında Yönetmelik): yalnız rakam, beyan
