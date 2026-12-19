@@ -132,11 +132,56 @@
       return u ? u.name + " (" + u.email + ")" : (l.ownerId ? "üye silinmiş" : "yönetici");
     }
 
+    // ── Denetim notu (ai-denetim.js): ilanı ETKİLEMEZ, yalnız yöneticiye bilgi verir ─────────────
+    const modFlags = (l) => (l && l.mod && Array.isArray(l.mod.flags) ? l.mod.flags : []);
+    const MOD_AI = { ok: "tamamlandı", kapali: "kapalı (API anahtarı yok)", bekliyor: "sırada", hata: "başarısız" };
+    let modCodes = null;   // kod → etiket (config.moderation.check.codes)
+    function modLabel(code) {
+      if (!modCodes) modCodes = ((((EMLAK.config || {}).moderation || {}).check) || {}).codes || {};
+      return modCodes[code] || code;
+    }
+    function openModDialog(l) {
+      const host = $("#editModal");
+      if (!host) return;
+      const flags = modFlags(l);
+      const close = () => { document.removeEventListener("keydown", onKey); host.innerHTML = ""; };
+      const onKey = (e) => { if (e.key === "Escape") close(); };
+      host.innerHTML = `<div class="modal-back" id="modBack">
+        <div class="modal-card modal-note" role="dialog" aria-modal="true" aria-label="Denetim notu">
+          <div class="modal-head"><b>Denetim notu — ${esc(l.id)}</b>
+            <button class="icon-btn" id="modClose" type="button" aria-label="Kapat">${EMLAK.icon("close")}</button></div>
+          <p class="muted"><b>${esc(l.title)}</b><br>AI denetimi: ${esc(MOD_AI[(l.mod || {}).ai] || "—")}</p>
+          <ul class="mod-flags">${flags.map((f) => `<li class="mod-flag">
+            <div class="mod-flag-head"><b>${esc(modLabel(f.code))}</b> ${f.src === "ai" ? EMLAK.chip("ai") : '<span class="mod-src">Kural</span>'}</div>
+            ${f.note ? `<p class="mod-note">${esc(f.note)}</p>` : ""}</li>`).join("")}</ul>
+          <p class="muted">Bu not ilanı gizlemez, geciktirmez ve ilan sahibine gösterilmez. Karar sizindir; gerekirse “Yayından Kaldır”ı kullanın.</p>
+          <div class="cf-actions">
+            <button class="btn" id="modSeen" type="button">Gördüm</button>
+            <button class="btn ghost" id="modRecheck" type="button">Yeniden denetle</button>
+          </div>
+        </div></div>`;
+      document.addEventListener("keydown", onKey);
+      $("#modClose").addEventListener("click", close);
+      $("#modBack").addEventListener("click", (e) => { if (e.target.id === "modBack") close(); });
+      const act = (action, okMsg) => async (ev) => {
+        const b = ev.currentTarget; b.disabled = true;
+        try {
+          const r = await api("api/admin/action", { method: "POST", body: JSON.stringify({ id: l.id, action }) });
+          if (r && r.error) { UI.notice(r.error, "error"); b.disabled = false; return; }
+          if (okMsg) UI.notice(okMsg);
+        } catch (e) { b.disabled = false; return; }   // 401 → giriş ekranı
+        close(); refresh().catch(() => {});
+      };
+      $("#modSeen").addEventListener("click", act("mod-seen"));
+      $("#modRecheck").addEventListener("click", act("mod-recheck", "İlan yeniden denetlendi; AI sonucu birkaç saniye içinde gelir."));
+      $("#modSeen").focus();
+    }
+
     // ── İlan listesi ─────────────────────────────────────────────────────
     function render() {
       const f = $("#adminFilter").value;
       const q = $("#adminSearch").value.trim().toLocaleLowerCase("tr");
-      const list = rows.filter((l) => (!f || l.status === f) &&
+      const list = rows.filter((l) => (!f || (f === "flagged" ? modFlags(l).length > 0 : l.status === f)) &&
         (!q || (l.title || "").toLocaleLowerCase("tr").includes(q) || l.id.toLowerCase().includes(q)));
       $("#adminCount").textContent = list.length + " ilan";
       $("#adminTable").innerHTML = '<tr><th>İlan</th><th>Fiyat</th><th>Durum</th><th style="text-align:right">İşlem</th></tr>' +
@@ -152,6 +197,7 @@
             <td><b>${fmt(l.price)} ₺${priceSuffix(l)}</b></td>
             <td class="my-state"><span style="color:${sc};font-weight:700">${sl}</span>${eidsStateHTML(l) || ((l.segment || "emlak") !== "diger" && l.status !== "active" ? '<small class="eids-msg">EİDS sorgusu yok</small>' : "")}</td>
             <td style="text-align:right;white-space:nowrap">
+              ${modFlags(l).length ? `<button class="btn${l.mod.seenAt ? " ghost " : " "}sm mod-btn" data-act="mod" data-id="${esc(l.id)}">${EMLAK.icon("flag")} Denetim notu (${modFlags(l).length})</button>` : ""}
               ${l.status === "pending" ? `<button class="btn ghost sm" data-act="reject" data-id="${esc(l.id)}">Reddet</button>` : ""}
               ${l.status === "active" ? `<button class="btn ghost sm" data-act="reject" data-id="${esc(l.id)}">Yayından Kaldır</button>` : ""}
               ${l.status === "active" ? `<button class="btn ${l.vitrinReq ? "" : "ghost "}sm" data-act="vitrin" data-id="${esc(l.id)}">${EMLAK.icon("star")} ${l.vitrinReq ? "Vitrin talebi" : l.featured ? "Vitrinde" : "Vitrin"}</button>` : ""}
@@ -176,6 +222,7 @@
           } });
           return;
         }
+        if (act === "mod") { const lm = rows.find((x) => x.id === id); if (lm) openModDialog(lm); return; }
         if (act === "edit") {
           const l = rows.find((x) => x.id === id);
           openListingEditor(l, (patch) =>
@@ -300,6 +347,21 @@
     // ── E-posta durumu kartı (EİDS sekmesinde): yapılandırma var/yok, kuyruk, son hata METNİ. Değerler (sunucu,
     //    kullanıcı, parola, gönderen adresi) panele HİÇ gelmez. Deneme e-postası yalnız yöneticinin kendi adresine gider.
     const M_SEC = { tls: "Örtük TLS", starttls: "STARTTLS", "test-duz-metin": "TEST — düz metin (yalnız yerel sunucu)" };
+    async function loadMod() {
+      const card = $("#modStatusCard");
+      if (!card) return;
+      const r = await apiS("api/admin/mod/status", { method: "GET" });
+      if (!r || r.error) { card.innerHTML = `<h3>${EMLAK.icon("flag")} İlan denetimi</h3><p class="notice"><span class="eids-err">${EMLAK.icon("warn")} Durum alınamadı.</span></p>`; return; }
+      const cell = (k, v, cls) => `<div class="es-cell"><span>${esc(k)}</span><b${cls ? ` class="${cls}"` : ""}>${esc(v)}</b></div>`;
+      card.innerHTML = `<h3>${EMLAK.icon("flag")} İlan denetimi</h3>
+        <p id="modAiLine"><b>AI denetimi ${r.ai ? "açık" : "kapalı"}.</b> <span class="muted">${r.ai ? "İlan metni (ad, telefon, taşınmaz no ve plaka olmadan) denetim için yapay zekâ sağlayıcısına gönderilir." : "Yalnız kural tabanlı denetim çalışıyor (ANTHROPIC_API_KEY tanımlı değil)."} Notlar yalnız yöneticiye görünür; ilanı etkilemez.</span></p>
+        <div class="es-grid">
+          ${cell("Denetim notu olan ilan", String(r.flagged))}
+          ${cell("Henüz görülmemiş", String(r.unseen), r.unseen ? "es-bad" : "")}
+          ${cell("AI sırasında", String(r.pending))}
+        </div>
+        ${r.lastError ? `<p class="notice"><span class="eids-err">${EMLAK.icon("warn")} Son AI hatası (${esc(r.lastErrorAt ? new Date(r.lastErrorAt).toLocaleString("tr-TR") : "")}): ${esc(r.lastError)}</span></p>` : ""}`;
+    }
     async function loadMail(note) {
       const card = $("#mailStatusCard");
       if (!card) return;
@@ -378,6 +440,7 @@
           <p class="notice" id="eidsToolOut" role="status" hidden></p>
         </div>
         <div class="detail-card eids-status" id="mailStatusCard"><h3>${EMLAK.icon("mail")} E-posta</h3><p class="muted">Yükleniyor…</p></div>
+        <div class="detail-card eids-status" id="modStatusCard"><h3>${EMLAK.icon("flag")} İlan denetimi</h3><p class="muted">Yükleniyor…</p></div>
         <div class="detail-card eids-status" id="eidsRevokeCard">
           <h3>${EMLAK.icon("ban")} Yetki düştü</h3>
           <p class="muted">Taşınmaz sahibi ya da araç sahibi yetkiyi geri aldıysa ilanı bulun ve yayından düşürün. İlan silinmez.</p>
@@ -394,6 +457,7 @@
           `<tr><td><small>${esc(when(e.at))}</small></td><td>${esc(e.ilanNo || "")}</td><td>${esc(e.tasinmazId == null ? (e.plaka || "") : e.tasinmazId)}</td><td>${esc(e.httpStatus == null ? "" : e.httpStatus)}</td><td>${esc(e.err || "")}</td><td>${esc(e.outcome || e.type || "")}</td><td style="text-align:right">${e.support ? `<button class="btn ghost sm" data-eids-copy="${i}" type="button">Destek kaydını kopyala</button>` : ""}</td></tr>`).join("") : '<tr><td colspan="7" style="color:var(--muted)">Henüz sorgu yok.</td></tr>'}</table></div>`;
 
       loadMail().catch(() => {});
+      loadMod().catch(() => {});
       const toolOut = (html) => { const o = $("#eidsToolOut"); o.hidden = false; o.innerHTML = html; };
       const mockNote = (m) => (m === "mock" ? ' <span class="muted">MOCK — canlıya istek atılmadı</span>' : "");
       const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } };

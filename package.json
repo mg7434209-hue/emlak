@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node build-seo.js",
     "start": "node build-seo.js && node visitor-server.js",
-    "test": "node tests/smoke.js && node tests/eids.test.js && node tests/identity.test.js && node tests/arac.test.js && node tests/ihale.test.js && node tests/seo.test.js && node tests/kontrast.test.js && node tests/mail.test.js",
+    "test": "node tests/smoke.js && node tests/eids.test.js && node tests/identity.test.js && node tests/arac.test.js && node tests/ihale.test.js && node tests/seo.test.js && node tests/kontrast.test.js && node tests/mail.test.js && node tests/denetim.test.js",
     "test:ui": "node tests/ui.test.js && node tests/ui-mail.test.js"
   },
   "engines": {

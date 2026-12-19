@@ -1017,6 +1017,12 @@ input.invalid, select.invalid, textarea.invalid { border-color: var(--over); out
 .modal-card.modal-note { width: min(560px, 100%); display: grid; gap: 10px; }
 .modal-card.modal-note .modal-head { margin-bottom: 0; }
 .modal-note textarea { font-size: .92rem; line-height: 1.45; }
+/* İlan denetim notu penceresi (yönetim): her bayrak = etiket + kaynak (AI çipi mor, Kural nötr) + kısa not */
+.mod-flags { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.mod-flag { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; min-width: 0; }
+.mod-flag-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.mod-src { display: inline-flex; align-items: center; font-size: .76rem; font-weight: 700; color: var(--muted); border: 1px solid var(--border-strong); border-radius: 6px; padding: 1px 7px; }
+.mod-note { margin: 0; font-size: .92rem; overflow-wrap: anywhere; }
 /* Vitrin penceresi: paket seçenekleri (config.vitrin); ücret yerine tanıtım notu */
 .vt-list { display: grid; gap: 8px; }
 .vt-opt { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 12px; border: 1px solid var(--border-strong); border-radius: 12px; cursor: pointer; margin: 0; }

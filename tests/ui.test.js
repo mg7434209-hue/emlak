@@ -19,6 +19,7 @@
 let chromium;
 try { ({ chromium } = require("playwright")); } catch (e) { console.log("Playwright yok — arayüz testleri ATLANDI."); process.exit(0); }
 const { spawn } = require("child_process");
+const http = require("http");
 const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
@@ -601,6 +602,77 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
       const f = await fetch(BASE + "assets/fonts/inter-latin-ext-wght-normal.woff2");
       assert.strictEqual(f.status, 200); assert.strictEqual(f.headers.get("content-type"), "font/woff2");
       assert.strictEqual(f.headers.get("cache-control"), "public, max-age=31536000, immutable"); await f.arrayBuffer();
+    });
+
+    // ── İlan denetim notu penceresi (yönetim): ayrı sunucu + sahte Messages API (127.0.0.1), AI ve kural bayrağı birlikte ──
+    await t("yönetim: denetim notu penceresi 1280 ve 390 px'te açılır (Kural nötr, AI çipi), konsol hatası ve yatay taşma yok; süzgeç; Gördüm düğmeyi sönükleştirir; ilan durumu değişmez", async () => {
+      const stub = http.createServer((req, res) => { req.resume(); req.on("end", () => { res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "claude-opus-5-5", stop_reason: "end_turn", stop_sequence: null,
+          content: [{ type: "text", text: JSON.stringify({ flags: [{ code: "dolandiricilik", note: "“ön ödeme” isteniyor" }] }) }], usage: { input_tokens: 5, output_tokens: 5 } })); }); });
+      await new Promise((r) => stub.listen(0, "127.0.0.1", r));
+      const P2 = PORT + 11, B2 = `http://localhost:${P2}/`, D2 = fs.mkdtempSync(path.join(os.tmpdir(), "emlak-ui-mod-"));
+      const srv2 = spawn("node", ["server.js"], { cwd: ROOT, stdio: "ignore", env: Object.assign({}, process.env, { PORT: String(P2), DATA_DIR: D2, ADMIN_PASS: PASS, FX_AUTO: "0", EIDS_MODE: "mock",
+        ANTHROPIC_API_KEY: "sk-ant-ui-sahte", ANTHROPIC_BASE_URL: "http://127.0.0.1:" + stub.address().port }) });
+      try {
+        for (let i = 0; i < 60; i++) { try { if ((await fetch(B2 + "api/ai/status")).ok) break; } catch (e) { /* bekle */ } await sleep(250); }
+        const p2 = async (p, body, h) => (await fetch(B2 + p, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, h || {}), body: JSON.stringify(body || {}) })).json();
+        const tok2 = (await p2("api/login", { pass: PASS })).token, hA2 = { "X-Admin-Token": tok2 };
+        const mk = await p2("api/listings", { segment: "emlak", category: "satilik", kind: "daire", kindLabel: "Daire", city: "İzmir", district: "Konak", price: 4250000, m2: 120, rooms: "3+1",
+          title: "Denetim notu deneme dairesi", desc: "Ön ödeme ile görmeden satılır, arayın 0532 111 22 33 hemen.", photos: [], seller: { name: "T", type: "sahibinden" } }, hA2);
+        assert.ok(mk.id, JSON.stringify(mk));
+        const listed = async () => (await (await fetch(B2 + "api/admin/listings", { headers: hA2 })).json()).listings.find((x) => x.id === mk.id);
+        for (let i = 0; i < 60; i++) { const l = await listed(); if (l && l.mod && l.mod.ai === "ok") break; await sleep(150); }
+        const before = await listed(); assert.ok(before.mod && before.mod.ai === "ok", JSON.stringify(before.mod));
+        for (const w of [1280, 390]) {
+          const ctx = await browser.newContext({ viewport: { width: w, height: 900 } });
+          await ctx.addInitScript((tk) => { try { localStorage.setItem("emlakai.launchBarClosed", "1"); localStorage.setItem("emlakai.adminToken", tk); } catch (e) { /* */ } }, tok2);
+          const pg = await ctx.newPage(); pg.__errs = [];
+          pg.on("pageerror", (e) => pg.__errs.push(String(e)));
+          pg.on("console", (m) => { if (m.type() === "error") pg.__errs.push("konsol: " + m.text()); });
+          pg.on("dialog", (d) => { pg.__errs.push("tarayıcı kutusu açıldı: " + d.message()); d.dismiss().catch(() => {}); });
+          await pg.goto(B2 + "admin.html", { waitUntil: "load" }); await sleep(700);
+          if (await pg.locator("#adminPass").isVisible()) { await pg.fill("#adminPass", PASS); await pg.click("#loginBtn"); await sleep(1000); }
+          pg.__errs.length = 0;   // giriş öncesi 401 (panel oturumsuz ilk isteği) mevcut davranıştır; denetim bölümü girişten sonra sınanır
+          // süzgeç: "Denetim notu olanlar"
+          await pg.selectOption("#adminFilter", "flagged"); await sleep(200);
+          const btn = pg.locator(`[data-act="mod"][data-id="${mk.id}"]`);
+          assert.strictEqual(await btn.count(), 1, "Denetim notu düğmesi yok (" + w + ")");
+          assert.ok(/Denetim notu \(\d+\)/.test(await btn.innerText()));
+          await pg.selectOption("#adminFilter", "active"); await sleep(150);
+          assert.strictEqual(await pg.locator(`[data-act="mod"][data-id="${mk.id}"]`).count(), 0, "süzgeç dışında kalmalı");
+          await pg.selectOption("#adminFilter", "flagged"); await sleep(150);
+          await btn.click(); await sleep(250);
+          const dlg = pg.locator("#modBack .modal-card");
+          assert.ok(await dlg.isVisible(), "pencere açılmadı");
+          const txt = await dlg.innerText();
+          assert.ok(/Metinde iletişim bilgisi/.test(txt) && /Dolandırıcılık belirtisi/.test(txt) && /“ön ödeme” isteniyor/.test(txt), txt);
+          const info = await pg.evaluate(() => {
+            const card = document.querySelector("#modBack .modal-card").getBoundingClientRect();
+            const kural = [...document.querySelectorAll(".mod-src")].map((e) => e.textContent.trim());
+            return { over: document.documentElement.scrollWidth - document.documentElement.clientWidth, right: Math.round(card.right), left: Math.round(card.left), vw: innerWidth,
+              ai: document.querySelectorAll(".mod-flag .src-chip.src-ai").length, kural,
+              btns: [...document.querySelectorAll("#modBack .cf-actions .btn, #modClose")].map((b) => Math.round(b.getBoundingClientRect().height)),
+              wide: [...document.querySelectorAll("#modBack *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length };
+          });
+          assert.ok(info.over <= 1, w + " px yatay taşma " + info.over);
+          assert.ok(info.left >= 0 && info.right <= info.vw && info.wide === 0, "pencere ekrana sığmıyor: " + JSON.stringify(info));
+          assert.strictEqual(info.ai, 1, "AI çipi yok"); assert.deepStrictEqual(info.kural, ["Kural", "Kural"].slice(0, info.kural.length)); assert.ok(info.kural.length >= 1);
+          if (w === 390) assert.ok(info.btns.every((h) => h >= 44), "dokunma hedefi < 44 px: " + info.btns);
+          await pg.keyboard.press("Escape"); await sleep(150);
+          assert.strictEqual(await pg.locator("#modBack").count(), 0, "Esc pencereyi kapatmadı");
+          if (w === 390) {
+            await btn.click(); await sleep(200); await pg.click("#modSeen"); await sleep(900);
+            assert.ok(/ghost/.test(await pg.locator(`[data-act="mod"][data-id="${mk.id}"]`).getAttribute("class")), "gördüm sonrası düğme sönükleşmedi");
+          }
+          // durum satırı (EİDS sekmesi)
+          await pg.click('#adminTabs [data-tab="eids"]'); await sleep(700);
+          assert.ok(/AI denetimi açık/.test(await pg.locator("#modStatusCard").innerText()), "durum satırı: " + await pg.locator("#modStatusCard").innerText());
+          assert.deepStrictEqual(pg.__errs, [], w + " px");
+          await ctx.close();
+        }
+        const after = await listed();
+        assert.strictEqual(after.status, before.status, "denetim ilan durumunu değiştirdi"); assert.ok(after.mod.seenAt);
+      } finally { try { srv2.kill(); } catch (e) { /* kapalı */ } stub.close(); try { fs.rmSync(D2, { recursive: true, force: true }); } catch (e) { /* temizlik */ } }
     });
   } finally {
     try { if (browser) await browser.close(); } catch (e) { /* kapalı */ }

@@ -249,5 +249,6 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
 - SEO/AEO, kategori rotaları, `build-seo.js`: @docs/seo-aeo.md
 - İhale: @docs/ihale.md
 - Vitrin (öne çıkarma paketleri: Ana Sayfa Vitrini, Üst Sıra; tanıtım döneminde ücretsiz, fiyat yazılmaz): docs/uyelik-yonetim.md "VİTRİN"
+- İlan denetim yardımcısı (şüpheli ilanı YALNIZ yöneticiye işaretler; durum/yayın/sahip bildirimi değiştirmez; `ai-denetim.js`, `l.mod` herkese/üyeye gitmez): docs/uyelik-yonetim.md "İLAN DENETİMİ"
 - Ölçek ölçümü ve JSON deposunun sınırları (`tools/olcek-olcum.js`, ilan hız sınırı üye başına, `config.limits`, `GET /api/listings` önbelleği): @docs/olcek.md
 - Açık işler listesi: `docs/eksikler.md`

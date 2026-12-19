@@ -195,3 +195,25 @@ sayfalarında varsayılan sıralamada üstte, `ai.js rank`). Süreler `config.vi
   düzenlemeler eski değeri korur; test denetler). `pub()` `vitrin` ve `vitrinReq`'i herkese vermez; yalnız bayraklar gider.
 - ETİKET: vitrindeki ilan kartta ve detayda "Vitrin" etiketi taşır (ücretli yerleşimin açıkça belirtilmesi; kaldırma).
   AI puanı (`home.js aiScore`) vitrinden ETKİLENMEZ. Eski yönetici "Öne Çıkar" düğmesi ve ilan-ver'deki "öne çıkar" kutusu kalktı.
+## İLAN DENETİMİ (19 Ara 2026) — `ai-denetim.js` + `config.moderation.check` + yönetim paneli
+Şüpheli ilanı YALNIZ YÖNETİCİYE işaretleyen yardımcı. İlanı gizlemez, geciktirmez, yayına almaz, silmez, sahibine bildirim/e-posta göndermez; hiçbir `status` atamaz
+(yayın yalnız EİDS olumlu yanıtıyla, `publishIfEligible`). Karar yöneticinindir: mevcut "Yayından Kaldır" düğmesi. Test: `tests/denetim.test.js` (npm test), panel: `tests/ui.test.js`.
+- SONUÇ ilanda `l.mod = {h, at, flags:[{code, src:"kural"|"ai", note}], ai:"ok"|"kapali"|"bekliyor"|"hata", seenAt?}`. `h` = denetlenen içeriğin özeti (başlık, açıklama, fiyat, önceki fiyat,
+  konum, nitelikler, `details`, fotoğraf ADEDİ); aynı içerik yeniden denetlenmez. `mod` YALNIZ yöneticiye gider: `pub()` siler, `/api/my/listings` ve `/api/listing?full=1` (üye) çıkarır;
+  SSR, llms, `/veri/ilanlar.json`, mağaza zaten alan seçerek basar. Yeni ilan çıktısı eklersen `mod` sızmasın (test beş çıktıyı tarar). İstemci `mod` gönderemez (NORMALIZE atar; oluşturmada ayrıca silinir).
+- KURALLAR (anahtarsız çalışır, `rules()`): `iletisim` (başlık/açıklamada telefon, e-posta, bağlantı) · `fiyat` (satılık < `saleMin`, kiralık > `rentMax`, önceki fiyata göre `priceJump` kat ve üstü artış/azalış —
+  gerçek olay: 155.000.000 yazım hatası) · `eksik` (açıklama < `minDescChars` ya da fotoğraf yok; tek bayrakta birleşir) · `tekrar` (aynı üye + aynı normalize başlık+açıklama, reddedilmemiş başka ilan; ayrıca mevcut `dupOf`)
+  · `buyukHarf` (başlık harflerinin ≥ `upperRatio`'su BÜYÜK, en az `upperMinLetters` harf). Etiketler, eşikler, sınırlar `config.moderation.check` — koda sayı/etiket gömme. EİDS onayı konum alanlarını
+  yazınca içerik özeti değişir; bir sonraki düzenleme/yeniden denetimde yeniden bakılır (EİDS onayı denetimi kendiliğinden tetiklemez).
+- AI (`aiCheck()`, yalnız `ANTHROPIC_API_KEY` varsa; model `DENETIM_MODEL`, varsayılan claude-opus-5-5): SADECE METİN, fotoğraf yok. Kodlar `config…aiCodes` (celiski, kisiselVeri, yaniltici, dolandiricilik, ayrimci, kategori, diger);
+  modelin çıktısı güvensiz girdidir (`validateAi`: bilinmeyen kod atılır, not ≤ `noteMax`, en çok `aiMaxFlags`). Sağlayıcıya GİTMEZ: satıcı adı, telefon, e-posta, sahip kimliği, taşınmaz no, plaka (alan olarak),
+  ve metne yazılmışsa telefon/e-posta/bağlantı/IBAN/9+ haneli numara/plaka (`[telefon]`, `[e-posta]`, `[bağlantı]`, `[numara]`, `[plaka]` ile maskelenir; iletişim bilgisi zaten kural bayrağıdır). Günlüğe yalnız model + belirteç sayısı yazılır.
+  İstek biçimi `ai-studio.js` ile aynı (beta mesajlar, `fallbacks:"default"`, `effort:"low"`, json_schema, `thinking`/`temperature` YOK, `refusal` kontrolü). KVKK: `kvkk.html` Anthropic maddesi bunu söyler.
+- ÇALIŞMA: oluşturma ve düzenleme (sahip/yönetici/yönetici fiyat değişikliği) sonrası HTTP yanıtından SONRA (`setImmediate`); kurallar her zaman, AI kuyrukta (eşzamanlılık 1) ve sitenin saatlik tavanı `aiPerHour` ile.
+  Tavan aşılırsa ilan `ai:"bekliyor"` kalır, saatlik tarama (`sweep()`) alır. Açılışta `mod`u olmayan (reddedilmemiş) ilanlar için kurallar ve AI aynı yoldan çalışır (anahtar sonradan eklenirse "kapali" olanlar da alınır).
+  AI hatası → `ai:"hata"`, kural bayrakları kalır, başka hiçbir şey değişmez (otomatik tekrar yok; "Yeniden denetle"). AI sonucu gelirken içerik değişmişse sonuç atılır.
+  Bayraklar değişince `seenAt` düşer (yeni not = yeniden "görülmemiş"); aynıysa korunur.
+- YÖNETİM: `GET /api/admin/listings` bayrakları taşır. `POST /api/admin/action` → `mod-seen` (yalnız `seenAt`), `mod-recheck` (kurallar hemen, AI arka planda). `GET /api/admin/mod/status` → `{ai, flagged, unseen, pending, lastError, lastErrorAt}`
+  (`lastError` KISA ve içeriksiz). Panel: ilan satırında "Denetim notu (N)" düğmesi (görülmemişte dolu, görülmüşte sönük) → pencere (etiket + not + kaynak: AI çipi mor / "Kural" nötr; "Gördüm", "Yeniden denetle");
+  durum süzgecinde "Denetim notu olanlar"; EİDS sekmesinde "İlan denetimi" kartı (AI açık/kapalı, sayılar, son hata).
+- YENİ KURAL/KOD: kural `rules()`'a + etiket `config…codes`'a; AI kodu `aiCodes`'a + `systemPrompt()` açıklamasına; testte karşılığını yaz. Eşikler tahmindir, işletme onayıyla değişir.

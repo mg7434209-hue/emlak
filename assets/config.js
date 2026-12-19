@@ -1198,6 +1198,35 @@ EMLAK.config = {
       "Uygunsuz içerik",
       "Diğer",
     ],
+    // İLAN DENETİM YARDIMCISI: yalnız YÖNETİCİYE not düşer; ilanı gizlemez, geciktirmez, yayına almaz, sahibine haber vermez.
+    // Eşikler tahmindir; işletme onaylayana kadar muhafazakâr tutulur. Kural bayrakları anahtarsız çalışır, "ai" bayrakları ANTHROPIC_API_KEY ister.
+    check: {
+      saleMin: 25000,          // satılık ilan bu tutarın (₺) altındaysa "fiyat" bayrağı
+      rentMax: 1000000,        // kiralık ilan bu tutarın (₺/ay) üstündeyse "fiyat" bayrağı
+      priceJump: 5,            // fiyat bir önceki fiyata göre bu kat ve üstü artar ya da bu kata bölünürse "fiyat" bayrağı
+      minDescChars: 30,        // açıklama bundan kısaysa "eksik" bayrağı
+      upperRatio: 0.7,         // başlıktaki harflerin bu oranı ve üstü BÜYÜK harfse "buyukHarf" bayrağı
+      upperMinLetters: 8,      // …ve başlıkta en az bu kadar harf varsa
+      aiPerHour: 60,           // sitenin tamamı için saatlik en çok AI denetimi (aşan ilan "bekliyor" kalır)
+      aiMaxTokens: 4000,
+      aiMaxFlags: 6,           // bir ilan için en çok AI bayrağı
+      noteMax: 200,            // bayrak notunun en çok karakteri
+      aiCodes: ["celiski", "kisiselVeri", "yaniltici", "dolandiricilik", "ayrimci", "kategori", "diger"],
+      codes: {
+        iletisim: "Metinde iletişim bilgisi",
+        fiyat: "Şüpheli fiyat",
+        eksik: "Eksik içerik",
+        tekrar: "Tekrarlanan ilan",
+        buyukHarf: "Başlık büyük harfle yazılmış",
+        celiski: "Alanlar birbiriyle çelişiyor",
+        kisiselVeri: "Metinde kişisel veri",
+        yaniltici: "Yanıltıcı ya da dayanaksız iddia",
+        dolandiricilik: "Dolandırıcılık belirtisi",
+        ayrimci: "Ayrımcı ifade",
+        kategori: "Yanlış tür ya da kategori",
+        diger: "Diğer",
+      },
+    },
   },
   // İlan detayındaki güvenli alışveriş uyarıları (segment başına)
   safety: {

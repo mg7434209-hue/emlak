@@ -14,6 +14,7 @@
  *   POST /api/auth/reset         {token, password} → e-postadaki tek kullanımlık jetonla yeni şifre
  *   GET|POST /eposta-iptal?s=&k= → kayıtlı arama e-posta bildirimini kapat (imzalı bağlantı, giriş gerekmez)
  *   GET  /api/admin/mail/status  (token) · POST /api/admin/mail/test · POST /api/admin/mail/alerts-run
+ *   GET  /api/admin/mod/status   (token) → ilan denetim yardımcısı durumu · POST /api/admin/action mod-seen | mod-recheck
  *   GET  /api/my/listings        (X-User-Token) → kendi ilanları (tüm durumlar)
  *   POST /api/my/action          (X-User-Token) {id, action: edit|remove}
  *   GET  /api/my/messages        (X-User-Token) → kendi ilanlarına gelen mesajlar
@@ -136,6 +137,8 @@ function vitrinPick(b) {
 }
 const vitrinTitles = (pkgs) => pkgs.map((id) => ((VITRIN.packages || []).find((x) => x.id === id) || {}).title || id).join(" + ");
 
+// Üyenin kendi ilanında bile denetim notu (mod) görünmez; yalnız yönetici
+const withoutMod = (l) => { if (!l || !l.mod) return l; const o = Object.assign({}, l); delete o.mod; return o; };
 function pub(l) {
   if (!l) return l;
   let o = l;
@@ -159,6 +162,7 @@ function pub(l) {
   if (l.status === "active" && l.eidsCheck && l.eidsCheck.state === "ONAYLI") { o.eidsVerified = true; if (l.publishUntil) o.publishUntil = l.publishUntil; }
   delete o.eidsCheck; delete o.eidsLock; delete o.legacy;
   delete o.vitrin; delete o.vitrinReq;                 // herkese yalnız türetilen bayraklar (vitrinHome/vitrinTop) gider
+  delete o.mod;                                        // denetim notları YALNIZ yöneticiye (ai-denetim.js)
   if (o.details && o.details.plaka) o.details = Object.assign({}, o.details, { plaka: ARAC.maskPlaka(ARAC.normalizePlaka(o.details.plaka) || "") || "•••" });
   // EİDS: herkese yalnız "doğrulandı + bitiş tarihi" görünür (belge yolu asla)
   if (o.eids) o = Object.assign({}, o, { eids: o.eids.verified ? { verified: true, expires: o.eids.expires } : undefined });
@@ -206,6 +210,9 @@ function flushListings() {
 }
 process.on("SIGTERM", () => { flushListings(); process.exit(0); });
 process.on("SIGINT", () => { flushListings(); process.exit(0); });
+
+// ── İlan denetim yardımcısı (ai-denetim.js): şüpheli ilanı YALNIZ yöneticiye işaretler (l.mod). Durum/yayın/bildirim değiştirmez. ──
+const MODCHK = require("./ai-denetim.js").create({ listings: () => LISTINGS, saveSoon: () => saveListingsSoon() });
 
 // ── Fotoğraf deposu: base64 → dosya (DATA_DIR/uploads, /u/<dosya> ile servis) ─
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
@@ -1298,8 +1305,10 @@ async function handleApi(req, res, urlPath) {
     const ph = persistPhotos(l.id, b.photos, { ownerId: l.ownerId, thumbs: b.thumbs }); // base64 → DATA_DIR/uploads dosyaları
     l.photos = ph.photos;
     delete l.vitrin; delete l.vitrinReq; l.featured = false; l.vitrinHome = false; l.vitrinTop = false;   // vitrin yalnız yönetim kararıyla (syncVitrin)
+    delete l.mod;                                                                                        // denetim notunu istemci yazamaz
     LISTINGS.unshift(l);
     saveListings(LISTINGS);
+    MODCHK.schedule(l.id);                                                                               // yanıttan sonra, arka planda
     const eq = requestPublish(l, { silent: true });   // arka planda EİDS sorgusu (kullanıcı beklemez)
     return sendJson(res, 200, Object.assign(
       { ok: true, id: l.id, status: l.status, photosSaved: l.photos.length, eids: eq ? { state: eq.state } : null, publishEnabled: PUBLISH_ENABLED },
@@ -1316,7 +1325,7 @@ async function handleApi(req, res, urlPath) {
       const me = currentUser(req);
       const mine = me && l.ownerId && l.ownerId === me.uid;
       if (!mine && !isAdminReq(req)) return sendJson(res, 403, { error: "Bu ilanı görüntüleme yetkiniz yok." });
-      return sendJson(res, 200, { listing: l });
+      return sendJson(res, 200, { listing: isAdminReq(req) ? l : withoutMod(l) });
     }
     // Yayında olmayan ilanın varlığı/başlığı/fiyatı herkese açık DEĞİLDİR: yalnız sahibi ya da yönetici görür.
     if (l.status !== "active") {
@@ -1466,7 +1475,7 @@ async function handleApi(req, res, urlPath) {
     const u = currentUser(req);
     if (!u) return sendJson(res, 401, { error: "Oturum geçersiz." });
     return sendJson(res, 200, {
-      listings: LISTINGS.filter((l) => l.ownerId === u.uid),
+      listings: LISTINGS.filter((l) => l.ownerId === u.uid).map(withoutMod),
       // Üye kendi fotoğraf alanını görsün (kota dolmadan haberi olsun).
       storage: { usedBytes: userPhotoBytes(u.uid), quotaBytes: userQuotaOf(u) },
       // Hesap başına ilan adedi: sınır yoksa limit null (arayüz "N / sınır" yazmaz)
@@ -1698,6 +1707,7 @@ async function handleApi(req, res, urlPath) {
     let eq = null;
     if (keyChanged) { delete l.eidsLock; delete l.publishUntil; delete l.eidsVerifiedAt; delete l.eidsCheck; EIDS.cancel(l.id); eq = requestPublish(l, { silent: true }); }
     saveListings(LISTINGS);
+    MODCHK.schedule(l.id);                             // içerik değiştiyse denetim yeniden çalışır (özet aynıysa atlanır)
     return sendJson(res, 200, Object.assign(
       { ok: true, status: l.status, photosSaved: l.photos.length, eids: eq ? { state: eq.state } : null },
       ph ? photoWarning(ph) : null));
@@ -1727,6 +1737,8 @@ async function handleApi(req, res, urlPath) {
     if (!queued) return sendJson(res, 500, { error: "Deneme e-postası kuyruğa alınamadı: " + ((MAIL.status().lastError || {}).reason || "bilinmeyen neden") });
     return sendJson(res, 200, { ok: true, queued: true, to: MAIL.mask(to) });   // sonuç (gönderildi / hata) durum kartında görünür
   }
+  // GET /api/admin/mod/status — ilan denetim yardımcısı durumu (AI açık mı, işaretli/yeni/bekleyen ilan sayısı, son hata KISA metni)
+  if (urlPath === "/api/admin/mod/status" && req.method === "GET") return sendJson(res, 200, MODCHK.status());
   // POST /api/admin/mail/alerts-run — kayıtlı arama bildirimi işini şimdi çalıştır (normalde saatlik)
   if (urlPath === "/api/admin/mail/alerts-run" && req.method === "POST") {
     return sendJson(res, 200, runSearchAlerts());
@@ -1846,8 +1858,14 @@ async function handleApi(req, res, urlPath) {
         const p = Math.round(+b.value);
         if (!Number.isFinite(p) || p <= 0) return sendJson(res, 400, { error: "Geçersiz fiyat." });
         pushPriceHistory(l, p);
-        l.price = p; break;
+        l.price = p; MODCHK.schedule(l.id); break;
       }
+      case "mod-seen":                                   // denetim notunu "gördüm" işaretle (yalnız yönetici; ilanı etkilemez)
+        if (l.mod) l.mod.seenAt = new Date().toISOString();
+        break;
+      case "mod-recheck":                                // yeniden denetle: kurallar hemen, AI arka planda
+        MODCHK.schedule(l.id, { force: true, sync: true });
+        break;
       case "edit": {
         const patch = b.value && typeof b.value === "object" ? b.value : null;
         if (!patch) return sendJson(res, 400, { error: "Geçersiz düzenleme verisi." });
@@ -1874,6 +1892,7 @@ async function handleApi(req, res, urlPath) {
           favCount: l.favCount || 0, photos: keptPhotos, priceHistory: hist,
           updated: new Date().toISOString(),
         });
+        MODCHK.schedule(l.id);
         break;
       }
       default: return sendJson(res, 400, { error: "Bilinmeyen eylem." });
@@ -2011,6 +2030,7 @@ async function handleApi(req, res, urlPath) {
     const before = LISTINGS.length;
     LISTINGS = fresh;
     saveListings(LISTINGS);
+    MODCHK.sweep();
     return sendJson(res, 200, { ok: true, count: fresh.length, before, backup });
   }
 
@@ -3353,6 +3373,9 @@ EIDS.resume();   // yeniden başlatmadan önce EIDS_BEKLIYOR'da kalan sorgular s
 // Kayıtlı arama bildirimi: saatlik + açılıştan kısa süre sonra (yeniden başlatmada kaçan çalışma telafi edilir)
 setInterval(() => { try { runSearchAlerts(); } catch (e) { console.error("Arama bildirimi işi hata verdi."); } }, 60 * 60 * 1000).unref();
 setTimeout(() => { try { runSearchAlerts(); } catch (e) { console.error("Arama bildirimi işi hata verdi."); } }, 60 * 1000).unref();
+// İlan denetimi: açılışta `mod`u olmayan ilanlar (kurallar) ve AI bekleyenler; sonra saatlik (saatlik AI tavanında bekleyenleri alır)
+MODCHK.sweep();
+setInterval(() => { try { MODCHK.sweep(); } catch (e) { console.error("İlan denetimi işi hata verdi."); } }, 60 * 60 * 1000).unref();
 server.listen(PORT, () => {
   console.log("İlan AI sunucusu çalışıyor: http://localhost:" + PORT);
 });

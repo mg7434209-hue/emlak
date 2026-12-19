@@ -198,8 +198,8 @@ const ip = () => ({ "X-Forwarded-For": "9.8." + Math.floor(++ipN / 250) + "." + 
     return { email, token: r.j.token, uid: r.j.user.uid, h: { "X-User-Token": r.j.token }, user: r.j.user };
   };
 
-  await t("ayarsız: mail.js ve test dosyaları yayında değil (404)", async () => {
-    for (const p of ["mail.js", "tests/fake-smtp.js", "tests/mail.test.js"]) assert.strictEqual((await off.call(p)).s, 404, p);
+  await t("ayarsız: mail.js, ai-denetim.js ve test dosyaları yayında değil (404)", async () => {
+    for (const p of ["mail.js", "ai-denetim.js", "tests/fake-smtp.js", "tests/mail.test.js"]) assert.strictEqual((await off.call(p)).s, 404, p);
   });
   await t("ayarsız: şifremi unuttum DÜRÜST yanıt verir (kayıtlı/kayıtsız adres aynı), hiçbir şey kuyruğa girmez", async () => {
     const u = await reg(off, "kapali");
