@@ -149,6 +149,9 @@ EMLAK.config = {
   // Özel alan adı alınınca yalnızca siteUrl'i güncelle ve `npm run build` çalıştır.
   seo: {
     siteUrl: "https://www.ilanai.info",
+    // Yalnız YÖNLENDİRME alan adları: bu adlarla gelen istek aynı yol ve sorguyla siteUrl'e 301 olur (ana adres DEĞİŞMEZ;
+    // EİDS dönüş adresi Bakanlığa www.ilanai.info olarak bildirildi). Yeni ad = buraya satır + Railway'de özel alan adı + DNS.
+    aliasHosts: ["ilanai.tr", "www.ilanai.tr"],
     ogImage: "/assets/img/og.png",
     locale: "tr_TR",
     sameAs: [],

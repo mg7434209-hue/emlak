@@ -3023,6 +3023,8 @@ function handleEidsCallback(req, res) {
     .catch(() => done("GENEL"));
 }
 
+const ALIAS_HOSTS = new Set(((CONF.seo && CONF.seo.aliasHosts) || []).map((h) => String(h).toLowerCase()));
+const ALIAS_TARGET = String((CONF.seo && CONF.seo.siteUrl) || "").replace(/\/+$/, "");
 const server = http.createServer((req, res) => {
   try {
     // HTTP → HTTPS (yalnızca proxy açıkça http dediğinde ve host bilinen bir
@@ -3032,6 +3034,11 @@ const server = http.createServer((req, res) => {
     // Tek adres: çıplak alan adı www'ya (EİDS dönüş adresi Bakanlığa www.ilanai.info olarak bildirildi)
     if (host === "ilanai.info" && (req.method === "GET" || req.method === "HEAD")) {
       res.writeHead(301, { Location: "https://www.ilanai.info" + req.url });
+      return res.end();
+    }
+    // Yönlendirme alan adları (config.seo.aliasHosts): aynı yol ve sorguyla ana adrese
+    if (ALIAS_HOSTS.has(host.split(":")[0]) && (req.method === "GET" || req.method === "HEAD")) {
+      res.writeHead(301, { Location: ALIAS_TARGET + req.url });
       return res.end();
     }
     if (xfp === "http" && HOST_OK.test(host) && !/^(localhost|127\.|0\.0\.0\.0)/.test(host)) {

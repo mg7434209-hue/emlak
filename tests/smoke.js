@@ -488,6 +488,9 @@ const daire = (over) => Object.assign({
     assert.deepStrictEqual(await h("/ilanlar.html", { Host: "www.ilanai.info", "X-Forwarded-Proto": "http" }), { s: 301, loc: "https://www.ilanai.info/ilanlar.html" });
     assert.strictEqual((await h("/ilanlar.html", { Host: "www.ilanai.info", "X-Forwarded-Proto": "https" })).s, 200);
     assert.strictEqual((await h("/ilanlar.html", { Host: "baska-site.com", "X-Forwarded-Proto": "http" })).s, 200, "tanınmayan host yönlendirildi");
+    // yönlendirme alan adları (config.seo.aliasHosts): yol + sorgu korunur, kaynak kodu (?k=) taşınır
+    assert.deepStrictEqual(await h("/emlak-ofisleri.html?k=tabela", { Host: "ilanai.tr" }), { s: 301, loc: "https://www.ilanai.info/emlak-ofisleri.html?k=tabela" });
+    assert.deepStrictEqual(await h("/", { Host: "www.ilanai.tr", "X-Forwarded-Proto": "http" }), { s: 301, loc: "https://www.ilanai.info/" });
   });
   await t("yönetici üye listesi: üye türü, hesap türü, doğrulamalar ve duyuru izni tarihi görünür; şifre/özet/kullanıcı kodu sızmaz", async () => {
     const r = await post("api/auth/register", { name: "Duyuru Ofisi", email: "duyuru" + stamp + "@ex.com", phone: "05321234567", password: "Sifre12345!", consent: true, userType: "emlak_isletmesi", launchNotify: true }, { "X-Forwarded-For": "6.6.6.6" });
