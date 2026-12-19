@@ -87,3 +87,13 @@ Kurum + WebSite şeması sunucuda (`siteJsonLd()`) basılır; FAQPage `rehber.ht
 - **Önbellek:** `?v=` damgalı `assets/*.js|css` → `public, max-age=31536000, immutable`; damgasız istek `no-cache` + ETag (önbellek tuzağı kuralı korunur).
   Damgayı `server.js stampAssets()` SUNUM ANINDA ekler (`sendHtml` + 404 sayfası; özet dosya başına önbellekli). Repodaki HTML damgasızdır;
   `build-seo.js` damga YAZMAZ, kalmış olanı siler. Statik barındırmada (sunucusuz) damga olmaz.
+## 19 Ara 2026 — AEO/SEO denetimi (tests/seo.test.js + smoke.js denetler)
+- **Tam plaka herkese açık HTML'e girmez:** ilan sayfasının sunucuda basılan künyesi `details.plaka`'yı `pub()` ile AYNI maskeyle yazar (`07 ABC •••`). Yeni sunucu çıktısı eklersen taşınmaz no / plakayı maskele.
+- **Meta description 70–160 karakter:** `listingMetaDesc()` ilanın açıklaması kısaysa ilan özetiyle tamamlar, uzunsa sözcük sınırında keser; kategori/bölge sayfası `clipWords(…,160)`; başlık > 60 ise adet parantezi düşer. Statik sayfalarda açıklama ≤ 160, başlık ≤ 60 (test).
+- **Paylaşım etiketleri:** `build-seo.js hydrateSocial()` dizine açık sayfalarda eksik `og:*` + `twitter:card` etiketlerini başlık/açıklamadan ekler (`SOCIAL_PAGES` listesi). Yeni dizine açık sayfa → bu listeye ekle.
+- **Şema:** ilan Product/Car'a `sku` (= ilan no) ve geçerli `publishUntil` varsa `offers.priceValidUntil` eklendi; yoksa alan YAZILMAZ. `aggregateRating`/`review` yok (test).
+- **Sıkıştırma:** `sendBody()` HTML, sitemap, llms.txt, llms-full.txt, veri akışına brotli (yoksa gzip) + `Vary` + zayıf ETag/304 uygular; statik JS/CSS/JSON/SVG için brotli dosya başına bir kez sıkıştırılıp bellekte tutulur (`BR_CACHE`, ETag değişince yenilenir).
+- **Yazı tipi önyüklemesi** (`FONT_PRELOAD`) sunum anında `sendHtml`'de eklenir; repodaki HTML'e YAZILMAZ (damga kuralı gibi). Detaydaki ilk fotoğraf `fetchpriority="high"`, diğerleri `loading="lazy"`.
+- **Vitrin:** şema, ItemList ve llms listelerinde sıralama/kalite iddiası yok (ana sayfa ItemList'i "son eklenen" = tarihe göre). Botlara basılan kartlarda ve detay künyesinde "Vitrin ilanı" yerleşim etiketi bulunur (istemciyle uyumlu); `veri/ilanlar.json` her ilanda `vitrin: true|false` taşır; llms-full.txt Vitrin'in yalnız site içi yerleşim olduğunu söyler (fiyat/Google sırası vaadi YOK).
+- **llms-full.txt:** `config.marketData.enabled=false` iken "piyasa değerleri bölgesel ortalamadır / ekspertiz" notu yazılmaz.
+- **Sitemap:** `changefreq` sayfaya göre (yasal sayfalar yearly); `veri/ilanlar.json` fotoğrafı `photoUrl()` ile (data: URL elenir).

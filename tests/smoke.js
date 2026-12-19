@@ -340,6 +340,15 @@ const daire = (over) => Object.assign({
     assert.deepStrictEqual(l.eidsLock, ["brand", "model", "year"]); assert.deepStrictEqual([l.brand, l.model, l.year], ["Mock Marka", "Mock Model", 2020]);
     const pc = (await call("api/listings")).j.listings.find((x) => x.id === car.j.id);
     assert.ok(pc.eidsVerified); assert.ok(!/07\s?ABC\s?123/i.test(JSON.stringify(pc)), "tam plaka herkese açık");
+    // SEO/AEO sızıntı + biçim: ilan sayfası (sunucuda basılan künye dahil), llms ve veri akışında TAM plaka yok; meta description 70–160; şemada sku
+    const carPage = await call("ilan.html?id=" + car.j.id);
+    for (const [ad, txt] of [["ilan sayfası", carPage.text], ["llms-full", (await call("llms-full.txt")).text], ["llms.txt", (await call("llms.txt")).text], ["veri akışı", (await call("veri/ilanlar.json")).text]]) {
+      assert.ok(!/07\s?ABC\s?123/i.test(txt), "tam plaka " + ad + " içinde");
+    }
+    const md = (carPage.text.match(/<meta name="description" content="([^"]*)"/) || [])[1] || "";
+    assert.ok(md.length >= 70 && md.length <= 160, "ilan meta description uzunluğu " + md.length + ": " + md);
+    assert.ok(/"sku":"/.test(carPage.text) && /"@type":"Car"/.test(carPage.text), "Car şemasında sku yok");
+    assert.ok(!/aggregateRating|"review"/.test(carPage.text), "uydurma puan/yorum şeması");
     const log = fs.readFileSync(path.join(DATA, "eids-audit.jsonl"), "utf8"); assert.ok(log.includes('"plaka":"07ABC123"') && log.includes('"api":"arac"'));
     // VİTRİN: üye talep eder, yönetim başlatır; bayraklar yalnız sunucuda türetilir; talep ve bitiş tarihleri herkese gitmez
     const vid = b.id, pubOf = async () => (await call("api/listings")).j.listings.find((x) => x.id === vid);

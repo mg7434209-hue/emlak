@@ -1955,6 +1955,23 @@ function listingSummary(l) {
     `${trNum(l.price)} ₺${priceSuffix(l)}`;
 }
 
+// Meta description 70–160 karakter olsun (arama sonucu kırpılmasın, boş/kısa kalmasın): ilanın kendi açıklaması kısaysa
+// özetle tamamlanır, uzunsa sözcük sınırında kesilir. Yalnız ilanın kendi alanları kullanılır.
+function clipWords(t, max) {
+  t = String(t || "").replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max - 1);
+  const sp = cut.lastIndexOf(" ");
+  return (sp > max * 0.6 ? cut.slice(0, sp) : cut).replace(/[\s,;:.\-–—]+$/, "") + "…";
+}
+function listingMetaDesc(l) {
+  let d = String(l.desc || "").replace(/\s+/g, " ").trim();
+  const sum = listingSummary(l);
+  if (!d) d = sum;
+  else if (d.length < 70) d = d.replace(/[.\s]+$/, "") + ". " + sum;
+  return clipWords(d, 160);
+}
+
 function listingJsonLd(l) {
   const url = listingUrl(l);
   const images = (l.photos || []).filter((p) => !String(p).startsWith("data:")).map(photoUrl);
@@ -1962,17 +1979,19 @@ function listingJsonLd(l) {
     "@type": "Offer", price: l.price, priceCurrency: "TRY", url,
     availability: "https://schema.org/InStock",
   };
+  // Yayın süresi (EİDS'ten gelen publishUntil) teklifin geçerlilik sonudur; yoksa alan YAZILMAZ
+  if (l.publishUntil && Date.parse(l.publishUntil) > Date.now()) offer.priceValidUntil = String(l.publishUntil).slice(0, 10);
   const base = l.segment === "vasita" ? {
     "@context": "https://schema.org", "@type": "Car",
     name: l.title, url, description: l.desc || listingSummary(l),
-    brand: { "@type": "Brand", name: l.brand }, model: l.model,
+    sku: l.id, brand: { "@type": "Brand", name: l.brand }, model: l.model,
     vehicleModelDate: String(l.year || ""),
     mileageFromOdometer: { "@type": "QuantitativeValue", value: l.km, unitCode: "KMT" },
     fuelType: l.fuel, vehicleTransmission: l.gear, offers: offer,
   } : {
     "@context": "https://schema.org", "@type": ["Product", "RealEstateListing"],
     name: l.title, url, description: l.desc || listingSummary(l),
-    datePosted: l.date, offers: offer,
+    sku: l.id, datePosted: l.date, offers: offer,
     about: {
       "@type": "Accommodation", name: l.title,
       address: { "@type": "PostalAddress", addressLocality: l.district, addressRegion: l.city, addressCountry: "TR" },
@@ -2022,19 +2041,19 @@ function keyFacts(l) {
 // /ilan.html?id= → ilanın kendisi statik olarak basılır
 function renderListingHtml(html, l) {
   const title = l.title + " — " + trNum(l.price) + " ₺" + priceSuffix(l) + " | " + CONF.brand.name;
-  const desc = (l.desc ? String(l.desc).slice(0, 150) : listingSummary(l)).replace(/\s+/g, " ");
+  const desc = listingMetaDesc(l);
   const img = (l.photos || []).find((p) => !String(p).startsWith("data:"));
   html = setHead(html, {
     title, desc, url: listingUrl(l),
     image: img ? photoUrl(img) : SITE + CONF.seo.ogImage,
   });
   const specs = (l.segment === "vasita" ? [
-    ["İlan No", l.id], ["Kategori", l.category === "satilik" ? "Satılık" : "Kiralık"],
+    ["İlan No", l.id], ["Kategori", l.category === "satilik" ? "Satılık" : "Kiralık"], ["Yerleşim", l.featured ? "Vitrin ilanı (site içi öne çıkarma)" : ""],
     ["Marka", l.brand], ["Model", l.model], ["Model Yılı", l.year],
     ["Kilometre", l.km != null ? trNum(l.km) + " km" : ""], ["Yakıt", l.fuel], ["Vites", l.gear],
     ["Konum", l.city + " / " + l.district],
   ] : [
-    ["İlan No", l.id], ["Kategori", l.category === "satilik" ? "Satılık" : "Kiralık"],
+    ["İlan No", l.id], ["Kategori", l.category === "satilik" ? "Satılık" : "Kiralık"], ["Yerleşim", l.featured ? "Vitrin ilanı (site içi öne çıkarma)" : ""],
     ["Tür", l.kindLabel], ["Konum", l.city + " / " + l.district], ["Mahalle / Site", l.locality],
     ["Alan (Brüt)", l.m2 ? trNum(l.m2) + " m²" : ""], ["Alan (Net)", l.m2Net ? trNum(l.m2Net) + " m²" : ""],
     ["Oda Sayısı", l.rooms], ["Banyo", l.bath], ["Bina Yaşı", l.age == null ? "" : (l.age === 0 ? "Sıfır" : l.age)],
@@ -2046,6 +2065,7 @@ function renderListingHtml(html, l) {
   ]).concat(Object.keys(l.details || {}).map((k) => [
     (CONF.fieldDefs[k] || {}).label || k,
     k === "tasinmazNo" ? "Beyan edildi (" + EDATA.maskTapuNo(l.details[k]) + ")"
+      : k === "plaka" ? (ARAC.maskPlaka(ARAC.normalizePlaka(l.details[k]) || "") || "•••")   // pub() ile AYNI maske: tam plaka herkese açık HTML'e girmez
       : l.details[k] === true ? "Var" : String(l.details[k]),
   ])).filter(([, v]) => v !== "" && v != null);
 
@@ -2057,7 +2077,7 @@ function renderListingHtml(html, l) {
         <div class="detail-main">
           <h1 class="detail-title">${htmlEsc(l.title)}</h1>
           ${(l.photos || []).filter((p) => !String(p).startsWith("data:")).slice(0, 4).map((p, i) =>
-            `<img src="${htmlEsc(p)}" alt="${htmlEsc(l.title)} — fotoğraf ${i + 1}" width="480" height="300" style="max-width:100%;border-radius:12px;margin-bottom:8px">`).join("")}
+            `<img src="${htmlEsc(p)}" alt="${htmlEsc(l.title)} — fotoğraf ${i + 1}" width="480" height="300"${i === 0 ? ' fetchpriority="high"' : ' loading="lazy"'} style="max-width:100%;border-radius:12px;margin-bottom:8px">`).join("")}
           <p class="price" style="font-size:1.4rem;font-weight:800">${trNum(l.price)} ₺${priceSuffix(l)}</p>
           ${facts.length ? `<dl class="key-facts">${facts.map(([k, v]) => `<div><dt>${htmlEsc(k)}</dt><dd>${htmlEsc(v)}</dd></div>`).join("")}</dl>` : ""}
           <div class="detail-card"><h2>Açıklama</h2><p class="desc-text">${htmlEsc(l.desc || listingSummary(l))}</p></div>
@@ -2088,7 +2108,7 @@ function renderListHtml(html, list) {
             <div class="body">
               <div class="price">${trNum(l.price)} ₺${priceSuffix(l)}</div>
               <h3><a href="ilan.html?id=${encodeURIComponent(l.id)}">${htmlEsc(l.title)}</a></h3>
-              <div class="meta">${htmlEsc(listingSummary(l))}</div>
+              <div class="meta">${l.featured ? "Vitrin ilanı · " : ""}${htmlEsc(listingSummary(l))}</div>
             </div>
           </article>`).join("");
   const ld = jsonLdTag({
@@ -2187,10 +2207,46 @@ function noindexHtml(html) {
   return html.replace("</head>", '<meta name="robots" content="noindex, follow">\n</head>');
 }
 
-// Ön işlenmiş HTML'i (gerekirse gzip'leyerek) gönderir
+// Sıkıştırma (bağımlılıksız): tarayıcı br destekliyorsa brotli, yoksa gzip. Vary + zayıf ETag (içerik özetinden) → 304.
+// Dinamik metinler (HTML, sitemap, llms*, veri) buradan geçer; statik dosyalar aşağıdaki akış koduna bakar.
+function pickEncoding(req) {
+  const a = String(req.headers["accept-encoding"] || "");
+  return /\bbr\b/.test(a) ? "br" : /\bgzip\b/.test(a) ? "gzip" : "";
+}
+function encodeBuffer(buf, enc, cb) {
+  if (enc === "br") return zlib.brotliCompress(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: buf.length } }, cb);
+  return zlib.gzip(buf, cb);
+}
+function sendBody(req, res, headers, body) {
+  const buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body), "utf8");
+  const etag = 'W/"' + crypto.createHash("sha1").update(buf).digest("base64url").slice(0, 22) + '"';
+  headers = Object.assign({}, headers, { ETag: etag, Vary: "Accept-Encoding" });
+  if (req.headers["if-none-match"] === etag) {
+    delete headers["Content-Type"];
+    res.writeHead(304, headers);
+    return res.end();
+  }
+  const enc = buf.length > 512 ? pickEncoding(req) : "";
+  if (!enc) { res.writeHead(200, headers); return res.end(buf); }
+  encodeBuffer(buf, enc, (e, out) => {
+    if (e) { res.writeHead(200, headers); return res.end(buf); }
+    headers["Content-Encoding"] = enc;
+    res.writeHead(200, headers);
+    res.end(out);
+  });
+}
+
+// Inter yazı tipi önyüklemesi: ilk boyamada gecikmesin (HTML'de elle yazılmaz; sunum anında eklenir, damga gibi)
+const FONT_PRELOAD = ["inter-latin-wght-normal.woff2", "inter-latin-ext-wght-normal.woff2"]
+  .map((f) => `<link rel="preload" href="/assets/fonts/${f}" as="font" type="font/woff2" crossorigin>`).join("\n");
+
+// Ön işlenmiş HTML'i (br/gzip'leyerek) gönderir
 function sendHtml(req, res, html) {
   if (html.indexOf(SITE + "/#kurum") < 0) html = html.replace("</head>", siteJsonLd() + "\n</head>");
   html = stampAssets(html);
+  if (html.indexOf('rel="preload" href="/assets/fonts/') < 0 && /<link rel="stylesheet" href="assets\/style\.css/.test(html)) {
+    html = html.replace(/(<link rel="stylesheet" href="assets\/style\.css)/, FONT_PRELOAD + "\n  $1");
+  }
   const headers = {
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": "no-cache",
@@ -2203,14 +2259,7 @@ function sendHtml(req, res, html) {
   if (req.headers["x-forwarded-proto"] === "https") {
     headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
   }
-  if (/\bgzip\b/.test(req.headers["accept-encoding"] || "")) {
-    headers["Content-Encoding"] = "gzip";
-    headers.Vary = "Accept-Encoding";
-    res.writeHead(200, headers);
-    return zlib.gzip(Buffer.from(html, "utf8"), (e, buf) => res.end(e ? html : buf));
-  }
-  res.writeHead(200, headers);
-  res.end(html);
+  sendBody(req, res, headers, html);
 }
 
 // ── SEO rotaları: /manavgat-satilik-villa gibi kategori + lokasyon sayfaları ─
@@ -2334,7 +2383,7 @@ function seoPageTexts(f, list) {
     (med ? `, medyan fiyat ${trNum(med)} ₺` : "") +
     (perM2 ? `, ortalama ${trNum(perM2)} ₺/m²` : "") +
     ". Doğal dil arama ve ücretsiz ilan verme ile.";
-  return { h1, intro, title, desc: desc.slice(0, 300) };
+  return { h1, intro, title, desc: clipWords(desc, 160) };
 }
 
 // ── AEO: llms-full.txt — yapay zekâ motorları için tam metin özet ────────
@@ -2357,6 +2406,7 @@ function llmsFullTxt() {
   L.push("- Ne yapar: satılık ve kiralık taşınmaz (konut, iş yeri, arsa), ve araç ilanlarını yayınlar.");
   L.push("- Ücretsiz araçlar: doğal dil arama; ilan verirken yapay zekâ metinden ve fotoğraflardan ilanı hazırlar.");
   L.push("- Emlak ilanlarında tapudaki taşınmaz numarası zorunludur; emlak ofisleri yetki belgesi numarasını belirtir.");
+  L.push("- Bazı ilanlar \"Vitrin\" etiketiyle ana sayfada ve listelerde üst sırada gösterilir. Bu, sitenin kendi sayfalarındaki yerleşimdir; ilanın kalitesi, doğruluğu ya da arama motorlarındaki sırası hakkında bir değerlendirme değildir.");
   L.push("- İlan vermek ÜCRETSİZDİR; emlak ve araç ilanları Ticaret Bakanlığı'nın e-Devlet tabanlı EİDS yetki doğrulaması olumlu sonuçlanınca yayına girer (elle yayına alma yoktur).");
   if (CONF.company.legalName) L.push("- İşletmeci: " + CONF.company.legalName + " (" + CONF.company.taxOffice + " V.D. " + CONF.company.taxNo + " · MERSİS " + CONF.company.mersis + ")");
   L.push("- İletişim: " + (CONF.company.phone ? CONF.company.phone.display + " · " : "") + CONF.company.email);
@@ -2402,8 +2452,12 @@ function llmsFullTxt() {
   L.push("- İlan akışı (JSON): " + SITE + "/veri/ilanlar.json");
   L.push("- Site haritası: " + SITE + "/sitemap.xml");
   L.push("");
-  L.push("Not: Piyasa değerleri bölgesel ortalamadır; bilgi amaçlıdır, yatırım tavsiyesi değildir.");
-  L.push("Kesin değerleme için yerinde ekspertiz gerekir.");
+  if (MD) {   // piyasa verisi kapalıyken (config.marketData.enabled=false) böyle bir not da yazılmaz: hiçbir bölge ortalaması verilmiyor
+    L.push("Not: Piyasa değerleri bölgesel ortalamadır; bilgi amaçlıdır, yatırım tavsiyesi değildir.");
+    L.push("Kesin değerleme için yerinde ekspertiz gerekir.");
+  } else {
+    L.push("Not: Listelenen fiyatlar ilan sahiplerinin beyan ettiği fiyatlardır; bilgi amaçlıdır.");
+  }
   return L.join("\n") + "\n";
 }
 
@@ -2517,7 +2571,8 @@ function renderSeoPage(html, f, list) {
   const t = seoPageTexts(f, list);
   const url = SITE + "/" + seoSlugOf(f);
   html = renderListHtml(html, list);       // kartlar + ItemList
-  html = setHead(html, { title: t.title, desc: t.desc, url, image: SITE + CONF.seo.ogImage });
+  const title = t.title.length > 60 ? clipWords(t.title.replace(/ \(\d+\)/, ""), 60) : t.title;   // başlık ≤ 60 (adet parantezi önce düşer)
+  html = setHead(html, { title, desc: t.desc, url, image: SITE + CONF.seo.ogImage });
   const crumbs = [{ name: "Ana Sayfa", item: SITE + "/" }, { name: "İlanlar", item: SITE + "/ilanlar.html" }];
   if (f.city) crumbs.push({ name: f.city, item: SITE + "/" + slugify(f.city) });
   crumbs.push({ name: t.h1, item: url });
@@ -2559,7 +2614,7 @@ function renderHomeHtml(html) {
             <article class="card"><div class="body">
               <div class="price">${trNum(l.price)} ₺${priceSuffix(l)}</div>
               <h3><a href="ilan.html?id=${encodeURIComponent(l.id)}">${htmlEsc(l.title)}</a></h3>
-              <div class="meta">${htmlEsc(listingSummary(l))}</div>
+              <div class="meta">${l.featured ? "Vitrin ilanı · " : ""}${htmlEsc(listingSummary(l))}</div>
             </div></article>`;
   const countOf = (f) => active.filter((l) =>
     (!f.category || l.category === f.category) && (!f.kind || l.kind === f.kind) &&
@@ -2677,7 +2732,8 @@ function sitemapXml() {
       `  <url><loc>${esc(base + "/magaza.html?u=" + encodeURIComponent(uid))}</loc><changefreq>weekly</changefreq></url>`);
   const seoUrls = seoRouteList().map(([slug]) =>
     `  <url><loc>${esc(base + "/" + slug)}</loc><changefreq>daily</changefreq><priority>0.8</priority></url>`);
-  const urls = pages.map((u) => `  <url><loc>${esc(base + (u || "/"))}</loc><changefreq>daily</changefreq></url>`)
+  const FREQ = { "": "daily", "/ilanlar.html": "daily", "/ihaleler.html": "daily", "/ilan-ver.html": "monthly", "/rehber.html": "monthly", "/eids.html": "monthly" };   // yasal sayfalar: yearly (sık değişmiyor)
+  const urls = pages.map((u) => `  <url><loc>${esc(base + (u || "/"))}</loc><changefreq>${FREQ[u] || "yearly"}</changefreq></url>`)
     .concat(seoUrls, shopUrls)
     .concat(LISTINGS.filter((l) => l.status === "active").map((l) => {
       // Görsel site haritası: ilan fotoğrafları görsel aramasında çıkabilsin
@@ -2695,6 +2751,7 @@ function sitemapXml() {
 }
 
 // Sıkıştırılması anlamlı (metin tabanlı) içerik tipleri
+const BR_CACHE = new Map();   // dosya yolu → {etag, buf}
 const COMPRESSIBLE = /^(text\/|application\/(javascript|json|manifest\+json|xml)|image\/svg)/;
 
 // Satır içi script yok (script-src 'self'); satır içi style= üretildiği için
@@ -2853,12 +2910,11 @@ const server = http.createServer((req, res) => {
     // ilçe fiyat tablosu ve sık sorulan soruların CEVAPLARINI içerir.
     if (urlPath === "/llms-full.txt") {
       const txt = llmsFullTxt();
-      res.writeHead(200, {
+      return sendBody(req, res, {
         "Content-Type": "text/plain; charset=utf-8",
         "Cache-Control": "public, max-age=900",
         "X-Content-Type-Options": "nosniff",
-      });
-      return res.end(txt);
+      }, txt);
     }
 
     // Makine okunur ilan akışı (AI ajanları ve olası ortaklar için).
@@ -2879,26 +2935,25 @@ const server = http.createServer((req, res) => {
           m2: l.m2 || null, oda: l.rooms || null, binaYasi: l.age == null ? null : l.age,
           marka: l.brand || null, model: l.model || null, yil: l.year || null, km: l.km || null,
           ozellikler: l.features || [], eklenme: l.date, guncelleme: l.updated || l.date,
-          fotograf: (l.photos || []).slice(0, 1).map((x) => SITE + "/" + x.replace(/^u\//, "u/")),
+          vitrin: !!l.featured,   // site içi "Vitrin" yerleşimi (kalite/doğruluk değerlendirmesi değildir)
+          fotograf: (l.photos || []).filter((x) => !String(x).startsWith("data:")).slice(0, 1).map(photoUrl),
         })),
       }, null, 1);
-      res.writeHead(200, {
+      return sendBody(req, res, {
         "Content-Type": "application/json; charset=utf-8",
         "Cache-Control": "public, max-age=600",
         "Access-Control-Allow-Origin": "*",
         "X-Content-Type-Options": "nosniff",
-      });
-      return res.end(body);
+      }, body);
     }
 
     if (urlPath === "/sitemap.xml") {
       const xml = sitemapXml();
-      res.writeHead(200, {
+      return sendBody(req, res, {
         "Content-Type": "application/xml; charset=utf-8",
         "Cache-Control": "public, max-age=3600",
         "X-Content-Type-Options": "nosniff",
-      });
-      return res.end(xml);
+      }, xml);
     }
 
     // Yüklenen ilan fotoğrafları: /u/<dosya> → DATA_DIR/uploads/<dosya>
@@ -3011,7 +3066,7 @@ const server = http.createServer((req, res) => {
             <article class="card"><div class="body">
               <div class="price">${trNum(l.price)} ₺${priceSuffix(l)}</div>
               <h3><a href="ilan.html?id=${encodeURIComponent(l.id)}">${htmlEsc(l.title)}</a></h3>
-              <div class="meta">${htmlEsc(listingSummary(l))}</div>
+              <div class="meta">${l.featured ? "Vitrin ilanı · " : ""}${htmlEsc(listingSummary(l))}</div>
             </div></article>`).join("");
         const ld = jsonLdTag({
           "@context": "https://schema.org",
@@ -3041,12 +3096,11 @@ const server = http.createServer((req, res) => {
         out += "\n## Yayındaki ilanlar (canlı, " + new Date().toISOString().slice(0, 10) + ")\n\n" +
           active.slice(0, 100).map((l) => `- [${l.title}](${listingUrl(l)}): ${listingSummary(l)}`).join("\n") + "\n";
       }
-      res.writeHead(200, {
+      return sendBody(req, res, {
         "Content-Type": "text/plain; charset=utf-8",
         "Cache-Control": "public, max-age=600",
         "X-Content-Type-Options": "nosniff",
-      });
-      return res.end(out);
+      }, out);
     }
 
     const ext = path.extname(filePath).toLowerCase();
@@ -3090,6 +3144,21 @@ const server = http.createServer((req, res) => {
     if (xfp === "https") headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
 
     const accept = req.headers["accept-encoding"] || "";
+    if (COMPRESSIBLE.test(mime) && etag && /\bbr\b/.test(accept)) {
+      // brotli: dosya başına bir kez sıkıştırılır, ETag (boyut+mtime) değişince yenilenir (bellek önbelleği)
+      const key = filePath;
+      let hit = BR_CACHE.get(key);
+      if (!hit || hit.etag !== etag) {
+        try { hit = { etag, buf: zlib.brotliCompressSync(fs.readFileSync(filePath), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } }) }; } catch (e) { hit = null; }
+        if (hit) { if (BR_CACHE.size > 300) BR_CACHE.clear(); BR_CACHE.set(key, hit); }
+      }
+      if (hit) {
+        headers["Content-Encoding"] = "br";
+        headers["Vary"] = "Accept-Encoding";
+        res.writeHead(200, headers);
+        return res.end(hit.buf);
+      }
+    }
     if (COMPRESSIBLE.test(mime) && /\bgzip\b/.test(accept)) {
       headers["Content-Encoding"] = "gzip";
       headers["Vary"] = "Accept-Encoding";

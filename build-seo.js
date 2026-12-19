@@ -205,6 +205,28 @@ const hydrateCompany = (html) => {
   return html;
 };
 
+// Paylaşım etiketleri (Open Graph + Twitter kartı): dizine açık sayfalarda eksikse başlık/açıklamadan türetilip eklenir;
+// tür (og:type), site adı, dil, görsel ve twitter:card her sayfada AYNI kalıptadır.
+const SOCIAL_PAGES = ["index.html", "ilanlar.html", "ihaleler.html", "ilan-ver.html", "rehber.html", "eids.html",
+  "kullanim-kosullari.html", "kvkk.html", "cerez-politikasi.html", "ilan.html", "magaza.html"];
+const hydrateSocial = (html, f, pageUrl) => {
+  if (!SOCIAL_PAGES.includes(f)) return html;
+  const g = (re) => { const m = html.match(re); return m ? m[1] : ""; };
+  const title = g(/<title>([^<]*)<\/title>/), desc = g(/<meta name="description" content="([^"]*)"/);
+  if (!title || !desc) return html;
+  if (!/<meta property="og:title"/.test(html)) {
+    const og = [
+      ["og:type", "website"], ["og:site_name", C.brand.name], ["og:title", title], ["og:description", desc],
+      ["og:url", pageUrl], ["og:image", OG_ABS], ["og:locale", C.seo.locale],
+    ].map(([k, v]) => `  <meta property="${k}" content="${v}">`).join("\n");
+    html = html.replace(/(<link rel="canonical" href="[^"]*">)/, `$1\n${og}`);
+  }
+  if (!/<meta name="twitter:card"/.test(html)) {
+    html = html.replace(/(<meta property="og:locale" content="[^"]*">)/, `$1\n  <meta name="twitter:card" content="summary_large_image">`);
+  }
+  return html;
+};
+
 let synced = 0;
 fs.readdirSync(__dirname)
   .filter((f) => f.endsWith(".html"))
@@ -213,7 +235,7 @@ fs.readdirSync(__dirname)
     let html = fs.readFileSync(file, "utf8");
     const before = html;
     const pageUrl = URL0 + (f === "index.html" ? "/" : "/" + f);
-    html = hydrateCompany(stripStamps(html))
+    html = hydrateSocial(hydrateCompany(stripStamps(html)), f, pageUrl)
       .replace(/(<link rel="canonical" href=")[^"]*(")/g, `$1${pageUrl}$2`)
       .replace(/(<meta property="og:url" content=")[^"]*(")/g, `$1${pageUrl}$2`)
       .replace(/(<meta property="og:image" content=")[^"]*(")/g, `$1${OG_ABS}$2`)

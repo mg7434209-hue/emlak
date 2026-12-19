@@ -193,6 +193,44 @@ const robotsMeta = (html) => { const m = html.match(/<meta name="robots" content
     await h.arrayBuffer();
   });
 
+  await t("sıkıştırma: HTML, sitemap, llms-full ve JS brotli/gzip ile gider (Vary, ETag, 304)", async () => {
+    for (const p of ["/", "/sitemap.xml", "/llms-full.txt", "/assets/app.js"]) {
+      for (const enc of ["br", "gzip"]) {
+        const r = await fetch(BASE + p, { headers: { "Accept-Encoding": enc } });
+        assert.strictEqual(r.headers.get("content-encoding"), enc, p + " " + enc + " sıkıştırılmadı");
+        assert.ok(/Accept-Encoding/i.test(r.headers.get("vary") || ""), p + " Vary yok");
+        await r.arrayBuffer();
+      }
+    }
+    const r1 = await fetch(BASE + "/");
+    const et = r1.headers.get("etag"); assert.ok(et, "HTML ETag yok"); await r1.arrayBuffer();
+    const r2 = await fetch(BASE + "/", { headers: { "If-None-Match": et } });
+    assert.strictEqual(r2.status, 304, "HTML 304 dönmedi"); await r2.arrayBuffer();
+  });
+
+  await t("yazı tipi önyüklemesi sunum anında eklenir (repodaki HTML'de yok); dizine açık sayfalarda og + twitter kartı tam, açıklama ≤ 160", async () => {
+    const h = (await get("/")).text;
+    assert.ok(/rel="preload" href="\/assets\/fonts\/inter-latin-wght-normal\.woff2" as="font" type="font\/woff2" crossorigin/.test(h), "latin yazı tipi preload yok");
+    assert.ok(h.includes("inter-latin-ext-wght-normal.woff2"), "latin-ext preload yok");
+    for (const f of ["index", "ilanlar", "ihaleler", "ilan-ver", "rehber", "eids", "kvkk", "kullanim-kosullari", "cerez-politikasi"]) {
+      const raw = fs.readFileSync(path.join(ROOT, f + ".html"), "utf8");
+      assert.ok(!/rel="preload"/.test(raw), f + ": preload repodaki HTML'e yazılmış");
+      for (const k of ["og:title", "og:description", "og:url", "og:image", "og:type"]) assert.ok(raw.includes('property="' + k + '"'), f + ": " + k + " yok");
+      assert.ok(raw.includes('name="twitter:card"'), f + ": twitter:card yok");
+      const d = (raw.match(/<meta name="description" content="([^"]*)"/) || [])[1] || "";
+      assert.ok(d.length >= 70 && d.length <= 160, f + ": açıklama " + d.length);
+      const ti = (raw.match(/<title>([^<]*)<\/title>/) || [])[1] || "";
+      assert.ok(ti.replace(/&amp;/g, "&").length <= 60, f + ": başlık " + ti.length);
+    }
+  });
+
+  await t("llms-full.txt: piyasa verisi kapalıyken bölge ortalaması/değerleme notu yok; Vitrin açıklaması yalnız yerleşim olarak anlatılır", async () => {
+    const r = await get("/llms-full.txt");
+    assert.ok(!/Piyasa değerleri bölgesel ortalamadır|ekspertiz gerekir/.test(r.text), "kaynaksız piyasa notu");
+    assert.ok(/Vitrin/.test(r.text) && /değerlendirme değildir/.test(r.text), "Vitrin yerleşim notu yok");
+    assert.ok(!/Google|garanti|ücret/i.test(r.text.split("\n").find((x) => /Vitrin/.test(x)) || ""), "Vitrin satırında sıralama/ücret vaadi");
+  });
+
   console.log(`\n${passed} geçti, ${failures.length} başarısız`);
   if (failures.length) { console.log(log.slice(-2000)); done(1); } else done(0);
 })();
