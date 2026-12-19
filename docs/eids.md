@@ -9,6 +9,8 @@ Sözleşme ve alan adları: `docs/eids-sozlesme.md`. `EIDS_MODE` varsayılan **m
   `LISTINGS_PUBLISH_ENABLED` (ana anahtar). Adres geçersiz kılma: `EIDS_API_URL`, `EIDS_ARAC_URL`, `EIDS_KULLANICI_URL`, `EIDS_HEALTH_URL`, `EIDS_OTURUM_URL`, `SMS_API_URL`. İstek başlığı varsayılan olarak yalın `Content-Type: application/json` (17.12.2026 canlı bağlantı testinde `; charset=utf-8` eki HTTP 415 aldı); gerekirse `EIDS_CONTENT_TYPE` ile değiştirilir.
   Yalnız test: `EIDS_ALLOW_MOCK_PUBLISH=1`, `SMS_TEST_ECHO=1`, `MAIL_TEST_PLAIN=1` — CANLIDA TANIMLAMA.
   E-posta (EİDS'ten bağımsız; ayrıntı docs/uyelik-yonetim.md "E-POSTA"): `SMTP_HOST` · `SMTP_PORT` · `SMTP_USER` · `SMTP_PASS` · `MAIL_FROM`.
+  Büyüme (EİDS'ten bağımsız; docs/uyelik-yonetim.md "BÜYÜME"): `INDEXNOW` (`1` açar, `0` kapatır; yokken Railway ortamında — `RAILWAY_ENVIRONMENT` — ve yayın açıkken kendiliğinden açık) ·
+  yalnız test: `INDEXNOW_URL` (yerel saplama), `INDEXNOW_DEBOUNCE_MS`, `INDEXNOW_TICK_MS`, `KAYNAK_FLUSH_MS`, `OZET_ILK_MS`, `OZET_ARALIK_MS` — CANLIDA TANIMLAMA.
 - YAYIN KURALI — TEK KAPI (`server.js publishIfEligible`; `status = "active"` ataması YALNIZ orada): ana anahtar açık + EİDS olumlu yanıtı (`eidsCheck.state=ONAYLI`) +
   `publishUntil` geçmemiş + segment emlak/vasıta. Yönetici "approve" her zaman 403 (`eidsOnly`); yönetici ön incelemesi YOK (işletme kararı), sonradan müdahale:
   şikayet, Yayından Kaldır, "Yetki düştü". `PUBLISH_ENABLED` = `LISTINGS_PUBLISH_ENABLED=true` VE (`EIDS_MODE=live` ya da test bayrağı): mock onayıyla canlıda yayın OLMAZ;

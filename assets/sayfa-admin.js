@@ -292,7 +292,36 @@
       $("#tabReports").style.display = b.dataset.tab === "reports" ? "" : "none";
       if ($("#tabAuctions")) $("#tabAuctions").style.display = b.dataset.tab === "auctions" ? "" : "none";
       if ($("#tabEids")) { $("#tabEids").style.display = b.dataset.tab === "eids" ? "" : "none"; if (b.dataset.tab === "eids") loadEids().catch(() => {}); }
+      if ($("#tabSources")) { $("#tabSources").style.display = b.dataset.tab === "sources" ? "" : "none"; if (b.dataset.tab === "sources") loadSources().catch(() => {}); }
     }));
+    // ── Ziyaret kaynakları (çerezsiz, yalnız günlük toplam; docs/uyelik-yonetim.md "BÜYÜME") + IndexNow son sonucu ──
+    const SRC_LABEL = { google: "Google", bing: "Bing", yandex: "Yandex", instagram: "Instagram", facebook: "Facebook", whatsapp: "WhatsApp (site)", x: "X / Twitter", youtube: "YouTube",
+      "yapay-zeka": "Yapay zekâ asistanları", diger: "Diğer siteler", direkt: "Doğrudan / bilinmiyor", bilinmiyor: "Kaynak bilinmiyor", "diger-kod": "Diğer paylaşım kodları" };
+    const SRC_CODE = { wa: "WhatsApp ile paylaşılan bağlantı", kopya: "Kopyalanan bağlantı", paylas: "Sistem paylaşımı", qr: "QR kod" };
+    const srcName = (k) => (k.indexOf("k:") === 0 ? (SRC_CODE[k.slice(2)] || "Paylaşım kodu: " + k.slice(2)) : (SRC_LABEL[k] || k));
+    async function loadSources() {
+      const box = $("#sourcesAdmin");
+      const r = await apiS("api/admin/kaynak", { method: "GET" });
+      if (!r || r.error) { box.innerHTML = `<p class="notice"><span class="eids-err">${EMLAK.icon("warn")} Kaynak sayıları alınamadı.</span></p>`; return; }
+      const tbl = (rows, empty) => rows.length
+        ? `<table class="src-table"><thead><tr><th>Kaynak</th><th>Sayı</th></tr></thead><tbody>${rows.map((x) => `<tr><td>${esc(srcName(x.kaynak))}</td><td>${esc(String(x.n))}</td></tr>`).join("")}</tbody></table>`
+        : `<p class="muted">${empty}</p>`;
+      const card = (title, d) => `<div class="detail-card"><h3>${esc(title)}</h3>
+        <p class="muted" style="margin:6px 0">Dış kaynaktan gelen sayfa açılışları</p>${tbl(d.ziyaret, "Henüz kayıt yok.")}
+        <p class="muted" style="margin:12px 0 6px">Üyelikler (kayıt olunan kaynağa göre)</p>${tbl(d.kayit, "Henüz üyelik yok.")}</div>`;
+      const ix = r.indexnow || {}, last = ix.last;
+      const when = (v) => { const d = new Date(v); return v && !isNaN(d) ? d.toLocaleString("tr-TR") : "—"; };
+      box.innerHTML = `<div class="src-cols">${card("Son 7 gün", r.son7)}${card("Son 30 gün", r.son30)}</div>
+        <p class="notice" style="margin-top:14px">Sayım çerezsizdir ve yalnız günlük toplamlardır: IP, tarayıcı bilgisi ya da kimlik saklanmaz; robotlar ve site içi gezinme sayılmaz.
+        Paylaşım bağlantılarındaki <b>?k=</b> kodu kaynağı belirler (wa, kopya, paylas, qr); kod yoksa yönlendiren sitenin alan adı sınıflanır.</p>
+        <div class="detail-card"><h3>${EMLAK.icon("send")} IndexNow</h3><div class="es-grid">
+          <div class="es-cell"><span>Durum</span><b${ix.enabled ? "" : ' class="es-bad"'}>${ix.enabled ? "Açık" : "Kapalı"}</b></div>
+          <div class="es-cell"><span>Kuyrukta</span><b>${esc(String(ix.queued == null ? "—" : ix.queued))}</b></div>
+          <div class="es-cell"><span>Son bildirim</span><b>${last ? esc(when(last.at)) : "—"}</b></div>
+          <div class="es-cell"><span>Son adres sayısı</span><b>${last ? esc(String(last.count)) : "—"}</b></div>
+          <div class="es-cell"><span>Son HTTP yanıtı</span><b${last && !last.ok ? ' class="es-bad"' : ""}>${last ? esc(String(last.status || "bağlantı hatası")) : "—"}</b></div></div>
+          ${ix.enabled ? "" : '<p class="muted" style="margin-top:8px">IndexNow yalnız yayın açıkken ve INDEXNOW=1 (ya da Railway ortamı) iken çalışır; INDEXNOW=0 kapatır.</p>'}</div>`;
+    }
     // ── EİDS: durum kartı (mod, yapılandırma, health, bağlantı testi, çıkış IP'si), "yetki düştü",
     //    askıdaki sorgular, alarmlar, denetim kaydı, destek kaydı kopyala
     const E_MODE = { mock: "MOCK — canlı EİDS'e istek atılmıyor", live: "CANLI", "live-yapilandirma-eksik": "CANLI mod yapılandırması eksik (EIDS_* ENV)", unconfigured: "Yapılandırılmadı" };

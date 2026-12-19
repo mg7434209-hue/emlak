@@ -7,6 +7,11 @@ window.EMLAK = window.EMLAK || {};
 // ── Çizgi ikonlar (emoji YOK): EMLAK.icon("ad", "ek-sınıf") → satır içi SVG.
 // Renk currentColor'dan gelir; boyut CSS'te .ic (1.1em). Yeni ikon = yalnız buraya satır.
 EMLAK.ICONS = {
+  share: '<circle cx="6" cy="12" r="2.500"/><circle cx="17.500" cy="6" r="2.500"/><circle cx="17.500" cy="18" r="2.500"/><path d="m8.200 10.800 7.200-3.600M8.200 13.200l7.200 3.600"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1"/><path d="M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/>',
+  qr: '<rect x="3.500" y="3.500" width="6" height="6" rx="1"/><rect x="14.500" y="3.500" width="6" height="6" rx="1"/><rect x="3.500" y="14.500" width="6" height="6" rx="1"/><path d="M14.500 14.500h2.500v2.500h-2.500zM19 14.500h1.500M14.500 19h1.500M18 18h2.500v2.500"/>',
+  print: '<path d="M7 9V3.500h10V9"/><rect x="4" y="9" width="16" height="8" rx="1.500"/><path d="M7 14h10v6.500H7z"/>',
+  download: '<path d="M12 4v11M7.500 11 12 15.500 16.500 11M5 20h14"/>',
   home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5.5h4V20"/>',
   building: '<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 7.5h2M13 7.5h2M9 11.5h2M13 11.5h2M9 15.5h2M13 15.5h2"/>',
   store: '<path d="M4 9.5 5.5 4h13L20 9.5"/><path d="M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0"/><path d="M5 12.5V20h14v-7.5M10 20v-4.5h4V20"/>',
@@ -97,6 +102,19 @@ EMLAK.thumbOf = function (p) {
   var m = /^(u\/[\w.-]+?)\.(webp|jpg|png)$/.exec(typeof p === "string" ? p : "");
   return m && !/\.t$/.test(m[1]) ? m[1] + ".t." + m[2] : p;
 };
+// Ziyaret kaynağı kovası (TEK kural): server.js sayfa açılışlarını sayarken, app.js kayıt kaynağını belirlerken AYNI tabloyu kullanır.
+// ref = tam adres (Referer / document.referrer; yalnız ALAN ADI okunur, adres hiçbir yere yazılmaz) · own = kendi alan adları.
+// Dönüş: config.sources.buckets'tan biri; "ic" = site içi gezinme (sayılmaz).
+EMLAK.sourceBucket = function (ref, own) {
+  var S = EMLAK.config.sources, host = "";
+  if (!ref) return "direkt";
+  try { host = new URL(String(ref)).hostname.toLowerCase(); } catch (e) { return "direkt"; }
+  if (!host) return "direkt";
+  var o = own || [];
+  for (var i = 0; i < o.length; i++) if (host === String(o[i]).toLowerCase()) return "ic";
+  for (var j = 0; j < S.hosts.length; j++) if (S.hosts[j][1].test(host)) return S.hosts[j][0];
+  return "diger";
+};
 EMLAK.config = {
   brand: {
     name: "İlan AI",
@@ -135,6 +153,37 @@ EMLAK.config = {
     locale: "tr_TR",
     sameAs: [],
     dataDate: "2026-07",
+  },
+
+  // ── ZİYARET KAYNAĞI SAYACI (buyume.js + app.js): çerezsiz, kişisel veri yok; yalnız günlük toplamlar ──
+  // `?k=<kod>` paylaşım bağlantılarının kaynak kodudur (wa, kopya, paylas, qr). Hosts SIRASI önemlidir (ilk eşleşen kazanır):
+  // yapay zekâ ve YouTube, Google'dan önce gelir (gemini.google.com, com.google.android.youtube).
+  sources: {
+    codeRe: /^[a-z0-9-]{1,24}$/,
+    codes: { whatsapp: "wa", copy: "kopya", native: "paylas", qr: "qr" },
+    buckets: ["google", "bing", "yandex", "instagram", "facebook", "whatsapp", "x", "youtube", "yapay-zeka", "diger", "direkt"],
+    hosts: [
+      ["yapay-zeka", /(^|\.)(chatgpt\.com|chat\.openai\.com|openai\.com|perplexity\.ai|claude\.ai|copilot\.microsoft\.com|gemini\.google\.com|bard\.google\.com)$|^com\.openai\./],
+      ["youtube", /(^|\.)(youtube\.com|youtu\.be)$|^com\.google\.android\.youtube$/],
+      ["google", /(^|\.)google\.[a-z.]{2,6}$|googlequicksearchbox/],
+      ["bing", /(^|\.)bing\.com$/],
+      ["yandex", /(^|\.)(yandex\.[a-z.]{2,6}|ya\.ru)$|^ru\.yandex\./],
+      ["instagram", /(^|\.)instagram\.com$|^com\.instagram\./],
+      ["facebook", /(^|\.)(facebook\.com|fb\.com|fb\.me|m\.me)$|^com\.facebook\./],
+      ["whatsapp", /(^|\.)(whatsapp\.com|wa\.me)$|^com\.whatsapp/],
+      ["x", /(^|\.)(twitter\.com|x\.com|t\.co)$|^com\.twitter\./],
+    ],
+    maxCodesPerDay: 30,      // günde en çok bu kadar FARKLI k kodu ayrı sayılır; fazlası "diger-kod"
+    retainDays: 120,
+  },
+
+  // ── IndexNow (buyume.js): ilan yayına girince / çıkınca adres Bing, Yandex vb. arama motorlarına bildirilir ──
+  // Anahtar herkese açıktır (tasarım gereği; kök dizindeki <anahtar>.txt dosyasının adı ve içeriği). Değiştirmek için yeni dosya koy, eskisini sil.
+  indexnow: {
+    key: "8a92a819d286601aa7e54a8cfaedf51c",
+    endpoint: "https://api.indexnow.org/indexnow",
+    debounceSec: 60,
+    maxUrls: 100,
   },
 
   // ── İlan öne çıkarma ────────────────────────────────────────────────────

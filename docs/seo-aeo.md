@@ -97,3 +97,16 @@ Kurum + WebSite şeması sunucuda (`siteJsonLd()`) basılır; FAQPage `rehber.ht
 - **Vitrin:** şema, ItemList ve llms listelerinde sıralama/kalite iddiası yok (ana sayfa ItemList'i "son eklenen" = tarihe göre). Botlara basılan kartlarda ve detay künyesinde "Vitrin ilanı" yerleşim etiketi bulunur (istemciyle uyumlu); `veri/ilanlar.json` her ilanda `vitrin: true|false` taşır; llms-full.txt Vitrin'in yalnız site içi yerleşim olduğunu söyler (fiyat/Google sırası vaadi YOK).
 - **llms-full.txt:** `config.marketData.enabled=false` iken "piyasa değerleri bölgesel ortalamadır / ekspertiz" notu yazılmaz.
 - **Sitemap:** `changefreq` sayfaya göre (yasal sayfalar yearly); `veri/ilanlar.json` fotoğrafı `photoUrl()` ile (data: URL elenir).
+
+## Büyüme: emlak ofisleri sayfası, IndexNow, `k` parametresi (19 Ara 2026; tests/seo.test.js · tests/buyume.test.js denetler)
+- **`emlak-ofisleri.html`** (dizine açık; sitemap, llms.txt, llms-full.txt, `SOCIAL_PAGES`, TÜM footer'lar, `build-seo.js` iskeleti): içerik YALNIZ sitenin gerçekten yaptığı şeylerdir; her cümlenin kod/config dayanağı
+  raporda ve docs/uyelik-yonetim.md "BÜYÜME"de. Sayılar `<span data-c="…">` işaretleriyle, beş adım `<!--JOURNEY:START/END-->` arasında, FAQPage + BreadcrumbList `<!--FAQLD:START/END-->` arasında
+  `build-seo.js hydrateAgency()` ile her build'de yeniden yazılır (elle düzeltme ezilir). FAQPage metni GÖRÜNEN `details.faq-item` metninden üretilir → ikisi aynıdır (test). Fiyat, üstünlük ya da kanıtsız sayı YAZILMAZ (test arar).
+  Başlık ≤ 60, açıklama 70–160, SSS 5–7. Yeni iddia = önce kodda doğrula, sonra yaz; yayın kilidi kapalıysa sayfa JS ile `config.launch.notice` gösterir (statik metin kilitten bağımsız doğrudur).
+- **IndexNow** (`buyume.js`): kökte `<32 hex>.txt` anahtar dosyası (anahtar HERKESE AÇIKTIR; `config.indexnow.key`, dosya adı + içerik aynı; değiştirmek için yeni dosya koy, eskisini sil).
+  İlan yayına girince / yayından çıkınca (silinen dahil) ilan adresi + sahibinin mağaza adresi kuyruğa girer; ~60 sn gecikmeli, en çok 100 adresle `config.indexnow.endpoint`'e POST edilir
+  (`{host, key, keyLocation, urlList}`, host `config.seo.siteUrl`'den). YAYIN KAPISINA DOKUNMAZ: sunucu `status === "active"` kümesini 20 sn'de bir karşılaştırır (önceki durum `DATA_DIR/indexnow-durum.json`;
+  yeniden başlatma sırasındaki değişiklikler de yakalanır, ilk kurulumda mevcut durum taban alınır). Etkin: `INDEXNOW=1` ya da `RAILWAY_ENVIRONMENT` VE yayın açık; `INDEXNOW=0` kapatır.
+  Hata tek satır günlüğe yazılır (`IndexNow: N adres bildirilemedi (HTTP …)`), yayını geciktirmez/bozmaz. Son sonuç yönetim panelinde Kaynaklar sekmesi. Testler `INDEXNOW_URL` ile YEREL saplamaya gider; gerçek dış adrese istek atılmaz.
+- **`?k=<kod>`** (`wa` `kopya` `paylas` `qr`): paylaşılan ilan/mağaza bağlantıları kaynak kodu taşır. CANONICAL, og:url, site haritası ve şemalar HER ZAMAN `k`sız kalır (sunucu bunları istek adresinden değil
+  veriden üretir; test denetler); istemci (`app.js captureSource`) sayfa açılınca `k`yı `history.replaceState` ile adres çubuğundan siler.

@@ -602,6 +602,125 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
       assert.strictEqual(f.status, 200); assert.strictEqual(f.headers.get("content-type"), "font/woff2");
       assert.strictEqual(f.headers.get("cache-control"), "public, max-age=31536000, immutable"); await f.arrayBuffer();
     });
+
+    // ── 11) Paylaş · QR kod · emlak ofisleri sayfası (19 Ara 2026 büyüme paketi) ──
+    const SHOT = process.env.UI_SHOT_DIR || "";
+    const shot = async (pg, name) => { if (SHOT) { fs.mkdirSync(SHOT, { recursive: true }); await pg.screenshot({ path: path.join(SHOT, name + ".png"), fullPage: false }); } };
+    const small = (pg, sel) => pg.evaluate((q) => [...document.querySelectorAll(q)].filter((e) => e.offsetParent !== null).map((e) => { const r = e.getBoundingClientRect(); return [e.textContent.trim().slice(0, 24), Math.round(r.width), Math.round(r.height)]; }).filter((x) => x[1] < 44 || x[2] < 44), sel);
+    // Bu bölümün kendi yayındaki ilanı (önceki test 'Yetki düştü' ile listingId'yi yayından kaldırmış olabilir)
+    let shareId = "";
+    {
+      const mk = await post("api/listings", { segment: "emlak", category: "satilik", kind: "daire", kindLabel: "Daire", city: "İzmir", district: "Konak", price: 4250000, m2: 120, rooms: "3+1", title: "Arayüz deneme dairesi", desc: "x", photos: [], seller: { name: "T", type: "sahibinden" }, details: { tasinmazNo: "103555720" } }, U);
+      shareId = mk.id;
+      for (let i = 0; i < 60; i++) { const l = ((await (await fetch(BASE + "api/listings")).json()).listings || []).find((x) => x.id === shareId); if (l) break; await sleep(100); }
+    }
+    await t("paylaş grubu: yayındaki ilanda WhatsApp + bağlantıyı kopyala (+ sistem paylaşımı varsa); k= kodları; canonical temiz, adres çubuğundan k silinir", async () => {
+      for (const w of [1280, 390]) {
+        const { ctx, pg } = await newCtx({ w, h: w === 390 ? 844 : 900 });
+        await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: BASE.replace(/\/$/, "") });
+        await pg.addInitScript(() => { window.__shared = []; navigator.share = (d) => { window.__shared.push(d); return Promise.resolve(); }; });
+        await pg.goto(BASE + "ilan.html?id=" + shareId + "&k=wa", { waitUntil: "load" }); await sleep(900);
+        assert.ok(!/[?&]k=/.test(await pg.evaluate(() => location.search + location.hash)), "k adres çubuğundan silinmedi");
+        assert.ok(!/[?&]k=/.test(await pg.evaluate(() => document.querySelector('link[rel="canonical"]').href)), "canonical k taşıyor");
+        const g = pg.locator(".share-group"); assert.strictEqual(await g.count(), 1, "paylaş grubu yok");
+        const wa = await pg.locator('[data-share="wa"]').getAttribute("href");
+        assert.ok(wa.startsWith("https://wa.me/?text=") && decodeURIComponent(wa).includes("https://www.ilanai.info/ilan.html?id=" + shareId + "&k=wa") && decodeURIComponent(wa).includes("Arayüz deneme dairesi"), wa);
+        await pg.click('[data-share="kopya"]'); await sleep(250);
+        assert.strictEqual(await pg.evaluate(() => navigator.clipboard.readText()), "https://www.ilanai.info/ilan.html?id=" + shareId + "&k=kopya");
+        assert.ok(/kopyalandı/i.test(await pg.locator(".toast").innerText()));
+        await pg.click('[data-share="paylas"]'); await sleep(150);
+        const sh = await pg.evaluate(() => window.__shared);
+        assert.strictEqual(sh.length, 1); assert.strictEqual(sh[0].url, "https://www.ilanai.info/ilan.html?id=" + shareId + "&k=paylas");
+        assert.strictEqual(await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, w + " px taşma");
+        if (w === 390) assert.deepStrictEqual(await small(pg, ".share-group .btn"), [], "44 px altı hedef");
+        await shot(pg, "paylas-" + w);
+        assert.deepStrictEqual(pg.__errs, [], w + " px"); await ctx.close();
+      }
+      // navigator.share yoksa "Diğer uygulamalar" düğmesi çıkmaz
+      const { ctx, pg } = await newCtx({ w: 1280 });
+      await pg.addInitScript(() => { try { delete Navigator.prototype.share; } catch (e) { /* */ } try { Object.defineProperty(navigator, "share", { value: undefined, configurable: true }); } catch (e) { /* */ } });
+      await pg.goto(BASE + "ilan.html?id=" + shareId, { waitUntil: "load" }); await sleep(700);
+      assert.strictEqual(await pg.locator('[data-share="paylas"]').count(), 0); assert.strictEqual(await pg.locator('[data-share="kopya"]').count(), 1);
+      await ctx.close();
+    });
+    await t("paylaş grubu yayında olmayan (önizleme) ilanda çıkmaz", async () => {
+      const mk = await post("api/listings", { segment: "emlak", category: "satilik", kind: "daire", kindLabel: "Daire", city: "İzmir", district: "Konak", price: 3100000, m2: 90, rooms: "2+1", title: "Taslak deneme dairesi", desc: "x", photos: [], seller: { name: "T", type: "sahibinden" }, details: { tasinmazNo: "9990002" } }, U);
+      assert.ok(mk.id, JSON.stringify(mk));
+      const { ctx, pg } = await newCtx({ user: true });
+      await pg.goto(BASE + "ilan.html?id=" + mk.id, { waitUntil: "load" }); await sleep(900);
+      assert.ok(await pg.locator(".side-card").count() >= 1 && /Önizleme/.test(await pg.locator("#detailRoot").innerText()), "önizleme açılmadı");
+      assert.strictEqual(await pg.locator(".share-group").count(), 0);
+      await ctx.close();
+    });
+    await t("Hesabım › İlanlarım: Paylaş penceresi, QR kod penceresi (içerik, SVG indir, yazdır), mağaza bağlantısı — 1280 ve 390 px, açık/koyu", async () => {
+      for (const [w, theme] of [[1280, "light"], [390, "dark"]]) {
+        const { ctx, pg } = await newCtx({ w, h: w === 390 ? 844 : 900, theme, user: true });
+        await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: BASE.replace(/\/$/, "") });
+        await pg.addInitScript(() => { window.__print = []; window.print = () => window.__print.push(document.body.classList.contains("print-qr")); });
+        await pg.goto(BASE + "hesap.html", { waitUntil: "load" }); await sleep(1100);
+        const row = pg.locator('#myList .my-row[data-id="' + shareId + '"]');
+        assert.strictEqual(await row.locator("[data-share-my]").count(), 1); assert.strictEqual(await row.locator("[data-qr-my]").count(), 1);
+        // yayında olmayan ilanda bu düğmeler yok
+        const mism = await pg.evaluate(() => [...document.querySelectorAll("#myList .my-row")].filter((r) => /Yayında/.test(r.querySelector(".state-chip").textContent) !== !!r.querySelector("[data-qr-my]")).length);
+        assert.ok((await pg.locator("#myList .my-row").count()) >= 2 && mism === 0, "QR düğmesi tam olarak yayındaki ilanlarda olmalı (uyuşmayan satır: " + mism + ")");
+        if (w === 390) assert.deepStrictEqual(await small(pg, "#myList [data-share-my], #myList [data-qr-my], #shopCopy, #shopQr"), [], "44 px altı hedef");
+        // Paylaş penceresi
+        await row.locator("[data-share-my]").click(); await sleep(200);
+        assert.ok(await pg.locator("#shareDlg .share-group").count() === 1 && /İlan no: /.test(await pg.locator("#shareDlg").innerText()));
+        await pg.keyboard.press("Escape"); await sleep(100); assert.strictEqual(await pg.locator("#shareDlg").count(), 0, "Escape kapatmadı");
+        // QR penceresi
+        await row.locator("[data-qr-my]").click(); await sleep(250);
+        const info = await pg.evaluate((id) => {
+          const url = "https://www.ilanai.info/ilan.html?id=" + id + "&k=qr", svg = document.querySelector("#qrCard svg");
+          const want = new DOMParser().parseFromString(EMLAK.qr.svg(url, { border: 2 }), "image/svg+xml").querySelector("path").getAttribute("d");
+          const r = svg.getBoundingClientRect(), card = document.querySelector("#shareDlg .modal-card").getBoundingClientRect();
+          return { same: svg.querySelector("path").getAttribute("d") === want, w: Math.round(r.width), inside: r.left >= card.left && r.right <= card.right, text: document.querySelector("#qrCard").innerText,
+            over: document.documentElement.scrollWidth - document.documentElement.clientWidth, white: getComputedStyle(document.querySelector(".qr-box")).backgroundColor };
+        }, shareId);
+        assert.ok(info.same, "QR içeriği beklenen adresle (…&k=qr) üretilmemiş"); assert.ok(info.inside && info.w >= 150, JSON.stringify(info));
+        assert.ok(info.text.includes(shareId) && info.text.includes("Arayüz deneme dairesi") && info.text.includes("&k=qr"), info.text);
+        assert.strictEqual(info.over, 0); assert.strictEqual(info.white, "rgb(255, 255, 255)", "QR zemini beyaz değil (" + theme + ")");
+        if (w === 390) assert.deepStrictEqual(await small(pg, "#shareDlg .btn, #shareDlg .icon-btn"), [], "pencerede 44 px altı hedef");
+        await shot(pg, "qr-" + w + "-" + theme);
+        const [dl] = await Promise.all([pg.waitForEvent("download"), pg.click("#qrSvg")]);
+        const svgText = fs.readFileSync(await dl.path(), "utf8");
+        assert.ok(/^<svg /.test(svgText) && svgText.includes('fill="#000000"') && /ilan-ai-.*-qr\.svg$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+        await pg.click("#qrPrint"); await sleep(150);
+        assert.deepStrictEqual(await pg.evaluate(() => window.__print), [true], "yazdır, yalnız QR kartı basılacak biçimde çağrılmadı");
+        await pg.click("[data-sh-close]"); await sleep(100); assert.strictEqual(await pg.locator("#shareDlg").count(), 0);
+        // mağaza bağlantısı
+        const uid = reg.user.uid;
+        await pg.click("#shopCopy"); await sleep(250);
+        assert.strictEqual(await pg.evaluate(() => navigator.clipboard.readText()), "https://www.ilanai.info/magaza.html?u=" + uid + "&k=kopya");
+        await pg.click("#shopQr"); await sleep(250);
+        assert.ok((await pg.locator("#qrCard").innerText()).includes("&k=qr") && /magaza\.html\?u=/.test(await pg.locator("#qrCard").innerText()));
+        assert.deepStrictEqual(pg.__errs, [], w + " " + theme);
+        await ctx.close();
+      }
+    });
+    await t("emlak-ofisleri.html: açık/koyu × 1280/390 — hata, yatay taşma, 44 px hedef yok; CTA kayıt sayfasında hesap türünü önceden seçer", async () => {
+      for (const [w, theme] of [[1280, "light"], [1280, "dark"], [390, "light"], [390, "dark"]]) {
+        const { ctx, pg } = await newCtx({ w, h: w === 390 ? 844 : 900, theme });
+        await pg.goto(BASE + "emlak-ofisleri.html", { waitUntil: "load" }); await sleep(500);
+        assert.strictEqual(await pg.evaluate(() => typeof EMLAK.app.pages[document.body.dataset.page]), "function");
+        assert.strictEqual(await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, w + " " + theme + " taşma");
+        if (w === 390) assert.deepStrictEqual(await small(pg, "main .btn, main summary, main a.btn"), [], "44 px altı hedef");
+        await shot(pg, "ofisler-" + w + "-" + theme);
+        assert.deepStrictEqual(pg.__errs, [], w + " " + theme);
+        if (w === 1280 && theme === "light") {
+          await pg.locator("main .ag-cta a").first().click(); await sleep(600);
+          assert.ok(/giris\.html\?kayit=1&tip=emlak_isletmesi&next=ilan-ver\.html/.test(pg.url()));
+          assert.strictEqual(await pg.locator("#rType").inputValue(), "emlak_isletmesi"); assert.ok(await pg.locator("#registerForm").isVisible());
+        }
+        await ctx.close();
+      }
+      const { ctx, pg } = await newCtx({ w: 1280 });
+      await pg.goto(BASE + "giris.html?kayit=1&tip=galeri", { waitUntil: "load" }); await sleep(400);
+      assert.strictEqual(await pg.locator("#rType").inputValue(), "galeri");
+      await pg.goto(BASE + "giris.html?kayit=1&tip=<x>", { waitUntil: "load" }); await sleep(400);
+      assert.strictEqual(await pg.locator("#rType").inputValue(), "bireysel", "geçersiz tip bireysel kalmalı");
+      await ctx.close();
+    });
   } finally {
     try { if (browser) await browser.close(); } catch (e) { /* kapalı */ }
     try { srv.kill(); } catch (e) { /* kapalı */ }

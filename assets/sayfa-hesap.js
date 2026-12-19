@@ -282,6 +282,10 @@
             ${live && (l.segment || "emlak") !== "diger" && site.publishEnabled !== false
               ? `<a class="btn ghost sm" href="ihale-olustur.html?ilan=${encodeURIComponent(l.id)}">${EMLAK.icon("gavel")} İhaleye çıkar</a>` : ""}
             ${live && C.vitrin ? `<button class="btn ghost sm" data-vitrin="${esc(l.id)}" type="button">${EMLAK.icon("star")} ${l.featured ? "Vitrini uzat" : "Vitrine çıkar"}</button>` : ""}
+            ${live && EMLAK.share ? `<div class="my-acts2">
+              <button class="btn ghost sm" data-share-my="${esc(l.id)}" type="button">${EMLAK.icon("share")} Paylaş</button>
+              <button class="btn ghost sm" data-qr-my="${esc(l.id)}" type="button">${EMLAK.icon("qr")} QR kod</button>
+            </div>` : ""}
             <div class="my-acts2">
               <a class="btn ghost sm" href="${href}">${live ? "Gör" : "Önizle"}</a>
               <button class="btn ghost sm" data-my="edit" data-id="${esc(l.id)}" type="button">Düzenle</button>
@@ -307,6 +311,16 @@
           return r;
         } });
       }));
+      // Paylaş / QR kod: yalnız yayındaki ilan; bağlantılar ?k= kaynak kodu taşır (docs/uyelik-yonetim.md "BÜYÜME")
+      const sharable = (id) => { const l = byId(id); return l ? { url: EMLAK.share.listingUrl(l.id), title: l.title, no: l.id, kind: "ilan",
+        summary: l.title + "\n" + fmt(l.price) + " ₺" + priceSuffix(l) + " · " + l.city + " / " + l.district } : null; };
+      $$("#myList [data-share-my]").forEach((b) => b.addEventListener("click", () => { const o = sharable(b.dataset.shareMy); if (o) EMLAK.share.openShare(o); }));
+      $$("#myList [data-qr-my]").forEach((b) => b.addEventListener("click", () => { const o = sharable(b.dataset.qrMy); if (o) EMLAK.share.openQr(o); }));
+      // Mağaza bağlantısı: yayında ilanı olan üyeye (mağaza sayfası yalnız yayındaki ilanları listeler)
+      { const hasLive = listings.some((x) => x.status === "active") && !!u.uid && !!EMLAK.share;
+        const sc = $("#shopCopy"), sq = $("#shopQr"); const shop = () => EMLAK.share.shopUrl(u.uid);
+        if (sc) { sc.hidden = !hasLive; sc.onclick = () => EMLAK.share.copy(shop(), EMLAK.config.sources.codes.copy); }
+        if (sq) { sq.hidden = !hasLive || !EMLAK.qr; sq.onclick = () => EMLAK.share.openQr({ url: shop(), title: u.name || "Mağaza", no: "", kind: "magaza" }); } }
       $$("#myList [data-owner]").forEach((b) => b.addEventListener("click", () => { const l = byId(b.dataset.owner); if (l) openOwnerNote(l.seller && l.seller.license); }));
       $$("#myList [data-my]").forEach((btn) => btn.addEventListener("click", async () => {
         const l = byId(btn.dataset.id);

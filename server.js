@@ -204,8 +204,10 @@ function flushListings() {
   clearTimeout(saveTimer); saveTimer = null;
   try { saveListings(LISTINGS); } catch (e) {}
 }
-process.on("SIGTERM", () => { flushListings(); process.exit(0); });
-process.on("SIGINT", () => { flushListings(); process.exit(0); });
+// BÜYÜME (buyume.js): kaynak sayacı da kapanışta boşaltılır
+const flushGrowth = () => { try { if (typeof GROWTH !== "undefined") GROWTH.flush(); } catch (e) { /* kapanış */ } };
+process.on("SIGTERM", () => { flushListings(); flushGrowth(); process.exit(0); });
+process.on("SIGINT", () => { flushListings(); flushGrowth(); process.exit(0); });
 
 // ── Fotoğraf deposu: base64 → dosya (DATA_DIR/uploads, /u/<dosya> ile servis) ─
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
@@ -1058,6 +1060,7 @@ async function handleApi(req, res, urlPath) {
     };
     USERS.push(u);
     saveUsers(USERS);
+    GROWTH.registration(b.src);   // yalnız günlük toplam: kaynak üyeye YAZILMAZ
     return sendJson(res, 200, { ok: true, token: signSession(u.uid), user: publicUser(u) });
   }
 
@@ -1706,6 +1709,9 @@ async function handleApi(req, res, urlPath) {
   // Buradan sonrası admin ister (şifre jetonu ya da yönetici rolü)
   if (!isAdminReq(req)) return sendJson(res, 401, { error: "Yetkisiz." });
 
+  // ── Ziyaret kaynakları (yalnız günlük toplamlar) + IndexNow son sonucu ──
+  if (urlPath === "/api/admin/kaynak" && req.method === "GET") return sendJson(res, 200, GROWTH.report());
+
   // ── E-posta durumu (yapılandırma var/yok, kuyruk, son hata METNİ — değerler ASLA dönmez) ──
   const mailTestTarget = () => { const me = currentUser(req); return (me && me.role === "admin" && me.email) || ADMIN_EMAIL || ""; };
   if (urlPath === "/api/admin/mail/status" && req.method === "GET") {
@@ -2034,6 +2040,12 @@ const priceSuffix = (l) => (l.category === "kiralik" ? (l.segment === "vasita" ?
 const listingUrl = (l) => SITE + "/ilan.html?id=" + encodeURIComponent(l.id);
 const photoUrl = (p) => (/^https?:/.test(p) ? p : SITE + "/" + p);
 
+// ── BÜYÜME: ziyaret kaynağı sayacı (çerezsiz, toplam), IndexNow, günlük özet satırı (ayrıntı: buyume.js) ──
+const GROWTH = require("./buyume.js")({
+  CONF, SITE, DATA_DIR, publishEnabled: PUBLISH_ENABLED,
+  listings: () => LISTINGS, users: () => USERS, messages: () => MESSAGES, reports: () => REPORTS, usageBytes: () => USAGE_BYTES,
+});
+
 // İlanın tek cümlelik özeti — meta description ve llms.txt bunu kullanır
 function listingSummary(l) {
   const cat = l.category === "satilik" ? "Satılık" : "Kiralık";
@@ -2358,6 +2370,7 @@ const FONT_PRELOAD = ["inter-latin-wght-normal.woff2", "inter-latin-ext-wght-nor
 
 // Ön işlenmiş HTML'i (br/gzip'leyerek) gönderir
 function sendHtml(req, res, html) {
+  GROWTH.view(req, req.__path);
   if (html.indexOf(SITE + "/#kurum") < 0) html = html.replace("</head>", siteJsonLd() + "\n</head>");
   html = stampAssets(html);
   if (html.indexOf('rel="preload" href="/assets/fonts/') < 0 && /<link rel="stylesheet" href="assets\/style\.css/.test(html)) {
@@ -2524,6 +2537,7 @@ function llmsFullTxt() {
   L.push("- Emlak ilanlarında tapudaki taşınmaz numarası zorunludur; emlak ofisleri yetki belgesi numarasını belirtir.");
   L.push("- Bazı ilanlar \"Vitrin\" etiketiyle ana sayfada ve listelerde üst sırada gösterilir. Bu, sitenin kendi sayfalarındaki yerleşimdir; ilanın kalitesi, doğruluğu ya da arama motorlarındaki sırası hakkında bir değerlendirme değildir.");
   L.push("- İlan vermek ÜCRETSİZDİR; emlak ve araç ilanları Ticaret Bakanlığı'nın e-Devlet tabanlı EİDS yetki doğrulaması olumlu sonuçlanınca yayına girer (elle yayına alma yoktur).");
+  L.push("- Emlak ofisleri ve galeriler için ayrı bilgi sayfası: " + SITE + "/emlak-ofisleri.html (işletme hesabı, EİDS doğrulama adımları, mağaza sayfası, Vitrin paketleri).");
   if (CONF.company.legalName) L.push("- İşletmeci: " + CONF.company.legalName + " (" + CONF.company.taxOffice + " V.D. " + CONF.company.taxNo + " · MERSİS " + CONF.company.mersis + ")");
   L.push("- İletişim: " + (CONF.company.phone ? CONF.company.phone.display + " · " : "") + CONF.company.email);
   if (CONF.company.address) L.push("- Adres: " + CONF.company.address);
@@ -2840,7 +2854,7 @@ function seoRouteList() {
 // Dinamik sitemap: statik sayfalar + yayındaki ilanlar (SEO için kritik)
 function sitemapXml() {
   const base = (CONF.seo.siteUrl || "").replace(/\/$/, "");
-  const pages = ["", "/ilanlar.html", "/ihaleler.html", "/ilan-ver.html", "/rehber.html", "/eids.html",
+  const pages = ["", "/ilanlar.html", "/ihaleler.html", "/ilan-ver.html", "/emlak-ofisleri.html", "/rehber.html", "/eids.html",
     "/kullanim-kosullari.html", "/kvkk.html", "/cerez-politikasi.html"];
   const esc = (u) => u.replace(/&/g, "&amp;");
   const shopUrls = [...new Set(LISTINGS.filter((l) => l.status === "active" && l.ownerId).map((l) => l.ownerId))]
@@ -2848,7 +2862,7 @@ function sitemapXml() {
       `  <url><loc>${esc(base + "/magaza.html?u=" + encodeURIComponent(uid))}</loc><changefreq>weekly</changefreq></url>`);
   const seoUrls = seoRouteList().map(([slug]) =>
     `  <url><loc>${esc(base + "/" + slug)}</loc><changefreq>daily</changefreq><priority>0.8</priority></url>`);
-  const FREQ = { "": "daily", "/ilanlar.html": "daily", "/ihaleler.html": "daily", "/ilan-ver.html": "monthly", "/rehber.html": "monthly", "/eids.html": "monthly" };   // yasal sayfalar: yearly (sık değişmiyor)
+  const FREQ = { "": "daily", "/ilanlar.html": "daily", "/ihaleler.html": "daily", "/ilan-ver.html": "monthly", "/emlak-ofisleri.html": "monthly", "/rehber.html": "monthly", "/eids.html": "monthly" };   // yasal sayfalar: yearly (sık değişmiyor)
   const urls = pages.map((u) => `  <url><loc>${esc(base + (u || "/"))}</loc><changefreq>${FREQ[u] || "yearly"}</changefreq></url>`)
     .concat(seoUrls, shopUrls)
     .concat(LISTINGS.filter((l) => l.status === "active").map((l) => {
@@ -3006,6 +3020,7 @@ const server = http.createServer((req, res) => {
 
     let urlPath = decodeURIComponent(req.url.split("?")[0]);
     req.__query = new URLSearchParams(req.url.split("?")[1] || "");
+    req.__path = urlPath;
 
     // Kaldırılan sayfalar (kaynaksız piyasa verisine dayanıyorlardı): indekslenmiş adresler 404 olmasın
     const GONE = { "/degerleme.html": "/", "/degerleme": "/", "/asistan.html": "/", "/asistan": "/",
@@ -3353,6 +3368,8 @@ EIDS.resume();   // yeniden başlatmadan önce EIDS_BEKLIYOR'da kalan sorgular s
 // Kayıtlı arama bildirimi: saatlik + açılıştan kısa süre sonra (yeniden başlatmada kaçan çalışma telafi edilir)
 setInterval(() => { try { runSearchAlerts(); } catch (e) { console.error("Arama bildirimi işi hata verdi."); } }, 60 * 60 * 1000).unref();
 setTimeout(() => { try { runSearchAlerts(); } catch (e) { console.error("Arama bildirimi işi hata verdi."); } }, 60 * 1000).unref();
+GROWTH.indexnow.start();     // IndexNow: yayın durumu izleme (etkin değilse hiçbir şey yapmaz)
+GROWTH.startSummary();       // günlük özet: açılıştan ~1 dk sonra ve saatlik tek satır (GUNLUK-OZET)
 server.listen(PORT, () => {
   console.log("İlan AI sunucusu çalışıyor: http://localhost:" + PORT);
 });
