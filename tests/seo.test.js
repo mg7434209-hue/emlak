@@ -113,7 +113,8 @@ const robotsMeta = (html) => { const m = html.match(/<meta name="robots" content
   const ASSET_REF = /(?:src|href)="\/?(assets\/[\w./-]+\.(?:js|css))(?:\?v=([A-Za-z0-9]+))?"/g;
   const refsOf = (html) => { const out = []; let m; ASSET_REF.lastIndex = 0; while ((m = ASSET_REF.exec(html))) out.push({ rel: m[1], v: m[2] || "" }); return out; };
   const sha8 = (rel) => crypto.createHash("sha1").update(fs.readFileSync(path.join(ROOT, rel))).digest("hex").slice(0, 8);
-  const rootHtml = fs.readdirSync(ROOT).filter((f) => f.endsWith(".html"));
+  // Arama motoru sahiplik dosyaları (google<hex>.html) sayfa değildir: içerik Google'ın verdiği tek satırdır, dokunulmaz
+  const rootHtml = fs.readdirSync(ROOT).filter((f) => f.endsWith(".html") && !/^google[0-9a-f]+\.html$/.test(f));
 
   await t("repodaki HTML damgasız: assets/*.js|css bağlantılarında ?v= yok", async () => {
     for (const f of rootHtml) {

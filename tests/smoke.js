@@ -494,6 +494,10 @@ const daire = (over) => Object.assign({
     // Railway'in kendi adresi de ana adrese gider (yinelenen içerik olmasın)
     assert.deepStrictEqual(await h("/sitemap.xml", { Host: "emlak-production.up.railway.app" }), { s: 301, loc: "https://www.ilanai.info/sitemap.xml" });
     assert.deepStrictEqual(await h("/favicon.ico", { Host: "www.ilanai.info", "X-Forwarded-Proto": "https" }), { s: 301, loc: "/assets/img/favicon.svg" });
+    // Google Search Console sahiplik dosyası: içerik BİREBİR (değişirse doğrulama düşer)
+    { const fs = require("fs"); for (const f of fs.readdirSync(require("path").join(__dirname, "..")).filter((x) => /^google[0-9a-f]+\.html$/.test(x))) {
+      const r = await call(f); assert.strictEqual(r.s, 200, f); assert.strictEqual(r.text, fs.readFileSync(require("path").join(__dirname, "..", f), "utf8"), f + " içeriği değişti");
+    } }
   });
   await t("yönetici üye listesi: üye türü, hesap türü, doğrulamalar ve duyuru izni tarihi görünür; şifre/özet/kullanıcı kodu sızmaz", async () => {
     const r = await post("api/auth/register", { name: "Duyuru Ofisi", email: "duyuru" + stamp + "@ex.com", phone: "05321234567", password: "Sifre12345!", consent: true, userType: "emlak_isletmesi", launchNotify: true }, { "X-Forwarded-For": "6.6.6.6" });

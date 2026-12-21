@@ -124,3 +124,6 @@ Amaç: ilan veren herkesin karşılaştığı EİDS hata mesajlarını ve "nası
 - `*.up.railway.app` GET/HEAD istekleri artık aynı yol + sorguyla `config.seo.siteUrl`'e 301 (POST'a dokunulmaz). `/favicon.ico` → `/assets/img/favicon.svg` 301 (eskiden 404).
 - SAHİPLİK DOĞRULAMASI: önerilen yol DNS TXT kaydı (Search Console "Alan adı" mülkü; kod gerekmez). Yedek: `config.seo.verification.{google,bing,yandex}` → `sendHtml` her sayfanın `<head>`'ine
   ilgili meta etiketini basar (boşken basılmaz; değer yalnız harf/rakam/-_). Değer gizli değildir.
+- GOOGLE SEARCH CONSOLE (21 Ara 2026): "URL ön eki" mülkü `https://www.ilanai.info/`, yöntem HTML dosyası → kökte `google26e8a302ff887c04.html`
+  (içerik Google'ın verdiği tek satır, BİREBİR). SİLME, DEĞİŞTİRME: doğrulama sürekli denetlenir, dosya kalkarsa sahiplik düşer. Test (smoke) içeriği
+  sunucu yanıtıyla karşılaştırır; seo.test sayfa kontrollerinden `google<hex>.html` dosyalarını hariç tutar. Site haritasına GİRMEZ.
