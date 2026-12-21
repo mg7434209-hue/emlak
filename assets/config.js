@@ -152,6 +152,10 @@ EMLAK.config = {
     // Yalnız YÖNLENDİRME alan adları: bu adlarla gelen istek aynı yol ve sorguyla siteUrl'e 301 olur (ana adres DEĞİŞMEZ;
     // EİDS dönüş adresi Bakanlığa www.ilanai.info olarak bildirildi). Yeni ad = buraya satır + Railway'de özel alan adı + DNS.
     aliasHosts: ["ilanai.tr", "www.ilanai.tr"],
+    // Arama motoru sahiplik doğrulaması (Google Search Console "HTML etiketi", Bing Webmaster "meta etiketi"):
+    // panelin verdiği content="…" değerini buraya yaz, commit + yayın. Değer gizli DEĞİLDİR (sayfada herkese görünür).
+    // Boşken etiket basılmaz. Önerilen yol DNS TXT kaydıdır (kod gerektirmez); bu alan onun yedeğidir.
+    verification: { google: "", bing: "", yandex: "" },
     ogImage: "/assets/img/og.png",
     locale: "tr_TR",
     sameAs: [],

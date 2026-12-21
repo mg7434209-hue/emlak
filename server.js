@@ -2389,9 +2389,17 @@ function sendBody(req, res, headers, body) {
 const FONT_PRELOAD = ["inter-latin-wght-normal.woff2", "inter-latin-ext-wght-normal.woff2"]
   .map((f) => `<link rel="preload" href="/assets/fonts/${f}" as="font" type="font/woff2" crossorigin>`).join("\n");
 
+// Arama motoru sahiplik etiketleri (config.seo.verification; boş değer basılmaz, değer yalnız harf/rakam/-_)
+const VERIFY_META = (() => {
+  const v = (CONF.seo && CONF.seo.verification) || {};
+  const names = { google: "google-site-verification", bing: "msvalidate.01", yandex: "yandex-verification" };
+  return Object.keys(names).filter((k) => /^[\w-]{8,128}$/.test(String(v[k] || "")))
+    .map((k) => `<meta name="${names[k]}" content="${v[k]}">`).join("\n");
+})();
 // Ön işlenmiş HTML'i (br/gzip'leyerek) gönderir
 function sendHtml(req, res, html) {
   GROWTH.view(req, req.__path);
+  if (VERIFY_META && html.indexOf('name="google-site-verification"') < 0 && html.indexOf('name="msvalidate.01"') < 0) html = html.replace("</head>", VERIFY_META + "\n</head>");
   if (html.indexOf(SITE + "/#kurum") < 0) html = html.replace("</head>", siteJsonLd() + "\n</head>");
   html = stampAssets(html);
   if (html.indexOf('rel="preload" href="/assets/fonts/') < 0 && /<link rel="stylesheet" href="assets\/style\.css/.test(html)) {
@@ -3038,9 +3046,15 @@ const server = http.createServer((req, res) => {
       res.writeHead(301, { Location: "https://www.ilanai.info" + req.url });
       return res.end();
     }
-    // Yönlendirme alan adları (config.seo.aliasHosts): aynı yol ve sorguyla ana adrese
-    if (ALIAS_HOSTS.has(host.split(":")[0]) && (req.method === "GET" || req.method === "HEAD")) {
+    // Yönlendirme alan adları (config.seo.aliasHosts) ve Railway'in kendi adresi (*.up.railway.app): aynı yol ve sorguyla ana adrese.
+    // Railway adresi botlarca taranıyordu (aynı içerik iki adreste = yinelenen içerik); POST'lara dokunulmaz.
+    if ((ALIAS_HOSTS.has(host.split(":")[0]) || /\.up\.railway\.app$/.test(host.split(":")[0])) && (req.method === "GET" || req.method === "HEAD")) {
       res.writeHead(301, { Location: ALIAS_TARGET + req.url });
+      return res.end();
+    }
+    // Tarayıcılar ve arama motorları /favicon.ico'yu sorar (sitede yalnız SVG var; eskiden 404 dönüyordu)
+    if (req.url.split("?")[0] === "/favicon.ico" && (req.method === "GET" || req.method === "HEAD")) {
+      res.writeHead(301, { Location: "/assets/img/favicon.svg", "Cache-Control": "public, max-age=86400" });
       return res.end();
     }
     if (xfp === "http" && HOST_OK.test(host) && !/^(localhost|127\.|0\.0\.0\.0)/.test(host)) {

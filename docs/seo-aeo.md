@@ -117,3 +117,10 @@ Amaç: ilan veren herkesin karşılaştığı EİDS hata mesajlarını ve "nası
 - ÜRETİM: `build-seo.js hydrateGuide` her build'de yeniden yazar: `<p data-msg="tb:TB-000N|tas:ERR-…|arac:ERR-…|identity:generic">` (TB metni `config.eids.identityErrors`; ERR metni `eids/client.js classify` / `eids/arac.js classifyArac`), `<b data-state>` (config.eids.states etiketi), `<b data-action>` (config.eids.actions), `<span data-c>` (fieldDefs ipucu/etiket/hane sınırı), `<!--OWNERSTEPS-->` + `<!--OWNERNOTE-->` (config.eids.ownerNote). SSS şeması + BreadcrumbList `faqLd()` ile görünen `details.faq-item` metninden (emlak-ofisleri ile aynı mekanizma). Elle yazılan iki mesaj (OTURUM, genel mesaj) testte kaynak dosyayla karşılaştırılır.
 - İki yeni hata kodu/mesaj eklersen: `eidsMessages()` + sayfada bölüm + test listesi. Meta açıklamadaki "5–12" `fieldDefs.tasinmazNo.digits` ile testte eşlenir.
 - Testler: `tests/seo.test.js` (başlık/açıklama, tek h1, FAQ=şema, TB metinleri config ile BİREBİR, ERR metinleri istemci kodundan, çapalar, bağlantılar çözülüyor, site haritası/llms) ve `tests/ui.test.js` (açık/koyu × 1280/390, 44 px, çapa başlığın altında kalmaz).
+
+## Arama motoru kaydı ve tek adres (21 Ara 2026)
+- ÖLÇÜM (Railway HTTP kayıtları, 30 gün): Googlebot yalnız `/`, `index.html`, `giris.html` ve `robots.txt` açtı; `sitemap.xml`'i ve hiçbir ilan sayfasını AÇMADI → site Google Search Console'a eklenmemişti.
+  Aynı dönemde botlar `emlak-production.up.railway.app` adresini de tarıyordu (GPTBot site haritasını oradan 30 kez çekti) → yinelenen içerik.
+- `*.up.railway.app` GET/HEAD istekleri artık aynı yol + sorguyla `config.seo.siteUrl`'e 301 (POST'a dokunulmaz). `/favicon.ico` → `/assets/img/favicon.svg` 301 (eskiden 404).
+- SAHİPLİK DOĞRULAMASI: önerilen yol DNS TXT kaydı (Search Console "Alan adı" mülkü; kod gerekmez). Yedek: `config.seo.verification.{google,bing,yandex}` → `sendHtml` her sayfanın `<head>`'ine
+  ilgili meta etiketini basar (boşken basılmaz; değer yalnız harf/rakam/-_). Değer gizli değildir.
