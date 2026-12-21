@@ -127,3 +127,4 @@ Amaç: ilan veren herkesin karşılaştığı EİDS hata mesajlarını ve "nası
 - GOOGLE SEARCH CONSOLE (21 Ara 2026): "URL ön eki" mülkü `https://www.ilanai.info/`, yöntem HTML dosyası → kökte `google26e8a302ff887c04.html`
   (içerik Google'ın verdiği tek satır, BİREBİR). SİLME, DEĞİŞTİRME: doğrulama sürekli denetlenir, dosya kalkarsa sahiplik düşer. Test (smoke) içeriği
   sunucu yanıtıyla karşılaştırır; seo.test sayfa kontrollerinden `google<hex>.html` dosyalarını hariç tutar. Site haritasına GİRMEZ.
+  Ayrıca aynı mülkün HTML etiketi değeri `config.seo.verification.google`'dadır (iki yöntem birlikte durur; biri bozulursa öteki doğrular). Smoke testi ana sayfada TEK etiket arar.

@@ -155,7 +155,7 @@ EMLAK.config = {
     // Arama motoru sahiplik doğrulaması (Google Search Console "HTML etiketi", Bing Webmaster "meta etiketi"):
     // panelin verdiği content="…" değerini buraya yaz, commit + yayın. Değer gizli DEĞİLDİR (sayfada herkese görünür).
     // Boşken etiket basılmaz. Önerilen yol DNS TXT kaydıdır (kod gerektirmez); bu alan onun yedeğidir.
-    verification: { google: "", bing: "", yandex: "" },
+    verification: { google: "pfnVGnU3Xy7kYHvN0NofJTXJbze7I9sGJS49rx9KrR8", bing: "", yandex: "" },
     ogImage: "/assets/img/og.png",
     locale: "tr_TR",
     sameAs: [],

@@ -494,6 +494,11 @@ const daire = (over) => Object.assign({
     // Railway'in kendi adresi de ana adrese gider (yinelenen içerik olmasın)
     assert.deepStrictEqual(await h("/sitemap.xml", { Host: "emlak-production.up.railway.app" }), { s: 301, loc: "https://www.ilanai.info/sitemap.xml" });
     assert.deepStrictEqual(await h("/favicon.ico", { Host: "www.ilanai.info", "X-Forwarded-Proto": "https" }), { s: 301, loc: "/assets/img/favicon.svg" });
+    // Sahiplik meta etiketi (config.seo.verification) ana sayfada TEK kez
+    { const m = require("fs").readFileSync(require("path").join(__dirname, "..", "assets", "config.js"), "utf8").match(/verification:\s*\{\s*google:\s*"([\w-]*)"/);
+      const v = { google: m ? m[1] : "" };
+      assert.ok(m, "config.seo.verification okunamadı");
+      if (v.google) { const home = (await call("")).text; assert.strictEqual(home.split('name="google-site-verification" content="' + v.google + '"').length - 1, 1, "ana sayfada doğrulama etiketi yok ya da çift"); } }
     // Google Search Console sahiplik dosyası: içerik BİREBİR (değişirse doğrulama düşer)
     { const fs = require("fs"); for (const f of fs.readdirSync(require("path").join(__dirname, "..")).filter((x) => /^google[0-9a-f]+\.html$/.test(x))) {
       const r = await call(f); assert.strictEqual(r.s, 200, f); assert.strictEqual(r.text, fs.readFileSync(require("path").join(__dirname, "..", f), "utf8"), f + " içeriği değişti");
