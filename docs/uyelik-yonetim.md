@@ -155,6 +155,8 @@ Yalnız bu ÜÇ hizmet iletisi gönderilir; pazarlama/duyuru iletisi YOK. Test: 
   (varsayılan 587) · `SMTP_USER` · `SMTP_PASS` · `MAIL_FROM` (gönderen adresi; yoksa ve `SMTP_USER` e-posta ise o). Görünen ad
   `config.company.title`. Biri eksikse `MAIL.ready()` false: hiçbir uç "gönderildi" DEMEZ (aşağıda her özelliğin kapalı davranışı).
   TLS ZORUNLU: 465 örtük TLS, diğer portta STARTTLS şart (sunucu sunmuyorsa kimlik doğrulanmaz, hata kalıcı); sertifika doğrulanır.
+  TUZAK (23 Ara 2026): smtp.gmail.com'un IPv4 + IPv6 adresi vardır; Node adres başına varsayılan 250 ms bekler, Railway'den yanıt daha geç geldiği
+  için ilk canlı deneme "sunucuya bağlanılamadı" verdi. `connectOpts()` süreyi uzatır (`autoSelectFamilyAttemptTimeout`); KALDIRMA.
   Yalnız test: `MAIL_TEST_PLAIN=1` + host 127.0.0.1/localhost → düz metin sahte sunucu; CANLIDA TANIMLAMA (başka host'ta yok sayılır).
   Başlıklardan CR/LF silinir, konu RFC 2047, gövde text/plain + sade text/html (base64); izleme pikseli/dış görsel/bağlantı izleme YOK.
   Kuyruk bellektedir (en çok 500): geçici hatada 30 sn ve 3 dk sonra yeniden (toplam 3 deneme); 5xx / kimlik / STARTTLS yok → tekrar yok.

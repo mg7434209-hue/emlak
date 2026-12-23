@@ -151,6 +151,15 @@ function replyReader(sock, timeoutMs) {
   };
 }
 
+/**
+ * Bağlantı seçenekleri. TUZAK (23 Ara 2026, canlıda görüldü): Node, alan adının hem IPv4 hem IPv6 adresi varsa her adrese
+ * varsayılan yalnız 250 ms tanır. Railway'den smtp.gmail.com'un yanıtı bundan geç geldi: IPv4 denemesi bırakıldı, IPv6 çıkışı
+ * olmadığı için ileti "sunucuya bağlanılamadı" ile düştü. Adres başına süre bu yüzden uzatılır (toplam süreyi timeoutMs sınırlar).
+ */
+function connectOpts(cfg) {
+  return { host: cfg.host, port: cfg.port, autoSelectFamilyAttemptTimeout: Math.max(1000, Math.floor(cfg.timeoutMs / 2)) };
+}
+
 /** Tek ileti teslimi. Başarıda çözülür; hata SmtpError (permanent: tekrar denemeye değmez). */
 async function deliver(cfg, to, raw, tlsExtra) {
   const tlsOpts = Object.assign({}, tlsExtra || {}, net.isIP(cfg.host) ? {} : { servername: cfg.host });
@@ -167,8 +176,10 @@ async function deliver(cfg, to, raw, tlsExtra) {
   const ehlo = async () => (await cmd("EHLO", "EHLO " + cfg.ehlo, [250])).lines.map((l) => l.toUpperCase());
   try {
     sock = await new Promise((resolve, reject) => {
-      const s = cfg.implicit ? tls.connect(Object.assign({ host: cfg.host, port: cfg.port }, tlsOpts)) : net.connect({ host: cfg.host, port: cfg.port });
-      const onErr = (e) => reject(new SmtpError(cfg.implicit && e && /cert|self.signed|altname|issuer/i.test(String(e.code || e.message)) ? "TLS sertifikası doğrulanamadı" : "sunucuya bağlanılamadı", false));
+      const to = connectOpts(cfg);
+      const s = cfg.implicit ? tls.connect(Object.assign(to, tlsOpts)) : net.connect(to);
+      const onErr = (e) => reject(new SmtpError(cfg.implicit && e && /cert|self.signed|altname|issuer/i.test(String(e.code || e.message)) ? "TLS sertifikası doğrulanamadı"
+        : "sunucuya bağlanılamadı" + (e && /^[A-Z_]{3,30}$/.test(String(e.code)) ? " (" + e.code + ")" : ""), false));
       s.once("error", onErr);
       s.once(cfg.implicit ? "secureConnect" : "connect", () => { s.removeListener("error", onErr); resolve(s); });
       s.setTimeout(cfg.timeoutMs, () => { s.destroy(); reject(new SmtpError("bağlantı zaman aşımı")); });

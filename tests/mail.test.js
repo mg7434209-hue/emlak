@@ -135,6 +135,20 @@ const ip = () => ({ "X-Forwarded-For": "9.8." + Math.floor(++ipN / 250) + "." + 
     assert.ok(JSON.stringify(m3.status()).indexOf(SMTP_PASS) < 0);
   });
 
+  await t("mail.js: IPv4+IPv6 adresli sunucuda (smtp.gmail.com) adres başına süre Node'un 250 ms varsayılanından uzun; bağlantı hatası kodunu yazar", async () => {
+    const net = require("net"); const orig = net.connect; const seen = [];
+    const srv = await FAKE.start({}); smtps.push(srv);
+    net.connect = function (o) { seen.push(o); return orig.apply(net, arguments); };
+    try {
+      const err = await sendP(MAIL.create(envOf(srv.port), quiet), { to: "alici@ornek-posta.test", subject: "x", text: "y" });
+      assert.strictEqual(err, null, String(err));
+      assert.ok(seen.length && seen.every((o) => o.autoSelectFamilyAttemptTimeout >= 1000), "adres başına süre: " + JSON.stringify(seen));
+    } finally { net.connect = orig; }
+    const bos = await new Promise((ok) => { const x = net.createServer(); x.listen(0, "127.0.0.1", () => { const p = x.address().port; x.close(() => ok(p)); }); });
+    const e2 = await sendP(MAIL.create(envOf(bos), quiet), { to: "alici@ornek-posta.test", subject: "x", text: "y" });
+    assert.ok(e2 && /sunucuya bağlanılamadı \(ECONNREFUSED\)/.test(e2.message), String(e2 && e2.message));
+  });
+
   await t("mail.js: düz metin sunucuda (STARTTLS yok) kimlik doğrulamayı REDDEDER; test bayrağı olmadan parola gitmez", async () => {
     const p2 = await FAKE.start(); smtps.push(p2);
     const m = MAIL.create(envOf(p2.port, { MAIL_TEST_PLAIN: "" }), quiet);
