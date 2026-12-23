@@ -812,6 +812,7 @@
     let stBase = null;      // metin (+AI) analizi
     let stWarn = [];
     let stVision = false;
+    let stAiOk = null;      // yapay zekâ uyarısına bu ziyarette verilen yanıt (true/false); saklanmaz
     let stSeq = 0;
     function stDraft() {
       const b = stBase || {};
@@ -837,6 +838,9 @@
         $("#stMode").textContent = stVision
           ? "Görsel AI açık: fotoğraflar ayrıca yapay zekâyla incelenir"
           : "Analiz tarayıcınızda yapılır; fotoğraflarınız siz ilanı gönderene dek hiçbir yere gönderilmez.";
+        const nt = $("#stAiNote");
+        nt.hidden = !stVision;
+        $("span", nt).textContent = SC.aiNote || "";
       };
       setMode();
       if (D.hasServer()) {
@@ -1125,9 +1129,14 @@
           if (skipped.length) stWarn.push(`Açılamayan fotoğraflar atlandı: ${skipped.join(", ")}`);
 
           // Görsel AI (isteğe bağlı): en iyi puanlı kareler küçültülüp gönderilir
-          if (stVision && (A.token() || adminToken())) {
+          const canAi = stVision && (A.token() || adminToken()) && (text.trim() || stItems.some((it) => !it.analysis.doc));
+          if (canAi && stAiOk === null) stAiOk = await EMLAK.ui.confirm(SC.aiConfirm, { title: "Yapay zekâ ile hazırlansın mı?", okText: SC.aiYes, noText: SC.aiNo });
+          if (canAi && !stAiOk) stAiOk = null;      // bu kez istemedi; sonraki denemede yeniden sorulur
+          else if (canAi) {
             prog(55, "Görsel AI fotoğrafları ve metni inceliyor… (30–60 sn sürebilir)");
-            const pool = stItems.slice().sort((x, y) => y.analysis.score - x.analysis.score).slice(0, SC.aiMaxImages || 12);
+            const docs = stItems.filter((it) => it.analysis.doc).length;     // belge/ekran görüntüsü sağlayıcıya GİTMEZ
+            if (docs) stWarn.push(`Belgeye benzeyen ${docs} fotoğraf yapay zekâya gönderilmedi.`);
+            const pool = stItems.filter((it) => !it.analysis.doc).sort((x, y) => y.analysis.score - x.analysis.score).slice(0, SC.aiMaxImages || 12);
             const images = [];
             for (const it of pool) images.push(await ST.thumbForAi(it.file));
             try {
@@ -1136,7 +1145,7 @@
               if (adminToken()) headers["X-Admin-Token"] = adminToken();
               const hints = Object.assign({}, stBase);
               delete hints.notes; delete hints.phone;
-              const r = await fetch("/api/ai/studio", { method: "POST", headers, body: JSON.stringify({ text, images, hints }) });
+              const r = await fetch("/api/ai/studio", { method: "POST", headers, body: JSON.stringify({ text, images, hints, ok: true }) });
               const j = await r.json().catch(() => ({}));
               if (r.ok && j.result) {
                 const ai = j.result;

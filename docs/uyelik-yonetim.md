@@ -207,7 +207,7 @@ sayfalarında varsayılan sıralamada üstte, `ai.js rank`). Süreler `config.vi
   gerçek olay: 155.000.000 yazım hatası) · `eksik` (açıklama < `minDescChars` ya da fotoğraf yok; tek bayrakta birleşir) · `tekrar` (aynı üye + aynı normalize başlık+açıklama, reddedilmemiş başka ilan; ayrıca mevcut `dupOf`)
   · `buyukHarf` (başlık harflerinin ≥ `upperRatio`'su BÜYÜK, en az `upperMinLetters` harf). Etiketler, eşikler, sınırlar `config.moderation.check` — koda sayı/etiket gömme. EİDS onayı konum alanlarını
   yazınca içerik özeti değişir; bir sonraki düzenleme/yeniden denetimde yeniden bakılır (EİDS onayı denetimi kendiliğinden tetiklemez).
-- AI (`aiCheck()`, yalnız `ANTHROPIC_API_KEY` varsa; model `DENETIM_MODEL`, varsayılan claude-opus-5-5): SADECE METİN, fotoğraf yok. Kodlar `config…aiCodes` (celiski, kisiselVeri, yaniltici, dolandiricilik, ayrimci, kategori, diger);
+- AI (`aiCheck()`, yalnız `ANTHROPIC_API_KEY` varsa; model `DENETIM_MODEL`, varsayılan claude-opus-5-6): SADECE METİN, fotoğraf yok. Kodlar `config…aiCodes` (celiski, kisiselVeri, yaniltici, dolandiricilik, ayrimci, kategori, diger);
   modelin çıktısı güvensiz girdidir (`validateAi`: bilinmeyen kod atılır, not ≤ `noteMax`, en çok `aiMaxFlags`). Sağlayıcıya GİTMEZ: satıcı adı, telefon, e-posta, sahip kimliği, taşınmaz no, plaka (alan olarak),
   ve metne yazılmışsa telefon/e-posta/bağlantı/IBAN/9+ haneli numara/plaka (`[telefon]`, `[e-posta]`, `[bağlantı]`, `[numara]`, `[plaka]` ile maskelenir; iletişim bilgisi zaten kural bayrağıdır). Günlüğe yalnız model + belirteç sayısı yazılır.
   İstek biçimi `ai-studio.js` ile aynı (beta mesajlar, `fallbacks:"default"`, `effort:"low"`, json_schema, `thinking`/`temperature` YOK, `refusal` kontrolü). KVKK: `kvkk.html` Anthropic maddesi bunu söyler.

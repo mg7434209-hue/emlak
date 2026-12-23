@@ -75,7 +75,7 @@ const EDATA = global.EMLAK.data;
 // Piyasa verisi (kaynaksız ₺/m² tablosu) KAPALI: ondan türeyen hiçbir değerleme/etiket/kira/eğilim metni yayınlanmaz
 const MD = !!(CONF.marketData && CONF.marketData.enabled);
 // Yasal metinlerin sürümü (kvkk / kullanım koşulları güncellenince değiştir): üyenin onayı bu sürümle kaydedilir
-const LEGAL_VERSION = "2026-12-17";
+const LEGAL_VERSION = "2026-12-23";
 // YAYIN KİLİDİ: EİDS entegrasyonu tamamlanana kadar HİÇBİR ilan yayına alınamaz (yönetici dahil).
 // Varsayılan KİLİTLİ: ENV yoksa ya da "true" değilse kilit açılmaz. Açmak = LISTINGS_PUBLISH_ENABLED=true.
 // ANA ANAHTAR: LISTINGS_PUBLISH_ENABLED=true. Ek güvenlik: EİDS mock moddayken (sahte onay) ilan YAYINA GİRMEZ;
@@ -1033,6 +1033,8 @@ async function handleApi(req, res, urlPath) {
       return sendJson(res, 429, { error: "Saatlik AI analiz sınırına ulaştınız; tarayıcı analizi kullanılıyor." });
     }
     const b = await readBody(req, (SC.aiBodyMB || 8) * 1024 * 1024);
+    // Üye, kişisel veri uyarısını görüp "yapay zekâ ile hazırla" demeden sağlayıcıya hiçbir şey gitmez
+    if (b.ok !== true) return sendJson(res, 403, { error: "Yapay zekâ analizi için önce uyarıyı onaylayın.", consent: true });
     const r = await STUDIO.analyze(b);
     return sendJson(res, r.ok ? 200 : (r.code || 500), r.ok ? r : { error: r.error });
   }

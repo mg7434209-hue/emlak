@@ -645,6 +645,9 @@ button.chip { cursor: pointer; font: inherit; font-size: 0.8rem; }
 .st-fact small { font-weight: 500; color: var(--muted); font-size: .72rem; }
 .st-fact.miss { background: transparent; border-style: dashed; color: var(--over); font-weight: 500; }
 .st-hint { color: var(--muted); font-size: .88rem; margin: -4px 0 10px; }
+.st-ai-note { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; padding: 10px 12px; border-radius: var(--radius); background: var(--ai-bg); color: var(--text); font-size: .9rem; }
+.st-ai-note .ic { flex: none; margin-top: 2px; color: var(--ai); }
+.st-ai-note[hidden] { display: none; }
 .st-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
 .st-ph { margin: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); display: flex; flex-direction: column; }
 .st-ph.cover { border: 2px solid var(--accent); }

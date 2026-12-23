@@ -108,10 +108,16 @@ sırasız bırakır (en çok `config.studio.maxInputPhotos`):
 - KONUM TUZAĞI: il/ilçe SÖZCÜK SINIRIYLA aranır — "pazarlık" Pazar (Rize)
   sanılıyordu. `ai.js parseQuery` de aynı düzeltmeyi aldı.
 - `ai-studio.js` (sunucu): `ANTHROPIC_API_KEY` varsa `POST /api/ai/studio`
-  fotoğrafları Claude'a (`STUDIO_MODEL`, varsayılan claude-opus-5-5,
+  fotoğrafları Claude'a (`STUDIO_MODEL`, varsayılan claude-opus-5-6,
   yapılandırılmış JSON çıktı) GÖRDÜRÜR: oda etiketi, alt yazı, kalite, uygunluk,
   kapak, açıklama. Anahtar yoksa `/api/ai/status` → `vision:false`, site
   tarayıcı analiziyle çalışır. Uç üyelik ister + saatlik sınır (`aiPerHour`).
+  KİŞİSEL VERİ (23 Ara 2026, işletme kararı: Opus 5.6). Bu model "Covered Model"dir: sağlayıcı girdiyi EN AZ 30 GÜN saklar. Gönderilen geri alınamaz,
+  bu yüzden koruma GÖNDERMEDEN ÖNCEDİR ve dördü birlikte durur (biri kalkarsa `kvkk.html` madde 4 yanlış olur; test `tests/studio.test.js`):
+  1) metin ve ipuçları `maskFor()`/`safeHints()` ile maskelenir (telefon, e-posta, IBAN, bağlantı, plaka, taşınmaz no, 9+ hane; ilan denetimiyle aynı
+  `maskText`); taşınmaz no ve plaka tarayıcının kendi çözümlemesinden forma gelir, 2) belge/ekran görüntüsü sanılan kare (`analysis.doc`) gönderilmez,
+  3) ilk çağrıdan önce uyarı penceresi (`config.studio.aiConfirm`; "Yapay zekâsız devam et" = tarayıcı analizi), 4) sunucu `ok:true` yoksa 403 verir.
+  Model değişirse (`STUDIO_MODEL`) saklama süresi cümlelerini (config + kvkk.html) yeniden doğrula. `stop_reason: schema_enforcement_failed` yanıtı KULLANILMAZ.
   GÜVEN SINIRI: modelin her değeri config'e göre doğrulanır (`validate()`):
   tanımsız tür/ilçe/özellik/fieldDefs seçeneği ATILIR, açıklamadan telefon ve
   bağlantı silinir. Fotoğraflar diske yazılmaz. Model tapu/kimlik görürse

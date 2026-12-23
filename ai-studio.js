@@ -14,8 +14,33 @@
  */
 "use strict";
 
-const MODEL = process.env.STUDIO_MODEL || "claude-opus-5-5";
+const { maskText } = require("./ai-denetim.js");
+
+const MODEL = process.env.STUDIO_MODEL || "claude-opus-5-6";
 const KEY = process.env.ANTHROPIC_API_KEY || "";
+
+// ── Kişisel veri sağlayıcıya GİTMEZ (model girdileri en az 30 gün saklar) ──
+// Telefon, e-posta, IBAN, bağlantı, plaka, 9+ haneli numara: ilan denetimiyle AYNI maske; ayrıca taşınmaz no.
+// Taşınmaz no ve plaka tarayıcının kendi çözümlemesinde kalır (studio.js mergeAi boş gelen alanı ezmez).
+const TNO_RE = /(ta[şs][ıiIİ]nmaz(?:\s*\(tapu\))?(?:\s*kimlik)?\s*(?:no|numaras[ıiIİ])\s*[:.\-]?\s*)\d[\d.]{4,15}/gi;
+const PRIVATE_KEYS = ["phone", "notes", "name", "email", "seller"];
+function maskFor(details) {
+  const l = { details: details || {} };
+  return (s) => maskText(String(s).replace(TNO_RE, "$1[numara]"), l);
+}
+function safeHints(hints, mask) {
+  const walk = (v) => {
+    if (typeof v === "string") return mask(v);
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === "object") {
+      const o = {};
+      Object.keys(v).forEach((k) => { if (PRIVATE_KEYS.indexOf(k) < 0 && k !== "tasinmazNo" && k !== "plaka") o[k] = walk(v[k]); });
+      return o;
+    }
+    return v;
+  };
+  return walk(hints);
+}
 
 let client = null;
 function getClient() {
@@ -95,7 +120,7 @@ KESİN KURALLAR
 - Yazım düzelt: harf düşmeleri, eksik Türkçe karakterler ("satilik" → "satılık"), yanlış büyük/küçük harf, noktalama ve bitişik yazılmış sözcükler düzeltilir; ANLAM değişmez. Mahalle, site, sokak ve marka adlarında emin değilsen satıcının yazdığını koru.
 - Yalnızca metinde YAZAN ya da fotoğrafta AÇIKÇA GÖRÜNEN bilgiyi kullan. Tahmin, abartı, uydurma yok. Emin olmadığın alanı boş bırak ("" / 0 / -1).
 - Fotoğrafta görünen ama metinde olmayan bir özelliği (ör. havuz, deniz manzarası) features'a ancak fotoğrafta tartışmasız görünüyorsa ekle ve warnings'e "fotoğraftan çıkarıldı: X — doğrulayın" yaz.
-- Taşınmaz numarasını (tapu numarası) açıklama metnine ASLA yazma; yalnız details içindeki tasinmazNo alanına yaz (yalnız rakam).
+- Gizlilik için kişisel bilgiler önceden maskelenmiştir: [telefon], [e-posta], [bağlantı], [numara], [plaka]. Bu işaretleri başlığa, açıklamaya ya da details alanlarına ASLA yazma; tasinmazNo ve plaka alanlarını boş bırak (site kendisi doldurur) ve bunları warnings'te eksik diye bildirme.
 - Telefon numarası, e-posta, bağlantı ve fiyat pazarlığı dışı reklam cümlelerini açıklamaya yazma; "ACİL", "kaçırmayın", ünlem yağmuru, büyük harf kullanma.
 - Açıklama Türkçe, sade, güven veren ve kurumsal bir dille yazılır. Biçim: 1-2 cümlelik giriş paragrafı, ardından boş satır, "ÖNE ÇIKANLAR" başlığı ve "• " ile başlayan maddeler, gerekirse "KONUM VE ÇEVRE" başlığı altında metinde geçen yakınlık bilgileri, sonda tek cümlelik iletişim çağrısı. En çok 260 sözcük. Yatırım vaadi ya da piyasa iddiası yazma.
 - Açıklama alıcıyı ikna etmeli, ama yalnız gerçek bilgiyle: ilanın en güçlü iki üç özelliğini giriş cümlesine taşı, satıcının dağınık anlattığını akıcı ve net cümlelere çevir, her cümle bir bilgi versin. "Eşsiz", "muhteşem", "fırsat", "en iyi" gibi dayanaksız övgü ve satıcının söylemediği yorum ("ailenize çok uygun", "değerlenecek") yazma. Satıcı az bilgi verdiyse açıklama kısa kalır; boşluğu tahminle doldurma.
@@ -167,7 +192,9 @@ function validate(o, nPhotos) {
   if (out.details.tasinmazNo) out.details.tasinmazNo = String(out.details.tasinmazNo).replace(/\D/g, "");
   if (out.details.tasinmazNo && !/^\d{5,12}$/.test(out.details.tasinmazNo)) delete out.details.tasinmazNo;
   out.title = s(o.title, 120).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").trim();
-  out.description = s(o.description, 4000)
+  const MASK_RE = /\[(?:telefon|e-posta|bağlantı|numara|plaka)\]/g;           // maske işareti ilana sızmasın
+  out.title = out.title.replace(MASK_RE, "").replace(/ {2,}/g, " ").trim();
+  out.description = s(o.description, 4000).replace(MASK_RE, "")
     .replace(/(?:\+?90[\s.-]*)?\(?0?\s*5\d{2}\)?[\s.-]*\d{3}[\s.-]*\d{2}[\s.-]*\d{2}/g, "")  // telefon sızmasın
     .replace(/\bhttps?:\/\/\S+/g, "");
   // Taşınmaz numarası metne sızmışsa sil (herkese açık açıklamada yer almaz)
@@ -196,11 +223,13 @@ async function analyze(body) {
   if (!c) return { error: "AI görsel analizi bu sunucuda kapalı.", code: 501 };
   const C = conf();
   const SC = C.studio || {};
-  const text = typeof body.text === "string" ? body.text.slice(0, SC.maxTextChars || 6000) : "";
+  const rawText = typeof body.text === "string" ? body.text.slice(0, SC.maxTextChars || 6000) : "";
   const imgs = (Array.isArray(body.images) ? body.images : []).slice(0, SC.aiMaxImages || 12)
     .map((u) => (typeof u === "string" ? u.match(IMG_RE) : null)).filter(Boolean);
-  if (!text.trim() && !imgs.length) return { error: "Analiz için metin ya da fotoğraf gönderin.", code: 400 };
-  const hints = body.hints && typeof body.hints === "object" ? body.hints : {};
+  if (!rawText.trim() && !imgs.length) return { error: "Analiz için metin ya da fotoğraf gönderin.", code: 400 };
+  const raw = body.hints && typeof body.hints === "object" ? body.hints : {};
+  const mask = maskFor(raw.details);
+  const hints = safeHints(raw, mask);
 
   const content = [];
   imgs.forEach((m, i) => {
@@ -209,7 +238,7 @@ async function analyze(body) {
   });
   content.push({
     type: "text",
-    text: `SATICININ METNİ:\n"""\n${text || "(metin verilmedi)"}\n"""\n\n` +
+    text: `SATICININ METNİ:\n"""\n${rawText ? mask(rawText) : "(metin verilmedi)"}\n"""\n\n` +
       `Tarayıcıdaki kural tabanlı ön analiz (yanlış olabilir, metne ve fotoğraflara göre düzelt):\n${JSON.stringify(hints).slice(0, 2000)}\n\n` +
       `${imgs.length} fotoğraf var. İlanı şemaya göre hazırla.`,
   });
@@ -234,6 +263,8 @@ async function analyze(body) {
   // Maliyet takibi: yalnız belirteç sayıları (içerik, üye, ilan bilgisi YAZILMAZ)
   if (resp.usage) console.log(`AI stüdyo: ${resp.model} · giriş ${resp.usage.input_tokens || 0} · çıkış ${resp.usage.output_tokens || 0} belirteç · ${imgs.length} fotoğraf`);
   if (resp.stop_reason === "refusal") return { error: "AI bu içeriği analiz etmedi.", code: 422 };
+  // Şemaya uymayan yanıt (Opus 5.6): içerik yarım olabilir, KULLANILMAZ
+  if (resp.stop_reason === "schema_enforcement_failed") return { error: "AI yanıtı okunamadı.", code: 502 };
   const tb = (resp.content || []).find((b) => b.type === "text");
   let parsed;
   try { parsed = JSON.parse(tb ? tb.text : ""); }
@@ -241,4 +272,4 @@ async function analyze(body) {
   return { ok: true, model: resp.model, result: validate(parsed, imgs.length) };
 }
 
-module.exports = { available, analyze, validate };
+module.exports = { available, analyze, validate, maskFor, safeHints };

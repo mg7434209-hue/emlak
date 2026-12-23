@@ -14,7 +14,7 @@
 "use strict";
 const crypto = require("crypto");
 
-const MODEL = () => process.env.DENETIM_MODEL || "claude-opus-5-5";
+const MODEL = () => process.env.DENETIM_MODEL || "claude-opus-5-6";
 const conf = () => global.EMLAK.config;
 const checkConf = () => (conf().moderation || {}).check || {};
 
@@ -213,6 +213,7 @@ async function aiCheck(l) {
   // Maliyet takibi: yalnız model + belirteç sayıları (içerik, üye, ilan bilgisi YAZILMAZ)
   if (resp.usage) console.log(`AI denetim: ${resp.model} · giriş ${resp.usage.input_tokens || 0} · çıkış ${resp.usage.output_tokens || 0} belirteç`);
   if (resp.stop_reason === "refusal") { const e = new Error("red"); e.short = "AI yanıtı reddetti"; throw e; }
+  if (resp.stop_reason === "schema_enforcement_failed") { const e = new Error("şema"); e.short = "AI yanıtı okunamadı"; throw e; }
   const tb = (resp.content || []).find((b) => b.type === "text");
   let parsed;
   try { parsed = JSON.parse(tb ? tb.text : ""); }

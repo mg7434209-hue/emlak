@@ -577,6 +577,40 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
       await ctx.close();
     });
 
+    await t("AI Stüdyo: göndermeden önce uyarı çıkar; reddedilirse hiçbir şey gitmez, onaylanırsa belge karesi hariç gider (1280 ve 390 px)", async () => {
+      for (const w of [1280, 390]) {
+        const { ctx, pg } = await newCtx({ w, h: 844, user: true });
+        const sent = [];
+        await ctx.route("**/api/ai/status", (r) => r.fulfill({ json: { vision: true } }));
+        await ctx.route("**/api/ai/studio", (r) => { sent.push(r.request().postDataJSON()); return r.fulfill({ json: { ok: true, result: { photos: [], features: [], details: {}, warnings: [] } } }); });
+        await pg.goto(BASE + "ilan-ver.html", { waitUntil: "load" }); await sleep(500);
+        assert.ok(await pg.locator("#stAiNote").isVisible(), "uyarı satırı görünmüyor");
+        assert.ok(/Tapu, kimlik/.test(await pg.locator("#stAiNote").innerText()));
+        await pg.click("#stTabPaste");
+        const files = await pg.evaluate(async () => {
+          const mk = (draw) => { const c = document.createElement("canvas"); c.width = 1200; c.height = 900; draw(c.getContext("2d")); return c.toDataURL("image/jpeg", 0.85).split(",")[1]; };
+          const belge = mk((x) => { x.fillStyle = "#fff"; x.fillRect(0, 0, 1200, 900); x.fillStyle = "#222"; x.font = "40px sans-serif"; for (let i = 0; i < 18; i++) x.fillText("Taşınmaz No: 103555719  Ada 1453  Parsel 7", 60, 90 + i * 45); });
+          const foto = mk((x) => { for (let i = 0; i < 1200; i += 6) for (let j = 0; j < 900; j += 6) { const v = (i * 7 + j * 13) % 60; x.fillStyle = j < 450 ? `rgb(${90 + v},${140 + v},${190 + v})` : `rgb(${80 + v},${120 + v},${60 + v})`; x.fillRect(i, j, 6, 6); } });
+          return { belge, foto };
+        });
+        await pg.setInputFiles("#stPhotos", [{ name: "tapu.jpg", mimeType: "image/jpeg", buffer: Buffer.from(files.belge, "base64") }, { name: "ev.jpg", mimeType: "image/jpeg", buffer: Buffer.from(files.foto, "base64") }]);
+        await pg.fill("#stText", "Antalya Manavgat satılık 3+1 daire 140 m2 fiyat 4.750.000 tl"); await sleep(400);
+        await pg.click("#stRun"); await pg.waitForSelector(".ui-dialog", { timeout: 15000 });
+        assert.ok(/en az 30 gün/.test(await pg.locator(".ui-dialog").innerText()));
+        const over = await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); assert.ok(over <= 1, "yatay taşma " + over);
+        if (process.env.UI_SHOT) await pg.screenshot({ path: `${process.env.UI_SHOT}/ai-uyari-${w}.png` });
+        await pg.click("#uiNo"); await pg.waitForFunction(() => /Hazır/.test(document.querySelector("#stStep").textContent), null, { timeout: 20000 });
+        assert.strictEqual(sent.length, 0, "reddedildiği hâlde sağlayıcı ucuna istek gitti");
+        await pg.click("#stRun"); await pg.waitForSelector(".ui-dialog", { timeout: 15000 }); await pg.click("#uiOk");
+        await pg.waitForFunction(() => /Hazır/.test(document.querySelector("#stStep").textContent), null, { timeout: 20000 });
+        assert.strictEqual(sent.length, 1); assert.strictEqual(sent[0].ok, true);
+        assert.strictEqual(sent[0].images.length, 1, "belge karesi gönderildi ya da fotoğraf gönderilmedi: " + sent[0].images.length);
+        assert.ok(/Belgeye benzeyen 1 fotoğraf/.test(await pg.locator("#studio").innerText()), "belge uyarısı yok");
+        assert.deepStrictEqual(pg.__errs, []);
+        await ctx.close();
+      }
+    });
+
     await t("telefon 320/360 px: tüm herkese açık sayfalarda yatay taşma yok; ✉ menü satırı yazılı; düzenleme penceresi kapat düğmesi 44 px; malike ileti düğmesi taşmaz; yeşil yazı gri kutuda ≥ 4,5:1", async () => {
       const pages = ["", "ilanlar.html", "ilanlar.html?q=daire", "ilan.html?id=" + listingId, "ilan-ver.html", "giris.html", "sifre-sifirla.html", "hesap.html", "favoriler.html", "ihaleler.html", "ihale-olustur.html",
         "rehber.html", "eids.html", "eids-hata-mesajlari.html", "tasinmaz-numarasi.html", "emlakci-malik-eids-izni.html", "kvkk.html", "kullanim-kosullari.html", "cerez-politikasi.html", "404.html", "izmir-satilik-daire"];
