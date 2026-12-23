@@ -78,7 +78,7 @@
       // Boyut/kırpma CSS'ten gelir: kartta .card .thumb img (cover),
       // detay galerisinde .gallery img (contain) — satır içi stil YAZMA.
       // Kartlarda KÜÇÜK görsel (EMLAK.thumbOf); detay galerisi (big) tam fotoğrafı yükler.
-      return `<img src="${big ? p : EMLAK.thumbOf(p)}" alt="${esc(l.title)}" loading="lazy">`;
+      return `<img src="${big ? p : EMLAK.thumbOf(p)}" alt="${esc(l.title)}" ${big ? 'fetchpriority="high"' : 'loading="lazy"'}>`;
     }
     return thumbSVG(l, big);
   }

@@ -19,7 +19,7 @@
     // giriş yoksa form gizlenir, üyelik kapısı gösterilir.
     const me = A.user();
     if (D.hasServer() && !me && !adminToken()) {
-      $("#ilanVerGate").style.display = "";
+      $("#ilanVerGate").classList.remove("kapali");
       $("#ilanVerForm").style.display = "none";
       const wizEl = $("#catWizard");
       if (wizEl) wizEl.style.display = "none";   // kategori seçici de kapanır
@@ -37,7 +37,9 @@
         ? "Yönetici oturumu açık. Yönetici dahil kimse ilanı elle yayına alamaz; ilan e-Devlet (EİDS) yetki doğrulaması olumlu sonuçlanınca yayınlanır."
         : "Bilgileri girin; dilerseniz fiyatı, başlığı ve açıklamayı yapay zekâ önersin. İlanınız e-Devlet (EİDS) yetki doğrulaması olumlu sonuçlanınca tüm ziyaretçilere yayınlanır.";
     }
+    document.documentElement.removeAttribute("data-uye"); $("#ilanVerGate").classList.add("kapali");
     fillCitySelect($("#pCity"), false);
+    $("#pCity").insertAdjacentHTML("afterbegin", '<option value="" selected>İl seçin</option>');   // eskiden Adana kendiliğinden seçili geliyordu
     fillDistrictSelect($("#pDistrict"), $("#pCity").value, false);
     $("#pCity").addEventListener("change", () => fillDistrictSelect($("#pDistrict"), $("#pCity").value, false));
     $("#pSeg").innerHTML = D.segments.map((sg) => `<option value="${sg.segment}">${esc(sg.label)}</option>`).join("");
@@ -95,6 +97,7 @@
       const tapuDefs = renderKindFields($("#tapuFields"), kind, null, (f) => f.section === "tapu");
       wrap.style.display = defs.length ? "" : "none";
       $("#tapuWrap").style.display = tapuDefs.length ? "" : "none";
+      $("#tapuTitle").textContent = $("#pSeg").value === "emlak" ? "Tapu ve belgeler" : "Diğer bilgiler";
       const seg0 = $("#pSeg").value;
       $("#fsMainTitle").textContent = seg0 === "vasita" ? "Araç bilgileri" : seg0 === "diger" ? "İlan bilgileri" : (LAND.indexOf(kind) >= 0 ? "Arazi bilgileri" : "Taşınmaz bilgileri");
       // Arsa/arazide oda ve bina yaşı sorulmaz (ai.js ile aynı kural)
@@ -540,6 +543,7 @@
     function validate(l, soft) {
       const fail = (msg, sel) => { bad = sel || null; return msg; };
       bad = null;
+      if (!l.city) return fail("Lütfen il seçin.", "#pCity");
       if (!l.district) return fail("Lütfen ilçe seçin.", "#pDistrict");
       if (!l.price && !soft) return fail("Fiyat girin (ya da “AI fiyat önerisi al”ı kullanın).", "#pPrice");
       if (l.segment === "diger") {

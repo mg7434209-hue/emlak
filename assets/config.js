@@ -8,6 +8,11 @@ window.EMLAK = window.EMLAK || {};
 // Renk currentColor'dan gelir; boyut CSS'te .ic (1.1em). Yeni ikon = yalnız buraya satır.
 EMLAK.ICONS = {
   share: '<circle cx="6" cy="12" r="2.500"/><circle cx="17.500" cy="6" r="2.500"/><circle cx="17.500" cy="18" r="2.500"/><path d="m8.200 10.800 7.200-3.600M8.200 13.200l7.200 3.600"/>',
+  facebook: '<path d="M14.500 8H17V4.500h-2.500A3.500 3.500 0 0 0 11 8v2.500H8.500V14H11v6.500h3.500V14H17l.500-3.500h-3V8z"/>',
+  instagram: '<rect x="4" y="4" width="16" height="16" rx="4.500"/><circle cx="12" cy="12" r="3.700"/><path d="M16.700 7.300h.010"/>',
+  xcom: '<path d="M4.500 4.500h4l11 15h-4zM19 4.500l-6 6.600M11 13l-6 6.500"/>',
+  telegram: '<path d="M20.500 4.500 3.500 11.500l5.500 2 2 6 3-4 4.500 3.500zM9 13.500l8-6"/>',
+  whatsapp: '<path d="M4 20l1.300-4A8 8 0 1 1 8.300 19z"/><path d="M9 8.500c0 3.500 3 6.500 6.500 6.500l.500-1.800-2-1-.900.900a5 5 0 0 1-2.200-2.200l.900-.900-1-2z"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1"/><path d="M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/>',
   qr: '<rect x="3.500" y="3.500" width="6" height="6" rx="1"/><rect x="14.500" y="3.500" width="6" height="6" rx="1"/><rect x="3.500" y="14.500" width="6" height="6" rx="1"/><path d="M14.500 14.500h2.500v2.500h-2.500zM19 14.500h1.500M14.500 19h1.500M18 18h2.500v2.500"/>',
   print: '<path d="M7 9V3.500h10V9"/><rect x="4" y="9" width="16" height="8" rx="1.500"/><path d="M7 14h10v6.500H7z"/>',
@@ -167,7 +172,7 @@ EMLAK.config = {
   // yapay zekâ ve YouTube, Google'dan önce gelir (gemini.google.com, com.google.android.youtube).
   sources: {
     codeRe: /^[a-z0-9-]{1,24}$/,
-    codes: { whatsapp: "wa", copy: "kopya", native: "paylas", qr: "qr" },
+    codes: { whatsapp: "wa", facebook: "fb", instagram: "ig", x: "x", telegram: "tg", copy: "kopya", native: "paylas", qr: "qr" },
     buckets: ["google", "bing", "yandex", "instagram", "facebook", "whatsapp", "x", "youtube", "yapay-zeka", "diger", "direkt"],
     hosts: [
       ["yapay-zeka", /(^|\.)(chatgpt\.com|chat\.openai\.com|openai\.com|perplexity\.ai|claude\.ai|copilot\.microsoft\.com|gemini\.google\.com|bard\.google\.com)$|^com\.openai\./],

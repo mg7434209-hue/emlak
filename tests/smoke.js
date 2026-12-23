@@ -249,6 +249,9 @@ const daire = (over) => Object.assign({
     assert.ok(!(await call("api/listings")).text.includes("05321112233") && !(await call("api/listings")).text.includes("Üye satici"), "ad/telefon herkese açık yanıtta");
     const sel = (await call("api/seller?u=" + l.ownerId)).j.seller;
     assert.strictEqual(sel.name, "Gizli Satıcı"); assert.strictEqual(sel.phone, null); assert.strictEqual(sel.email, "");
+    // sunucunun bastığı mağaza sayfası (Google'ın gördüğü) da takma adı yazmalı; eskiden gerçek adı başlıkta ve şemada sızdırıyordu
+    const shop = await call("magaza.html?u=" + l.ownerId);
+    assert.ok(!shop.text.includes("Üye satici") && shop.text.includes('<h1 id="shopName">Gizli Satıcı</h1>'), "mağaza sayfasında gerçek ad");
     const mine = (await call("api/my/listings", {}, hS)).j.listings.find((x) => x.id === id1);
     assert.ok(mine.phone, "sahibi kendi telefonunu görmeli");
     assert.strictEqual((await post("api/auth/avatar", { data: "data:image/png;base64," + Buffer.from("x".repeat(400 * 1024)).toString("base64") }, hS)).s, 413, "büyük avatar");

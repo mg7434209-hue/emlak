@@ -73,12 +73,20 @@ html[data-theme="dark"] {
   src: url(fonts/inter-latin-ext-wght-normal.woff2) format("woff2");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
+/* Türkçe harfler (ĞğİŞş₺) 3 KB'lik ayrı dosyada: 85 KB'lik latin-ext yalnız başka bir dilin harfi geçerse iner. Sıra önemli: sonraki kazanır. */
+@font-face {
+  font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url(fonts/inter-turkce-wght-normal.woff2) format("woff2");
+  unicode-range: U+011E-011F,U+0130,U+015E-015F,U+20BA;
+}
 @font-face {
   font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900;
   src: url(fonts/inter-latin-wght-normal.woff2) format("woff2");
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
+/* İlan Ver, oturum yokken: assets/erken.js data-uye="yok" yazar; stüdyo hiç boyanmadan üyelik kapısı görünür (sayfa-ilan-ver.js aynı kuralı uygular) */
+html[data-uye="yok"] #studio, html[data-uye="yok"] #ivSteps, html:not([data-uye="yok"]) #ilanVerGate.kapali { display: none; }
 html { scroll-behavior: smooth; }
 body {
   font-family: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
@@ -139,6 +147,9 @@ main { flex: 1; }
 .menu-toggle { display: none; }
 @media (max-width: 860px) {
   .menu-toggle { display: grid; }
+  #themeToggle { margin-left: auto; }   /* menü açılır panele geçince sağa yaslayan kalmıyordu: simgeler logoya yapışıktı */
+  .header-in { gap: 10px; }
+  main { min-height: calc(100vh - 64px); }   /* sayfa kodu içeriği çizerken alt bilgi ekranda zıplamasın */
   .main-nav {
     display: none; position: absolute; top: 64px; left: 0; right: 0;
     background: var(--surface); border-bottom: 1px solid var(--border);
@@ -728,10 +739,23 @@ button.chip { cursor: pointer; font: inherit; font-size: 0.8rem; }
 .cmsg small { font-size: .7rem; opacity: .7; }
 .cmsg.me { align-self: flex-end; background: var(--primary); color: var(--on-color); border-bottom-right-radius: 4px; }
 .cmsg.them { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
-.convo-reply { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--border); align-items: flex-end; }
+.convo-reply { display: grid; gap: 8px; padding: 12px; border-top: 1px solid var(--border); }
+.convo-reply textarea { width: 100%; }
+.convo-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.convo-acts .btn { flex: 1 1 auto; justify-content: center; }
+.convo-cta { color: var(--primary); font-weight: 700; font-size: .85rem; }
+.convo-back { display: none; justify-self: start; }
+#convo { scroll-margin-top: 76px; }
 .convo-empty { color: var(--muted); padding: 18px; }
 .convo-thread .notice { margin: 12px; }
-@media (max-width: 760px) { .convo { grid-template-columns: 1fr; } .convo-list { max-height: 260px; } }
+@media (max-width: 760px) {
+  .convo { grid-template-columns: 1fr; min-height: 0; }
+  .convo-list { max-height: none; }
+  .convo:not(.open) .convo-thread, .convo.open .convo-list { display: none; }
+  .convo-thread { min-height: 0; }
+  .convo-msgs { max-height: 44vh; }
+  .convo-back { display: inline-flex; margin-bottom: 6px; }
+}
 
 /* ── İlan ver: adımlar + bölümlü form + önizleme (sahibinden akışı) ───────── */
 .iv-head { display: flex; flex-direction: column; gap: 14px; }
@@ -1118,7 +1142,8 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   .toast { bottom: calc(var(--tabbar-h, 0px) + var(--actbar-h, 0px) + env(safe-area-inset-bottom, 0px) + 12px); }
 
   /* ── 2) İlan detayı sırası (iki kolon tek akışa açılır; sıra order ile verilir) ── */
-  body[data-page="ilan"] .breadcrumb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-top: 12px; }
+  body[data-page="ilan"] .breadcrumb { padding-top: 12px; }
+  body[data-page="ilan"] .bc-last { display: none; }   /* başlık hemen altında yazıyor; bağlantılar kesilmesin */
   .detail-layout { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 10px 0 28px; }
   .detail-main, .side-card { display: contents; }
   .detail-main > * { order: 5; }
@@ -1205,8 +1230,10 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
 /* ── PAYLAŞ · QR KOD · EMLAK OFİSLERİ SAYFASI (20 Ara 2026) ───────────────────────────────────────────────── */
 .share-group { display: grid; gap: 8px; }
 .share-title { display: inline-flex; align-items: center; gap: 6px; font-size: 0.95rem; }
-.share-row { display: flex; flex-wrap: wrap; gap: 8px; }
-.share-row .btn { flex: 1 1 auto; justify-content: center; }
+.share-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; }
+.share-row .btn { justify-content: center; }
+.share-row [data-share="kopya"], .share-row [data-share="paylas"] { grid-column: 1 / -1; }
+.share-top { margin: 10px 0 0; }
 .share-ttl { font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
 .share-ttl small { font-weight: 400; color: var(--muted); }
 /* QR her temada siyah-beyaz kalır (okuyucu için şart; renk değişkeni kullanılmaz) */

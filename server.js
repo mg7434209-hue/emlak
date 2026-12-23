@@ -580,6 +580,11 @@ const currentUser = (req) => userFromToken(req.headers["x-user-token"] || "");
 // Panel yetkisi iki yoldan gelir: admin şifresiyle alınan jeton ya da rolü
 // "admin" olan üye oturumu (üyeler panelden yönetici yapılır).
 const isAdminReq = (req) => checkToken(req) || ((currentUser(req) || {}).role === "admin");
+// Mağazada görünen ad ve satıcı tipi: /api/seller ve sunucunun bastığı magaza.html AYNI kuralı kullanır (adını gizleyen üyenin gerçek adı hiçbir yerde çıkmaz)
+function shopIdentity(u, listings) {
+  const type = listings.some((l) => (l.seller || {}).type === "ofis") ? "ofis" : "sahibinden";
+  return { type, name: (u.privacy || {}).hideName ? ownerAlias(u, type) : u.name };
+}
 const publicUser = (u) => ({ uid: u.uid, name: u.name, email: u.email, phone: u.phone || "", role: u.role || "user",
   privacy: { hideName: !!(u.privacy || {}).hideName, hidePhone: !!(u.privacy || {}).hidePhone, showEmail: !!(u.privacy || {}).showEmail, showAvatar: !!(u.privacy || {}).showAvatar },
   alias: u.alias || "", avatar: u.avatar || "", userType: u.userType || "bireysel",
@@ -823,7 +828,7 @@ function notifyMessageMail(m, l, toRole, wasRead) {
   const title = str(m.listingTitle || (l && l.title) || "", 80);
   return mailUser(u, "mesaj", "Yeni mesajınız var" + (title ? ": " + title : ""), "Yeni mesajınız var", [
     { p: (title ? "“" + title + "” ilanıyla ilgili konuşmanızda" : "Bir konuşmanızda") + " yeni bir mesaj var." },
-    { link: { label: "Mesajı görüntüle", url: SITE + "/hesap.html#mesajlar" } },
+    { link: { label: "Mesajı oku ve cevap ver", url: SITE + "/hesap.html#mesajlar-" + m.mid } },
     { p: "Güvenliğiniz için mesajın metni bu e-postada yer almaz." },
   ], "Bu bildirimi Hesabım › Hesap Bilgileri bölümünden kapatabilirsiniz.");
 }
@@ -1349,10 +1354,10 @@ async function handleApi(req, res, urlPath) {
     const u = USERS.find((x) => x.uid === uid && !x.banned);
     const listings = LISTINGS.filter((l) => l.status === "active" && l.ownerId === uid);
     if (!u) return sendJson(res, 404, { error: "Satıcı bulunamadı." });
-    const type = listings.some((l) => (l.seller || {}).type === "ofis") ? "ofis" : "sahibinden";
-    return sendJson(res, 200, {
+    const { name, type } = shopIdentity(u, listings);
+    return sendBody(req, res, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff" }, JSON.stringify({
       seller: {
-        uid: u.uid, name: (u.privacy || {}).hideName ? ownerAlias(u, type) : u.name, type,
+        uid: u.uid, name, type,
         since: u.created, count: listings.length,
         avatar: (u.privacy || {}).showAvatar && u.avatar ? u.avatar : "",
         email: (u.privacy || {}).showEmail ? u.email : "",
@@ -1360,7 +1365,7 @@ async function handleApi(req, res, urlPath) {
         phone: (u.privacy || {}).hidePhone ? null : (listings.length ? (listings[0].phone || u.phone || null) : null),
       },
       listings: listings.map(pub),
-    });
+    }));
   }
 
   // POST /api/view — görüntülenme sayacı (IP + ilan başına 12 saatte bir)
@@ -2165,7 +2170,8 @@ function keyFacts(l) {
 
 // /ilan.html?id= → ilanın kendisi statik olarak basılır
 function renderListingHtml(html, l) {
-  const title = l.title + " — " + trNum(l.price) + " ₺" + priceSuffix(l) + " | " + CONF.brand.name;
+  let title = l.title + " — " + trNum(l.price) + " ₺" + priceSuffix(l);
+  if (title.length <= 60 - CONF.brand.name.length - 3) title += " | " + CONF.brand.name;   // uzun başlıkta marka düşer: arama sonucunda fiyat görünsün
   const desc = listingMetaDesc(l);
   const img = (l.photos || []).find((p) => !String(p).startsWith("data:"));
   html = setHead(html, {
@@ -2197,7 +2203,11 @@ function renderListingHtml(html, l) {
   // Botların ve JS'siz ziyaretçinin okuyabileceği tam içerik; sayfa-ilan.js üzerine yazar.
   // Sıra istemcinin telefonda çizdiğiyle aynıdır: başlık → fotoğraflar → fiyat → öne çıkan bilgiler → açıklama → künye.
   const facts = keyFacts(l);
+  const crumbs = crumbsOf(l);
+  const near = LISTINGS.filter((x) => x.status === "active" && x.id !== l.id && x.kind === l.kind && x.category === l.category)
+    .sort((a, b) => (b.district === l.district) - (a.district === l.district) || (b.city === l.city) - (a.city === l.city) || new Date(b.date) - new Date(a.date)).slice(0, 6);
   const body = `
+      <div class="breadcrumb container">${crumbs.map((c) => `<a href="${c.path}">${htmlEsc(c.name)}</a>`).join(" › ")}<span class="bc-last"> › ${htmlEsc(l.title)}</span></div>
       <div class="detail-layout container">
         <div class="detail-main">
           <h1 class="detail-title">${htmlEsc(l.title)}</h1>
@@ -2210,32 +2220,51 @@ function renderListingHtml(html, l) {
             <table class="spec-table">${specs.map(([k, v]) => `<tr><td>${htmlEsc(k)}</td><td><b>${htmlEsc(v)}</b></td></tr>`).join("")}</table>
             ${(l.features || []).length ? `<p>Öne çıkan özellikler: ${htmlEsc(l.features.join(", "))}.</p>` : ""}
           </div>
+          ${l.ownerId ? `<p><a href="magaza.html?u=${encodeURIComponent(l.ownerId)}">Satıcının tüm ilanları</a></p>` : ""}
+          ${near.length ? `<div class="detail-card"><h2>Benzer ilanlar</h2><ul>${near.map((x) => `<li><a href="ilan.html?id=${encodeURIComponent(x.id)}">${htmlEsc(x.title)}</a> — ${trNum(x.price)} ₺${priceSuffix(x)}, ${htmlEsc([x.district, x.city].filter(Boolean).join(" / "))}</li>`).join("")}</ul></div>` : ""}
         </div>
       </div>`;
   const ld = jsonLdTag(listingJsonLd(l)) + jsonLdTag({
     "@context": "https://schema.org", "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Ana Sayfa", item: SITE + "/" },
-      { "@type": "ListItem", position: 2, name: "İlanlar", item: SITE + "/ilanlar.html" },
-      { "@type": "ListItem", position: 3, name: l.title, item: listingUrl(l) },
-    ],
+    itemListElement: crumbs.map((c) => ({ name: c.name, item: SITE + c.path })).concat({ name: l.title, item: listingUrl(l) })
+      .map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: c.item })),
   });
   return html
     .replace("</head>", ld + "\n</head>")
     .replace('<main id="detailRoot"></main>', `<main id="detailRoot">${body}</main>`);
 }
 
+// Sunucunun bastığı kart: istemci kartıyla aynı 16:10 kutu + küçük görsel. İlk görsel öncelikli, kalanı lazy (görsel arama + ilk boyama).
+function ssrCard(l, i) {
+  const p = (l.photos || []).find((x) => typeof x === "string" && !x.startsWith("data:"));
+  const href = `ilan.html?id=${encodeURIComponent(l.id)}`;
+  return `
+          <article class="card">
+            ${p ? `<a class="thumb" href="${href}" tabindex="-1" aria-hidden="true" style="display:block"><img src="${htmlEsc(global.EMLAK.thumbOf(p))}" alt="${htmlEsc(l.title)}" width="480" height="300"${i === 0 ? ' fetchpriority="high"' : ' loading="lazy"'}></a>` : ""}
+            <div class="body">
+              <div class="price">${trNum(l.price)} ₺${priceSuffix(l)}</div>
+              <h3><a href="${href}">${htmlEsc(l.title)}</a></h3>
+              <div class="meta">${l.featured ? "Vitrin ilanı · " : ""}${htmlEsc(listingSummary(l))}</div>
+            </div>
+          </article>`;
+}
+
+// İlanın içerik yolu: Ana Sayfa › Antalya › Manavgat Satılık Daire › (Marka) — kategori sayfaları ilanlardan bağlantı alır
+function crumbsOf(l) {
+  const kindLabel = (global.EMLAK.data.kinds.find((k) => k.kind === l.kind) || {}).label || l.kindLabel;
+  const cat = l.category === "kiralik" ? "Kiralık" : "Satılık";
+  const out = [{ name: "Ana Sayfa", path: "/" }, { name: "İlanlar", path: "/ilanlar.html" }];
+  if (l.city) out.push({ name: l.city, path: "/" + seoSlugOf({ city: l.city }) });
+  out.push({ name: `${l.district || l.city || ""} ${cat} ${kindLabel}`.trim(), path: "/" + seoSlugOf({ city: l.city, district: l.district, category: l.category, kind: l.kind, kindLabel }) });
+  const b = l.segment === "vasita" && EDATA.canonBrand(l.brand);
+  if (b) out.push({ name: `${cat} ${b}`, path: "/" + seoSlugOf({ category: l.category, brand: b, segment: "vasita" }) });
+  return out;
+}
+
 // /ilanlar.html → yayındaki ilanların statik listesi + ItemList JSON-LD
 function renderListHtml(html, list) {
   const top = list.slice(0, 50);
-  const cards = top.map((l) => `
-          <article class="card">
-            <div class="body">
-              <div class="price">${trNum(l.price)} ₺${priceSuffix(l)}</div>
-              <h3><a href="ilan.html?id=${encodeURIComponent(l.id)}">${htmlEsc(l.title)}</a></h3>
-              <div class="meta">${l.featured ? "Vitrin ilanı · " : ""}${htmlEsc(listingSummary(l))}</div>
-            </div>
-          </article>`).join("");
+  const cards = top.map(ssrCard).join("");
   const ld = jsonLdTag({
     "@context": "https://schema.org", "@type": "ItemList",
     name: CONF.brand.name + " — yayındaki ilanlar",
@@ -2388,7 +2417,7 @@ function sendBody(req, res, headers, body) {
 }
 
 // Inter yazı tipi önyüklemesi: ilk boyamada gecikmesin (HTML'de elle yazılmaz; sunum anında eklenir, damga gibi)
-const FONT_PRELOAD = ["inter-latin-wght-normal.woff2", "inter-latin-ext-wght-normal.woff2"]
+const FONT_PRELOAD = ["inter-latin-wght-normal.woff2", "inter-turkce-wght-normal.woff2"]
   .map((f) => `<link rel="preload" href="/assets/fonts/${f}" as="font" type="font/woff2" crossorigin>`).join("\n");
 
 // Arama motoru sahiplik etiketleri (config.seo.verification; boş değer basılmaz, değer yalnız harf/rakam/-_)
@@ -2403,6 +2432,7 @@ function sendHtml(req, res, html) {
   GROWTH.view(req, req.__path);
   if (VERIFY_META && html.indexOf('name="google-site-verification"') < 0 && html.indexOf('name="msvalidate.01"') < 0) html = html.replace("</head>", VERIFY_META + "\n</head>");
   if (html.indexOf(SITE + "/#kurum") < 0) html = html.replace("</head>", siteJsonLd() + "\n</head>");
+  if (html.indexOf("assets/erken.js") < 0) html = html.replace(/(<link rel="stylesheet" href="assets\/style\.css)/, '<script src="assets/erken.js"></script>\n  $1');
   html = stampAssets(html);
   if (html.indexOf('rel="preload" href="/assets/fonts/') < 0 && /<link rel="stylesheet" href="assets\/style\.css/.test(html)) {
     html = html.replace(/(<link rel="stylesheet" href="assets\/style\.css)/, FONT_PRELOAD + "\n  $1");
@@ -2434,6 +2464,8 @@ const slugify = (v) => String(v || "").toLocaleLowerCase("tr-TR")
 const KIND_SLUGS = {}; // slug → {kind,label}
 (global.EMLAK.data.kinds || []).forEach((k) => { KIND_SLUGS[slugify(k.label)] = k; });
 KIND_SLUGS["is-yeri"] = KIND_SLUGS["dukkan"];
+const BRAND_SLUGS = {};   // araç markası sayfaları: /satilik-volkswagen, /manavgat-satilik-volkswagen-otomobil
+(global.EMLAK.data.brands || []).forEach((b) => { BRAND_SLUGS[slugify(b)] = b; });
 // 81 ilde ilçe adları ÇAKIŞIR ("Merkez" 51 ilde, ayrıca Gölbaşı/Edremit/
 // Yenişehir/Ereğli). Bu yüzden ilçe slug'ı birden çok ile işaret edebilir:
 // çakışanlarda kanonik adres İL'i de taşır (ör. /sivas-merkez-satilik-daire).
@@ -2475,6 +2507,10 @@ function parseSeoSlug(slug) {
   });
   Object.keys(CAT_SLUGS).forEach((k) => { if (!f.category && take(k)) f.category = k; });
   if (take("arac") || take("vasita")) f.segment = "vasita";
+  // Marka yalnız araç bağlamında ve kategoriyle birlikte sayfa olur ("/ford" tek başına sayfa değildir)
+  if (rest !== "-" && f.category && (!f.kind || EDATA.segmentOf(f.kind) === "vasita")) {
+    Object.keys(BRAND_SLUGS).sort((a, b) => b.length - a.length).forEach((k) => { if (!f.brand && take(k)) { f.brand = BRAND_SLUGS[k]; f.segment = "vasita"; } });
+  }
   if (take("diger")) f.segment = "diger";
   if (rest !== "-") return null;              // tanınmayan parça kaldıysa SEO sayfası değil
   return Object.keys(f).length ? f : null;
@@ -2487,14 +2523,14 @@ function seoSlugOf(f) {
     ? (districtAmbiguous(f.district) && f.city ? [f.city, f.district] : [f.district])
     : (f.city ? [f.city] : []);
   const segSlug = f.kind ? slugify(f.kindLabel || f.kind)
-    : f.segment === "vasita" ? "arac" : f.segment === "diger" ? "diger" : "";
-  return yer.concat([f.category, segSlug])
+    : f.brand ? "" : f.segment === "vasita" ? "arac" : f.segment === "diger" ? "diger" : "";
+  return yer.concat([f.category, f.brand, segSlug])
     .filter(Boolean).map(slugify).join("-");
 }
 
 const seoMatches = (f) => LISTINGS.filter((l) => l.status === "active" &&
   (!f.city || l.city === f.city) && (!f.district || l.district === f.district) &&
-  (!f.category || l.category === f.category) && (!f.kind || l.kind === f.kind) &&
+  (!f.category || l.category === f.category) && (!f.kind || l.kind === f.kind) && (!f.brand || EDATA.sameBrand(l.brand, f.brand)) &&
   (!f.segment || (l.segment || "emlak") === f.segment));
 
 // Sayfaya özgü başlık/açıklama/giriş metni — veriden üretilir, her sayfa özgün
@@ -2502,7 +2538,9 @@ const seoMatches = (f) => LISTINGS.filter((l) => l.status === "active" &&
 // böylece yapay zekâ motorlarına verilen cevaplar sayfadaki veriyle AYNI olur.
 function seoStats(f, list) {
   const yer = f.district ? `${f.district}, ${f.city}` : (f.city || "Türkiye geneli");
-  const tur = f.kindLabel || (f.segment === "vasita" ? "Araç" : f.segment === "diger" ? "İlan" : "Taşınmaz");
+  const kindTur = f.kindLabel || (f.brand ? "" : f.segment === "vasita" ? "Araç" : f.segment === "diger" ? "İlan" : "Taşınmaz");
+  const tur = [f.brand, kindTur].filter(Boolean).join(" ");
+  const turL = [f.brand, kindTur.toLocaleLowerCase("tr-TR")].filter(Boolean).join(" ");   // marka adı küçük harfe çevrilmez
   const cat = f.category === "kiralik" ? "Kiralık" : f.category === "satilik" ? "Satılık" : "Satılık & Kiralık";
   const prices = list.map((l) => l.price).filter(Boolean).sort((a, b) => a - b);
   const med = prices.length ? prices[Math.floor(prices.length / 2)] : 0;
@@ -2514,7 +2552,7 @@ function seoStats(f, list) {
   const bolge = MD && cityData && f.district ? cityData.districts[f.district] : null;
   const dates = list.map((l) => new Date(l.updated || l.date)).filter((d) => !isNaN(d));
   return {
-    yer, tur, cat, prices, med, perM2, cityData, bolge, list,
+    yer, tur, turL, cat, prices, med, perM2, cityData, bolge, list,
     min: prices[0] || 0, max: prices[prices.length - 1] || 0,
     cheapest: prices.length ? list.filter((l) => l.price === prices[0])[0] : null,
     updated: dates.length ? new Date(Math.max(...dates)) : new Date(),
@@ -2527,10 +2565,10 @@ function seoStats(f, list) {
 
 function seoPageTexts(f, list) {
   const st = seoStats(f, list);
-  const { yer, tur, cat, med, perM2, cityData, bolge } = st;
+  const { yer, tur, turL, cat, med, perM2, cityData, bolge } = st;
   const h1 = `${f.district || f.city ? (f.district || f.city) + " " : ""}${cat} ${tur} İlanları`;
   const intro = [
-    `${yer} bölgesinde ${cat.toLocaleLowerCase("tr-TR")} ${tur.toLocaleLowerCase("tr-TR")} arayanlar için ` +
+    `${yer} bölgesinde ${cat.toLocaleLowerCase("tr-TR")} ${turL} arayanlar için ` +
     (list.length ? `şu anda <b>${list.length} ilan</b> yayında.` : "henüz yayında ilan bulunmuyor."),
     med ? `Bu sayfadaki ilanların medyan fiyatı <b>${trNum(med)} ₺</b>${f.category === "kiralik" ? "/ay" : ""}.` : "",
     perM2 ? `Ortalama birim fiyat <b>${trNum(perM2)} ₺/m²</b>.` : "",
@@ -2539,7 +2577,7 @@ function seoPageTexts(f, list) {
     cityData ? `${f.city} genelinde yıllık reel değer artış eğilimi yaklaşık <b>%${cityData.yieldTrend}</b>.` : "",
   ].filter(Boolean).join(" ");
   const title = `${h1}${list.length ? " (" + list.length + ")" : ""} | ${CONF.brand.name}`;
-  const desc = `${yer} ${cat.toLocaleLowerCase("tr-TR")} ${tur.toLocaleLowerCase("tr-TR")} ilanları` +
+  const desc = `${yer} ${cat.toLocaleLowerCase("tr-TR")} ${turL} ilanları` +
     (med ? `, medyan fiyat ${trNum(med)} ₺` : "") +
     (perM2 ? `, ortalama ${trNum(perM2)} ₺/m²` : "") +
     ". Doğal dil arama ve ücretsiz ilan verme ile.";
@@ -2630,10 +2668,9 @@ function llmsFullTxt() {
 // basılır — ikisi AYNI metindir (uydurma yanıt riski yok, veri canlıdır).
 function seoFaq(f, list) {
   const st = seoStats(f, list);
-  const { yer, tur, cat, med, perM2, cityData, bolge, min, max, m2Avg } = st;
+  const { yer, turL, cat, med, perM2, cityData, bolge, min, max, m2Avg } = st;
   const kiralik = f.category === "kiralik";
   const birim = kiralik ? " ₺/ay" : " ₺";
-  const turL = tur.toLocaleLowerCase("tr-TR");
   const catL = cat.toLocaleLowerCase("tr-TR");
   const qa = [];
   if (med) {
@@ -2687,7 +2724,13 @@ function seoFaq(f, list) {
     `yapay zekâ ilan metnini ve fotoğrafları hazırlamanıza yardım eder. ` +
     `Her ilan, Ticaret Bakanlığı'nın e-Devlet tabanlı EİDS yetki doğrulaması olumlu sonuçlanınca yayına girer.`,
   ]);
-  qa.push([
+  const arac = f.segment === "vasita" || (f.kind && EDATA.segmentOf(f.kind) === "vasita");
+  if (arac) qa.push([
+    `${CONF.brand.name}'de araç ilanında plaka neden isteniyor?`,
+    `Ticaret Bakanlığı'nın EİDS yetki sorgusu plakayla yapılır; ilan ancak sorgu olumlu sonuçlanınca yayına girer. ` +
+    `Plakanın tamamı yalnızca ilan sahibine ve yöneticiye görünür, yayında maskeli gösterilir.`,
+  ]);
+  else qa.push([
     `${CONF.brand.name}'de taşınmaz numarası neden isteniyor?`,
     `Emlak ilanlarında tapudaki taşınmaz numarası zorunludur: ilanın gerçek bir taşınmaza ait olduğunu göstermeye ` +
     `yardım eder ve sahte ilanı zorlaştırır. Numaranın tamamı yalnızca ilan sahibine ve yöneticiye görünür; ` +
@@ -2717,8 +2760,8 @@ function seoFaq(f, list) {
 function popularLinksHtml(current) {
   const rows = seoRouteList().filter(([slug]) => slug !== current).slice(0, 24);
   if (!rows.length) return "";
-  const label = (f) => [f.district || f.city, f.category === "kiralik" ? "Kiralık" : f.category === "satilik" ? "Satılık" : "",
-    f.kindLabel || (f.segment === "vasita" ? "Araç" : f.segment === "diger" ? "Diğer" : "")].filter(Boolean).join(" ");
+  const label = (f) => [f.district || f.city, f.category === "kiralik" ? "Kiralık" : f.category === "satilik" ? "Satılık" : "", f.brand,
+    f.brand ? "" : f.kindLabel || (f.segment === "vasita" ? "Araç" : f.segment === "diger" ? "Diğer" : "")].filter(Boolean).join(" ");
   return `<div class="container section" style="padding-top:0">
       <div class="detail-card">
         <h2 style="font-size:1.05rem">Popüler kategoriler ve bölgeler</h2>
@@ -2738,6 +2781,7 @@ function renderSeoPage(html, f, list) {
   const crumbs = [{ name: "Ana Sayfa", item: SITE + "/" }, { name: "İlanlar", item: SITE + "/ilanlar.html" }];
   if (f.city) crumbs.push({ name: f.city, item: SITE + "/" + slugify(f.city) });
   crumbs.push({ name: t.h1, item: url });
+  const trail = `<div class="breadcrumb container">${crumbs.slice(0, -1).map((c) => `<a href="${c.item.slice(SITE.length) || "/"}">${htmlEsc(c.name)}</a> › `).join("")}${htmlEsc(t.h1)}</div>`;
   const st = seoStats(f, list);
   const ld = jsonLdTag({
     "@context": "https://schema.org", "@type": "BreadcrumbList",
@@ -2755,11 +2799,12 @@ function renderSeoPage(html, f, list) {
   const faq = seoFaq(f, list);
   // İstemci aynı filtreleri uygulasın diye (satır içi script CSP'de yasak)
   const meta = `<meta name="ea-filters" content="${htmlEsc(new URLSearchParams(
-    Object.fromEntries(Object.entries({ segment: f.segment, category: f.category, kind: f.kind, city: f.city, district: f.district })
+    Object.fromEntries(Object.entries({ segment: f.segment, category: f.category, kind: f.kind, brand: f.brand, city: f.city, district: f.district })
       .filter(([, v]) => v))).toString())}">`;
   return html
     .replace(popularLinksHtml(""), faq.html + popularLinksHtml(seoSlugOf(f)))
     .replace("</head>", meta + ld + faq.ld + "\n</head>")
+    .replace("<main>", "<main>\n    " + trail)
     .replace('<h1>İlanlar</h1>', `<h1>${htmlEsc(t.h1)}</h1>`)
     .replace('<p>Filtrelerle daraltın ya da doğal dille arayın.</p>',
       `<p>${t.intro}</p>`);
@@ -2772,12 +2817,7 @@ function renderHomeHtml(html) {
   const active = LISTINGS.filter((l) => l.status === "active");
   const byDate = active.slice().sort((a, b) => new Date(b.date) - new Date(a.date));
   const kinds = global.EMLAK.data.kinds;
-  const card = (l) => `
-            <article class="card"><div class="body">
-              <div class="price">${trNum(l.price)} ₺${priceSuffix(l)}</div>
-              <h3><a href="ilan.html?id=${encodeURIComponent(l.id)}">${htmlEsc(l.title)}</a></h3>
-              <div class="meta">${l.featured ? "Vitrin ilanı · " : ""}${htmlEsc(listingSummary(l))}</div>
-            </div></article>`;
+  const card = (l) => ssrCard(l, 1);      // ana sayfada öncelik büyük vitrin fotoğrafındadır (aşağıda preload)
   const countOf = (f) => active.filter((l) =>
     (!f.category || l.category === f.category) && (!f.kind || l.kind === f.kind) &&
     (!f.segment || (l.segment || "emlak") === f.segment) && (!f.city || l.city === f.city)).length;
@@ -2854,8 +2894,12 @@ function renderHomeHtml(html) {
     /(<div class="home-grid" id="homeFeed">)(?:\s*<div class="home-skeleton"><\/div>)*(\s*<\/div>)/,
     (m, a2, b2) => a2 + feed.map(card).join("") + b2);
 
+  // Büyük vitrin fotoğrafı (home.js renderShow ile AYNI seçim) erkenden istenir: telefonda en büyük görselin gelişini hızlandırır
+  const show = active.filter((l) => /^(u|assets\/img)\//.test(String((l.photos || [])[0] || "")))
+    .sort((a, b) => (b.vitrinHome ? 1 : 0) - (a.vitrinHome ? 1 : 0) || new Date(b.date) - new Date(a.date))[0];
+  const preload = show ? `<link rel="preload" as="image" href="${htmlEsc(show.photos[0])}" fetchpriority="high">\n` : "";
   let out = html
-    .replace("</head>", ld + "\n</head>")
+    .replace("</head>", preload + ld + "\n</head>")
     .replace('<div class="cat-grid" id="catGrid"></div>', `<div class="cat-grid" id="catGrid">${catCards}</div>`)
     .replace('<div class="region-grid" id="regionGrid"></div>', `<div class="region-grid" id="regionGrid">${regionCards}</div>`);
   // Henüz hiç ilan yoksa kategori/bölge bölümü boş kartlarla dolmasın: bütünüyle kalkar
@@ -2879,6 +2923,8 @@ function seoRouteList() {
     add({ city: l.city, district: l.district, category: l.category });
     add({ category: l.category, kind: l.kind, kindLabel });
     add({ city: l.city });
+    const brand = l.segment === "vasita" && EDATA.canonBrand(l.brand);
+    if (brand) { add({ category: l.category, brand, segment: "vasita" }); add({ city: l.city, category: l.category, brand, segment: "vasita" }); }
   });
   return [...set.entries()].slice(0, 300);
 }
@@ -2890,14 +2936,15 @@ function sitemapXml() {
     "/eids-hata-mesajlari.html", "/tasinmaz-numarasi.html", "/emlakci-malik-eids-izni.html",
     "/kullanim-kosullari.html", "/kvkk.html", "/cerez-politikasi.html"];
   const esc = (u) => u.replace(/&/g, "&amp;");
-  const shopUrls = [...new Set(LISTINGS.filter((l) => l.status === "active" && l.ownerId).map((l) => l.ownerId))]
+  const shopUrls = () => [...new Set(LISTINGS.filter((l) => l.status === "active" && l.ownerId).map((l) => l.ownerId))]
     .slice(0, 200).map((uid) =>
-      `  <url><loc>${esc(base + "/magaza.html?u=" + encodeURIComponent(uid))}</loc><changefreq>weekly</changefreq></url>`);
-  const seoUrls = seoRouteList().map(([slug]) =>
-    `  <url><loc>${esc(base + "/" + slug)}</loc><changefreq>daily</changefreq><priority>0.8</priority></url>`);
+      `  <url><loc>${esc(base + "/magaza.html?u=" + encodeURIComponent(uid))}</loc>${lastOf(LISTINGS.filter((l) => l.status === "active" && l.ownerId === uid))}<changefreq>weekly</changefreq></url>`);
+  const lastOf = (list) => { const d = list.map((l) => String(l.updated || l.date).slice(0, 10)).sort().pop(); return d ? `<lastmod>${d}</lastmod>` : ""; };   // sayfadaki en yeni ilanın tarihi
+  const seoUrls = seoRouteList().map(([slug, f]) =>
+    `  <url><loc>${esc(base + "/" + slug)}</loc>${lastOf(seoMatches(f))}<changefreq>daily</changefreq><priority>0.8</priority></url>`);
   const FREQ = { "": "daily", "/ilanlar.html": "daily", "/ihaleler.html": "daily", "/ilan-ver.html": "monthly", "/emlak-ofisleri.html": "monthly", "/rehber.html": "monthly", "/eids.html": "monthly", "/eids-hata-mesajlari.html": "monthly", "/tasinmaz-numarasi.html": "monthly", "/emlakci-malik-eids-izni.html": "monthly" };   // yasal sayfalar: yearly (sık değişmiyor)
   const urls = pages.map((u) => `  <url><loc>${esc(base + (u || "/"))}</loc><changefreq>${FREQ[u] || "yearly"}</changefreq></url>`)
-    .concat(seoUrls, shopUrls)
+    .concat(seoUrls, shopUrls())
     .concat(LISTINGS.filter((l) => l.status === "active").map((l) => {
       // Görsel site haritası: ilan fotoğrafları görsel aramasında çıkabilsin
       const imgs = (l.photos || []).filter((p) => !String(p).startsWith("data:")).slice(0, 6)
@@ -3240,21 +3287,16 @@ const server = http.createServer((req, res) => {
       let out = fs.readFileSync(filePath, "utf8");
       if (u) {
         const mine = LISTINGS.filter((l) => l.status === "active" && l.ownerId === uid);
-        const isOfis = mine.some((l) => (l.seller || {}).type === "ofis");
-        const title = `${u.name} — ${isOfis ? "Emlak Ofisi" : "Sahibinden"} · ${mine.length} ilan | ${CONF.brand.name}`;
-        const desc = `${u.name} mağazasındaki ${mine.length} yayında ilan: ` +
-          mine.slice(0, 4).map((l) => l.title).join(", ") + ".";
-        out = setHead(out, { title, desc: desc.slice(0, 300), url: SITE + "/magaza.html?u=" + encodeURIComponent(uid), image: SITE + CONF.seo.ogImage });
-        const cards = mine.map((l) => `
-            <article class="card"><div class="body">
-              <div class="price">${trNum(l.price)} ₺${priceSuffix(l)}</div>
-              <h3><a href="ilan.html?id=${encodeURIComponent(l.id)}">${htmlEsc(l.title)}</a></h3>
-              <div class="meta">${l.featured ? "Vitrin ilanı · " : ""}${htmlEsc(listingSummary(l))}</div>
-            </div></article>`).join("");
+        const { name, type } = shopIdentity(u, mine), isOfis = type === "ofis";
+        const title = `${name} — ${isOfis ? "Emlak Ofisi" : "Sahibinden"} · ${mine.length} ilan`;
+        const where = [...new Set(mine.map((l) => l.district || l.city).filter(Boolean))].slice(0, 3).join(", ");
+        const desc = `${name}${where ? " (" + where + ")" : ""}: yayında ${mine.length} ilan. ` + mine.slice(0, 3).map((l) => l.title).join(", ") + ".";
+        out = setHead(out, { title: title.length <= 60 - CONF.brand.name.length - 3 ? title + " | " + CONF.brand.name : title, desc: clipWords(desc, 160), url: SITE + "/magaza.html?u=" + encodeURIComponent(uid), image: SITE + CONF.seo.ogImage });
+        const cards = mine.map(ssrCard).join("");
         const ld = jsonLdTag({
           "@context": "https://schema.org",
           "@type": isOfis ? "RealEstateAgent" : "Person",
-          name: u.name, url: SITE + "/magaza.html?u=" + encodeURIComponent(uid),
+          name, url: SITE + "/magaza.html?u=" + encodeURIComponent(uid),
           ...(isOfis ? { areaServed: [...new Set(mine.map((l) => l.city))].join(", ") } : {}),
           makesOffer: mine.slice(0, 20).map((l) => ({
             "@type": "Offer", price: l.price, priceCurrency: "TRY",
@@ -3263,8 +3305,13 @@ const server = http.createServer((req, res) => {
         });
         out = out
           .replace("</head>", ld + "\n</head>")
-          .replace('<h1 id="shopName">Mağaza</h1>', `<h1 id="shopName">${htmlEsc(u.name)}</h1>`)
+          .replace('<h1 id="shopName">Mağaza</h1>', `<h1 id="shopName">${htmlEsc(name)}</h1>`)
+          // sayfa-magaza.js ile aynı satırlar: sayfa çizilince yükseklik değişmesin
+          .replace('<div class="admin-stats" id="shopStats"></div>', `<div class="admin-stats" id="shopStats">${[["Yayında İlan", trNum(mine.length)], ["Toplam Görüntülenme", trNum(mine.reduce((a, l) => a + (l.views || 0), 0))],
+            ["Şehir", [...new Set(mine.map((l) => l.city))].join(", ") || "—"], ["Üyelik", new Date(u.created).getFullYear()]].map(([k, v]) => `<div class="stat-box"><b>${htmlEsc(v)}</b><span>${htmlEsc(k)}</span></div>`).join("")}</div>`)
+          .replace('<span class="count" id="shopCount"></span>', `<span class="count" id="shopCount">${mine.length} ilan</span>`)
           .replace('<div class="grid" id="shopGrid"></div>', `<div class="grid" id="shopGrid">${cards}</div>`);
+        if (!mine.length) out = noindexHtml(out);   // ilanı olmayan mağaza ince sayfadır
       } else {
         out = noindexHtml(out);
       }

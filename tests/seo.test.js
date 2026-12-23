@@ -217,7 +217,7 @@ const robotsMeta = (html) => { const m = html.match(/<meta name="robots" content
   await t("yazı tipi önyüklemesi sunum anında eklenir (repodaki HTML'de yok); dizine açık sayfalarda og + twitter kartı tam, açıklama ≤ 160", async () => {
     const h = (await get("/")).text;
     assert.ok(/rel="preload" href="\/assets\/fonts\/inter-latin-wght-normal\.woff2" as="font" type="font\/woff2" crossorigin/.test(h), "latin yazı tipi preload yok");
-    assert.ok(h.includes("inter-latin-ext-wght-normal.woff2"), "latin-ext preload yok");
+    assert.ok(h.includes("inter-turkce-wght-normal.woff2") && !h.includes("inter-latin-ext"), "Türkçe harf dosyası önden istenmeli, 85 KB latin-ext istenmemeli");
     for (const f of ["index", "ilanlar", "ihaleler", "ilan-ver", "rehber", "eids", "kvkk", "kullanim-kosullari", "cerez-politikasi"]) {
       const raw = fs.readFileSync(path.join(ROOT, f + ".html"), "utf8");
       assert.ok(!/rel="preload"/.test(raw), f + ": preload repodaki HTML'e yazılmış");

@@ -1,11 +1,11 @@
 /**
  * İlan AI — paylaşım araçları (ilan.html ve hesap.html yükler; app.js'ten SONRA, sayfa dosyasından ÖNCE).
- * Paylaşılan her bağlantı kaynak kodu taşır (`?k=wa|kopya|paylas|qr`; kodlar config.sources.codes): sunucu sayfa açılışını
+ * Paylaşılan her bağlantı kaynak kodu taşır (`?k=wa|fb|ig|x|tg|kopya|paylas|qr`; kodlar config.sources.codes): sunucu sayfa açılışını
  * kaynak toplamına sayar, app.js adres çubuğundan siler. CANONICAL adres HER ZAMAN `k`sız kalır (arama motoruna yalnız o söylenir).
  *
  *   EMLAK.share.listingUrl(id) / shopUrl(uid)       → temiz adres
  *   EMLAK.share.withCode(url, kod)                  → ?k= eklenmiş adres
- *   EMLAK.share.groupHTML(url, başlık, özet)        → WhatsApp · Bağlantıyı kopyala · (varsa) Diğer uygulamalar
+ *   EMLAK.share.groupHTML(url, başlık, özet)        → WhatsApp · Facebook · Instagram · X · Telegram · Bağlantıyı kopyala · (varsa) Diğer uygulamalar
  *   EMLAK.share.wire(kök, {url, title, summary})    → düğmeleri bağlar
  *   EMLAK.share.copy(url, kod)                      → panoya kopyalar, bildirim gösterir
  *   EMLAK.share.openShare(opts) / openQr(opts)      → pencereler (QR için assets/qr.js gerekir: yalnız hesap.html yükler)
@@ -36,17 +36,49 @@
   }
 
   function groupHTML(url, title, summary) {
-    const wa = "https://wa.me/?text=" + encodeURIComponent(title + "\n" + withCode(url, SC.whatsapp));
+    const enc = encodeURIComponent, wa = "https://wa.me/?text=" + enc(title + "\n" + withCode(url, SC.whatsapp));
+    const link = (key, href, icon, label) => `<a class="btn ghost sm" data-share="${key}" href="${esc(href)}" target="_blank" rel="noopener">${EMLAK.icon(icon)} ${label}</a>`;
     return `<div class="share-group" role="group" aria-label="Paylaş">
       <b class="share-title">${EMLAK.icon("share")} Paylaş</b>
       <div class="share-row">
-        <a class="btn ghost sm" data-share="wa" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>
+        ${link("wa", wa, "whatsapp", "WhatsApp")}
+        ${link("fb", "https://www.facebook.com/sharer/sharer.php?u=" + enc(withCode(url, SC.facebook)), "facebook", "Facebook")}
+        <button class="btn ghost sm" data-share="ig" type="button">${EMLAK.icon("instagram")} Instagram</button>
+        ${link("x", "https://x.com/intent/post?text=" + enc(title) + "&url=" + enc(withCode(url, SC.x)), "xcom", "X")}
+        ${link("tg", "https://t.me/share/url?url=" + enc(withCode(url, SC.telegram)) + "&text=" + enc(title), "telegram", "Telegram")}
         <button class="btn ghost sm" data-share="kopya" type="button">${EMLAK.icon("link")} Bağlantıyı kopyala</button>
         ${navigator.share ? `<button class="btn ghost sm" data-share="paylas" type="button">Diğer uygulamalar</button>` : ""}
       </div></div>`;
   }
+  // Instagram'ın web paylaşım adresi yoktur: telefonda ilan fotoğrafı sistem paylaşımıyla verilir (listeden Instagram seçilir),
+  // bağlantı da panoya kopyalanır (hikâyeye "bağlantı" çıkartması olarak eklenir). Bilgisayarda yalnız bağlantı kopyalanır.
+  async function photoFile(src) {
+    const im = new Image(); im.src = src; await im.decode();
+    const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight;
+    c.getContext("2d").drawImage(im, 0, 0);
+    const b = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
+    return b ? new File([b], "ilan.jpg", { type: "image/jpeg" }) : null;
+  }
+  async function instagram(o, ready) {
+    const url = withCode(o.url, SC.instagram), copied = await copyText(url);
+    if (navigator.share) {
+      let f = null; try { f = await ready; } catch (e) { /* fotoğraf yok */ }
+      const data = f && navigator.canShare && navigator.canShare({ files: [f] }) ? { files: [f] } : { title: o.title, url };
+      if (copied) UI.notice("Listeden Instagram'ı seçin. Bağlantı da kopyalandı; hikâyenize “Bağlantı” olarak yapıştırabilirsiniz.");
+      try { await navigator.share(data); } catch (e) { /* iptal edildi */ }
+      return;
+    }
+    UI.notice(copied ? "Bağlantı kopyalandı. Instagram'da hikâyenize “Bağlantı” olarak ya da profilinize yapıştırın." : "Bağlantı kopyalanamadı; adresi elle kopyalayın: " + url, copied ? undefined : "error");
+  }
   function wire(root, o) {
     const q = (s) => root.querySelector(s);
+    const ig = q('[data-share="ig"]');
+    if (ig) {
+      let ready = null;      // fotoğraf dokunmadan önce hazırlanır: tarayıcı paylaşım penceresini yalnız dokunuştan hemen sonra açar
+      const prep = () => { if (!ready && o.photo && navigator.share) { ready = photoFile(o.photo); ready.catch(() => {}); } };
+      ["pointerdown", "focus"].forEach((ev) => ig.addEventListener(ev, prep));
+      ig.addEventListener("click", () => { prep(); instagram(o, ready); });
+    }
     const b = q('[data-share="kopya"]'); if (b) b.addEventListener("click", () => copy(o.url, SC.copy));
     const n = q('[data-share="paylas"]');
     if (n) n.addEventListener("click", async () => {

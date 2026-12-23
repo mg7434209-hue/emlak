@@ -55,7 +55,7 @@
     </div>
 
     <!-- Üyelik kapısı: sunucuda ilan vermek için giriş gerekir -->
-    <div class="container section" id="ilanVerGate" style="display:none;padding-top:18px">
+    <div class="container section kapali" id="ilanVerGate" style="padding-top:18px">
       <div class="form-card" style="max-width:520px">
         <h2 style="font-size:1.1rem;margin-bottom:8px">İlan vermek için ücretsiz hesap</h2>
         <p class="notice" style="margin-bottom:14px">İlanlarınızı yayınlamak, düzenlemek ve size gelen mesajları
@@ -215,7 +215,7 @@
 
         <!-- Tapu ve belgeler: Taşınmaz Numarası ZORUNLU (sahibinden.com ile aynı kural) -->
         <fieldset class="fs fs-tapu" id="tapuWrap" style="display:none">
-          <legend>Tapu ve belgeler</legend>
+          <legend><span id="tapuTitle">Tapu ve belgeler</span></legend>
           <div class="form-grid g4" id="tapuFields"></div>
         </fieldset>
 

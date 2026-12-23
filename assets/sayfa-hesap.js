@@ -42,6 +42,7 @@
     })();
     if (!D.hasServer() || !A.user()) {
       $("#hesapGate").style.display = "";
+      const gl = $("#hesapGate a"); if (gl && /^#[\w-]{1,60}$/.test(location.hash)) gl.href = "giris.html?next=hesap.html" + encodeURIComponent(location.hash);   // girişten sonra aynı konuşmaya dön
       return;
     }
     $("#hesapWrap").style.display = "";
@@ -197,6 +198,7 @@
       $("#mySearchBadge").textContent = yeni ? "(" + yeni + " yeni)" : (searches.length ? "(" + searches.length + ")" : "");
       renderListings();
       renderMessages();
+      if (!msgReady) { msgReady = true; goHash(); }
       renderSearches();
       $("#uName").value = u.name || "";
       $("#uPhone").value = (u.phone && u.phone.display) || "";
@@ -312,7 +314,7 @@
         } });
       }));
       // Paylaş / QR kod: yalnız yayındaki ilan; bağlantılar ?k= kaynak kodu taşır (docs/uyelik-yonetim.md "BÜYÜME")
-      const sharable = (id) => { const l = byId(id); return l ? { url: EMLAK.share.listingUrl(l.id), title: l.title, no: l.id, kind: "ilan",
+      const sharable = (id) => { const l = byId(id); return l ? { url: EMLAK.share.listingUrl(l.id), title: l.title, no: l.id, kind: "ilan", photo: (l.photos || [])[0],
         summary: l.title + "\n" + fmt(l.price) + " ₺" + priceSuffix(l) + " · " + l.city + " / " + l.district } : null; };
       $$("#myList [data-share-my]").forEach((b) => b.addEventListener("click", () => { const o = sharable(b.dataset.shareMy); if (o) EMLAK.share.openShare(o); }));
       $$("#myList [data-qr-my]").forEach((b) => b.addEventListener("click", () => { const o = sharable(b.dataset.qrMy); if (o) EMLAK.share.openQr(o); }));
@@ -337,7 +339,7 @@
     }
 
     // ── Mesajlarım: gelen (satıcı) + gönderdiklerim (alıcı) tek konuşma listesinde
-    let sent = [], openMid = null;
+    let sent = [], openMid = null, msgReady = false;
     const convos = () => messages.map((m) => ({ m, role: "seller", unread: m.sellerRead !== true }))
       .concat(sent.map((m) => ({ m, role: "buyer", unread: m.buyerRead === false })))
       .sort((x, y) => new Date(lastAt(y.m)) - new Date(lastAt(x.m)));
@@ -351,9 +353,11 @@
           <span class="convo-title">${esc(m.listingTitle || m.listingId)}</span>
           <span class="convo-last">${esc(String(lastText(m)).slice(0, 80))}</span>
           <small>${new Date(lastAt(m)).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" })}</small>
+          <span class="convo-cta">${role === "seller" && !(m.thread || []).some((x) => x.from === "seller") ? "Cevap ver →" : "Konuşmayı aç →"}</span>
         </button>`).join("") : '<p class="convo-empty">Henüz mesajınız yok. İlan sayfalarındaki “Satıcıya Mesaj Gönder” ile yazışma başlatabilirsiniz.</p>';
       $$("#convoList .convo-item").forEach((bt) => bt.addEventListener("click", () => openConvo(bt.dataset.mid)));
-      if (openMid) drawThread();
+      $("#convo").classList.toggle("open", !!openMid);       // telefonda konuşma açıkken liste gizlenir, cevap kutusu hemen görünür
+      drawThread();
     }
     function drawThread() {
       const c = convos().find((x) => x.m.mid === openMid);
@@ -362,29 +366,44 @@
       const { m, role } = c;
       // İlk mesaj alıcıdandır; thread girdileri sırayla
       const items = [{ from: "buyer", text: m.message, date: m.date }].concat(m.thread || []);
-      const canReply = role === "buyer" || !!m.buyerId;
+      // Üye olmadan yazana site içinden cevap gidemez: aynı kutuya yazılan metin WhatsApp'ta hazır açılır (ya da aranır)
+      const guest = role === "seller" && !m.buyerId;
+      const wa = guest ? waNo(m.phone) : "", tel = String(m.phone || "").replace(/[^\d+]/g, "");
+      const box0 = $("#convoText"), typed = box0 && box0.dataset.mid === m.mid ? box0.value : "";      // yenilenince yazılan silinmesin
       box.innerHTML = `
-        <div class="convo-head"><a href="ilan.html?id=${encodeURIComponent(m.listingId)}"><b>${esc(m.listingTitle || m.listingId)}</b></a>
-          ${role === "seller" ? `<small>${esc(m.name || "")}${m.phone ? ` · <a href="tel:${esc(String(m.phone).replace(/[^\d+]/g, ""))}">${esc(m.phone)}</a>` : ""}</small>` : ""}</div>
+        <div class="convo-head"><button class="btn ghost sm convo-back" id="convoBack" type="button">← Tüm mesajlar</button>
+          <a href="ilan.html?id=${encodeURIComponent(m.listingId)}"><b>${esc(m.listingTitle || m.listingId)}</b></a>
+          ${role === "seller" ? `<small>${esc(m.name || "")}${m.phone ? ` · <a href="tel:${esc(tel)}">${esc(m.phone)}</a>` : ""}</small>` : ""}</div>
         <div class="convo-msgs" id="convoMsgs">${items.map((it) => `
           <div class="cmsg ${it.from === role ? "me" : "them"}">${esc(it.text)}<small>${new Date(it.date).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" })}</small></div>`).join("")}</div>
-        ${canReply ? `<div class="convo-reply"><textarea id="convoText" rows="2" maxlength="1200" placeholder="Yanıtınızı yazın…"></textarea>
-          <button class="btn sm" id="convoSend" type="button">Gönder</button></div>`
-          : `<p class="notice">Bu kişi üye olmadan yazdı; telefon ya da WhatsApp ile dönebilirsiniz.
-             ${m.phone ? `<a class="btn sm ghost" style="margin-top:8px" target="_blank" rel="noopener" href="https://wa.me/${esc(String(m.phone).replace(/\D/g, "").replace(/^0/, "90"))}">WhatsApp</a>` : ""}</p>`}`;
+        ${guest && !wa && !tel ? '<p class="notice">Bu kişi üye olmadan ve telefon bırakmadan yazdı; cevap verilemiyor.</p>' : `<div class="convo-reply">
+          <label for="convoText">Cevabınız</label>
+          ${guest && !wa ? "" : `<textarea id="convoText" data-mid="${esc(m.mid)}" rows="3" maxlength="1200" placeholder="Cevabınızı yazın…">${esc(typed)}</textarea>`}
+          <div class="convo-acts">${guest
+            ? `${wa ? `<a class="btn" id="convoWa" target="_blank" rel="noopener" href="#">${EMLAK.icon("send")} WhatsApp'tan cevapla</a>` : ""}<a class="btn ghost" href="tel:${esc(tel)}">${EMLAK.icon("phone")} Ara</a>`
+            : `<button class="btn" id="convoSend" type="button">${EMLAK.icon("send")} Cevabı gönder</button>`}</div>
+          ${guest ? "<small>Bu kişi üye olmadan yazdığı için cevabınız WhatsApp ya da telefonla gider.</small>" : ""}</div>`}`;
       const msgsEl = $("#convoMsgs");
       msgsEl.scrollTop = msgsEl.scrollHeight;
+      $("#convoBack").addEventListener("click", () => { openMid = null; renderMessages(); $("#convo").scrollIntoView({ block: "start" }); });
+      const waBtn = $("#convoWa"), txt = $("#convoText");
+      if (waBtn) {
+        const sync = () => { waBtn.href = "https://wa.me/" + wa + "?text=" + encodeURIComponent(txt.value.trim() || "Merhaba, “" + (m.listingTitle || m.listingId) + "” ilanı için yazmıştınız."); };
+        txt.addEventListener("input", sync); sync();
+      }
       const send = $("#convoSend");
       if (send) send.addEventListener("click", async () => {
-        const t = $("#convoText").value.trim();
-        if (!t) return;
+        const t = txt.value.trim();
+        if (!t) { txt.focus(); return; }
         send.disabled = true;
         const r = await A.myReply(m.mid, t);
         send.disabled = false;
-        if (r && r.ok) { m.thread = r.thread; renderMessages(); }
+        if (r && r.ok) { m.thread = r.thread; txt.value = ""; renderMessages(); UI.notice("Cevabınız gönderildi."); }
         else UI.notice((r && r.error) || "Gönderilemedi.", "error");
       });
     }
+    // Yalnız cep telefonu WhatsApp'a açılır (05xx… / +90 5xx…); sabit hatta yalnız "Ara"
+    function waNo(p) { const d = String(p || "").replace(/\D/g, "").replace(/^00/, "").replace(/^0/, "").replace(/^90(?=5\d{9}$)/, ""); return /^5\d{9}$/.test(d) ? "90" + d : ""; }
     async function openConvo(mid) {
       openMid = mid;
       const c = convos().find((x) => x.m.mid === mid);
@@ -394,6 +413,8 @@
         updateMsgBadge();
       }
       renderMessages();
+      $("#convo").scrollIntoView({ block: "start" });
+      const tx = $("#convoText"); if (tx) { try { tx.focus({ preventScroll: true }); } catch (e) { /* odak yok */ } }
     }
     function updateMsgBadge() {
       const n = convos().filter((x) => x.unread).length;
@@ -408,8 +429,17 @@
       $("#mySearchesTab").style.display = b.dataset.tab === "searches" ? "" : "none";
       $("#myProfileTab").style.display = b.dataset.tab === "profile" ? "" : "none";
     }));
-    { const tabOf = { "#mesajlar": "messages", "#profil": "profile", "#aramalar": "searches" }[location.hash] || (eidsRet ? "profile" : "");
-      if (tabOf) { const t = $('#myTabs [data-tab="' + tabOf + '"]'); if (t) t.click(); } }
+    // #mesajlar → Mesajlarım; #mesajlar-<mid> (e-postadaki "Cevap ver" bağlantısı) → o konuşma açık, cevap kutusu hazır
+    const goHash = () => {
+      const h = /^#mesajlar(?:-([\w-]{1,40}))?$/.exec(location.hash);
+      const tabOf = h ? "messages" : { "#profil": "profile", "#aramalar": "searches" }[location.hash] || (eidsRet ? "profile" : "");
+      if (tabOf) { const t = $('#myTabs [data-tab="' + tabOf + '"]'); if (t) t.click(); }
+      if (!h || !msgReady) return;
+      const all = convos(), hit = h[1] ? all.find((x) => x.m.mid === h[1]) : all.filter((x) => x.unread).length === 1 ? all.find((x) => x.unread) : null;
+      if (hit) openConvo(hit.m.mid);
+    };
+    goHash();
+    window.addEventListener("hashchange", goHash);
 
 
     // Kayıtlı aramalar tablosu

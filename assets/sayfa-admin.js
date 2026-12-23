@@ -344,7 +344,7 @@
     // ── Ziyaret kaynakları (çerezsiz, yalnız günlük toplam; docs/uyelik-yonetim.md "BÜYÜME") + IndexNow son sonucu ──
     const SRC_LABEL = { google: "Google", bing: "Bing", yandex: "Yandex", instagram: "Instagram", facebook: "Facebook", whatsapp: "WhatsApp (site)", x: "X / Twitter", youtube: "YouTube",
       "yapay-zeka": "Yapay zekâ asistanları", diger: "Diğer siteler", direkt: "Doğrudan / bilinmiyor", bilinmiyor: "Kaynak bilinmiyor", "diger-kod": "Diğer paylaşım kodları" };
-    const SRC_CODE = { wa: "WhatsApp ile paylaşılan bağlantı", kopya: "Kopyalanan bağlantı", paylas: "Sistem paylaşımı", qr: "QR kod" };
+    const SRC_CODE = { wa: "WhatsApp ile paylaşılan bağlantı", fb: "Facebook paylaşımı", ig: "Instagram paylaşımı", x: "X paylaşımı", tg: "Telegram paylaşımı", kopya: "Kopyalanan bağlantı", paylas: "Sistem paylaşımı", qr: "QR kod" };
     const srcName = (k) => (k.indexOf("k:") === 0 ? (SRC_CODE[k.slice(2)] || "Paylaşım kodu: " + k.slice(2)) : (SRC_LABEL[k] || k));
     async function loadSources() {
       const box = $("#sourcesAdmin");
@@ -360,7 +360,7 @@
       const when = (v) => { const d = new Date(v); return v && !isNaN(d) ? d.toLocaleString("tr-TR") : "—"; };
       box.innerHTML = `<div class="src-cols">${card("Son 7 gün", r.son7)}${card("Son 30 gün", r.son30)}</div>
         <p class="notice" style="margin-top:14px">Sayım çerezsizdir ve yalnız günlük toplamlardır: IP, tarayıcı bilgisi ya da kimlik saklanmaz; robotlar ve site içi gezinme sayılmaz.
-        Paylaşım bağlantılarındaki <b>?k=</b> kodu kaynağı belirler (wa, kopya, paylas, qr); kod yoksa yönlendiren sitenin alan adı sınıflanır.</p>
+        Paylaşım bağlantılarındaki <b>?k=</b> kodu kaynağı belirler (wa, fb, ig, x, tg, kopya, paylas, qr); kod yoksa yönlendiren sitenin alan adı sınıflanır.</p>
         <div class="detail-card"><h3>${EMLAK.icon("send")} IndexNow</h3><div class="es-grid">
           <div class="es-cell"><span>Durum</span><b${ix.enabled ? "" : ' class="es-bad"'}>${ix.enabled ? "Açık" : "Kapalı"}</b></div>
           <div class="es-cell"><span>Kuyrukta</span><b>${esc(String(ix.queued == null ? "—" : ix.queued))}</b></div>

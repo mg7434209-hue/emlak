@@ -133,3 +133,13 @@ Amaç: ilan veren herkesin karşılaştığı EİDS hata mesajlarını ve "nası
   1) `build-seo.js` her bot grubuna `Allow: /api/listings · site/status · seller · auctions · auction?` yazar (özel uçlar yasak kalır); tüm `/api/` yanıtları `X-Robots-Tag: noindex` taşır.
   2) `app.js hasServerContent(page)`: sunucu asıl içeriği bastıysa ve veri alınamadıysa sayfa kodu ÇALIŞMAZ (15 sn'lik ikinci denemeden sonra), içerik kalır; `home.js`, `sayfa-ilan.js`,
   `sayfa-magaza.js` aynı kuralı uygular. Yeni ön işlenen sayfa eklersen `SERVER_CONTENT` tablosuna yaz. Test: ui "ilan verisi alınamazsa…", seo "robots.txt".
+
+## Yayında ilanla görünürlük ve telefon hızı (23 Ara 2026; tests/seo-ilan.test.js denetler)
+- **İçerik yolu** `crumbsOf(l)`: Ana Sayfa › İlanlar › İl › İlçe Satılık Tür (› Satılık Marka). İlan sayfası böylece kategori/bölge sayfalarına bağlanır (eskiden hiç bağlantı yoktu); BreadcrumbList aynı diziden
+  üretilir. `sayfa-ilan.js` sunucunun bastığı yolu KORUR (`srvCrumb`). Gövdede ayrıca benzer 6 ilan ve satıcının mağaza bağlantısı basılır.
+- **Araç markası sayfaları** `/satilik-<marka>`, `/<il>-satilik-<marka>` (+ tür): `BRAND_SLUGS` = `data.js brands`. Marka yalnız satılık/kiralık ile ve araç bağlamında sayfa olur; site haritasına yalnız ilanı olan girer.
+- **Kart** `ssrCard()`: ana sayfa, liste, kategori ve mağaza AYNI kartı basar (küçük görsel + alt; ilki `fetchpriority=high`, kalanı lazy). Ana sayfada büyük vitrin fotoğrafı `preload` edilir (seçim `home.js renderShow` ile AYNI).
+- **Site haritası**: kategori, marka ve mağaza adreslerinin `lastmod`u oradaki en yeni ilanın tarihidir.
+- **Mağaza** adı `shopIdentity()`'den gelir (API ile aynı): adını gizleyen üyenin gerçek adı başlıkta ve şemada sızıyordu. İlanı olmayan mağaza noindex.
+- Başlık 60 karakteri aşınca marka eki düşer (fiyat görünsün). Araç kategorilerinin SSS'inde plaka sorusu vardır, taşınmaz numarası değil.
+- ÖLÇÜM (390 px, yavaş 4G + 4× CPU, 15 ilan; önce → sonra): liste LCP 2,2 → 1,1 sn · kategori 2,1 → 1,0 · ana sayfa 3,1 → 2,1 · mağaza kayması 0,20 → 0,04 · İlan Ver kayması 0,24 → 0 · sayfa başına ~80 KB daha az.

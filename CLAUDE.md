@@ -159,7 +159,9 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
   ÇİPLER: kaynak dili `.src-chip` + `.src-resmi|.src-beyan|.src-ai` (köşeli), durum `.state-chip` + `.st-tamam|.st-sizde|.st-sirada|
   .st-durdu` (hap); JS'te `EMLAK.chip("resmi")` / `EMLAK.chip("tamam", "Yayında")` (config.js `EMLAK.CHIPS`: sınıf + simge + sözcük
   tek yerde). Örnekler `stil-rehberi.html`; oradaki statik işaretleme `EMLAK.chip()` çıktısıyla AYNI olmalı (ui testi denetler).
-  YAZI TİPİ: Inter kendi sunucumuzdan (`assets/fonts/`, değişken ağırlık woff2: latin + latin-ext; `@font-face` style.css başında,
+  İLK BOYAMA: `assets/erken.js` (sunucu `sendHtml` stilden önce ekler, repodaki HTML'e yazılmaz) temayı ve `data-uye="yok"`u yazar; beyaz
+  parlamayı ve İlan Ver'de stüdyo → üyelik kapısı kaymasını önler. Türkçe harfler (ĞğİŞş₺) `inter-turkce-wght-normal.woff2`'de (3 KB); 85 KB'lik latin-ext yalnız başka dilin harfi geçerse iner.
+  YAZI TİPİ: Inter kendi sunucumuzdan (`assets/fonts/`, değişken ağırlık woff2: latin + turkce + latin-ext; `@font-face` style.css başında,
   lisans `LICENSE-Inter.txt`). Dış yazı tipi/CDN YOK. `.woff2` bir yıl önbellekte: dosya değişirse ADI da değişmeli.
   KREM, ALTIN VE BRONZ
   YOKTUR, geri ekleme; ana sayfa koyu temayı DA izler (eski "açık kalsın" tercihi kalktı).
@@ -233,7 +235,7 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
 - Buluttaki Claude Code dış sitelere erişemez (egress kısıtı); dış veri gerekiyorsa dosya olarak repoya ekle. Canlı EİDS/SMS'e testte istek ATILMAZ.
 
 ## Çalıştırma & test (commit öncesi)
-- `npm test` = `tests/smoke.js` (sunucuyu geçici veriyle açar) + `tests/eids.test.js` + `tests/identity.test.js` + `tests/arac.test.js`. Birleştirmeden önce yeşil.
+- `npm test` = `tests/smoke.js` (sunucuyu geçici veriyle açar) + `tests/eids.test.js` + `tests/identity.test.js` + `tests/arac.test.js` + `tests/seo-ilan.test.js` (yayında ilanla: bağlantılar, marka sayfaları, görseller). Birleştirmeden önce yeşil.
 - `npm run build` → SEO çıktıları + künye/canonical eşitleme (varlık damgası YAZMAZ, kalanı siler); `npm start` → build + sunucu (http://localhost:3000).
 - `npm test` ayrıca `tests/ihale.test.js`, `tests/seo.test.js`, `tests/kontrast.test.js` (palet rol çiftleri, tarayıcısız), `tests/mail.test.js`
   (e-posta; sahte SMTP 127.0.0.1). Arayüz: `npm run test:ui` (`tests/ui.test.js` + `tests/ui-mail.test.js`, Playwright; yoksa atlanır) — sayfalar açık/koyu ×

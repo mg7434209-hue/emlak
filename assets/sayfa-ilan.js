@@ -122,6 +122,9 @@
     if (!hasServerLd()) document.head.appendChild(ldBc);
 
     const est = AI.estimate(l);
+    // Kategori ve bölge sayfalarına giden içerik yolu sunucuda üretilir (server.js crumbsOf): Google sayfayı çizince de kalsın
+    const crumbEl = root.querySelector(".breadcrumb");
+    const srvCrumb = crumbEl ? crumbEl.innerHTML : "";
     const b = AI.priceBadge(l);
     const desc = l.desc || AI.describe(l);
     const catLabel = l.category === "satilik" ? "Satılık" : "Kiralık";
@@ -194,8 +197,8 @@
         <b>Önizleme:</b> Bu ilan ${l.status === "pending" ? "henüz yayında değil" : "yayında değil"} — şu an yalnızca siz görüyorsunuz, ziyaretçilere görünmez.
       </div></div>` : ""}
       <div class="breadcrumb container">
-        <a href="index.html">Ana Sayfa</a> › <a href="ilanlar.html">İlanlar</a> ›
-        <a href="ilanlar.html?city=${encodeURIComponent(l.city)}">${esc(l.city)}</a> › ${esc(l.title)}
+        ${srvCrumb || `<a href="index.html">Ana Sayfa</a> › <a href="ilanlar.html">İlanlar</a> ›
+        <a href="ilanlar.html?city=${encodeURIComponent(l.city)}">${esc(l.city)}</a><span class="bc-last"> › ${esc(l.title)}</span>`}
       </div>
       <div class="detail-layout container">
         <div class="detail-main">
@@ -270,6 +273,7 @@
           ${facts.length ? `<dl class="key-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
           ${priceDrop ? `<div class="price-drop">↓ Fiyat düştü — eski fiyat <s>${fmt(priceDrop.old)} ₺</s> (%${priceDrop.pct} indirim)</div>` : ""}
           <div class="stat-line" id="statLine">${statHTML()}</div>
+          ${shareOk ? `<button class="btn ghost sm share-top" id="shareTop" type="button">${EMLAK.icon("share")} Paylaş</button>` : ""}
           ${l.featured ? `<span class="chip" style="border-color:var(--accent);color:var(--accent);font-weight:700">${C.featured.label} İlan</span>` : ""}
           ${b ? `<span class="chip" style="border-color:currentColor;color:${b.key === "firsat" ? "var(--deal)" : b.key === "ustu" ? "var(--over)" : "var(--fair)"}">${b.label}${b.pct ? " — piyasadan %" + b.pct + (b.key === "firsat" ? " ucuz" : " pahalı") : ""}</span>` : ""}
           ${est ? `<div class="est-box">
@@ -417,7 +421,11 @@
     });
 
     // Paylaş (WhatsApp · bağlantıyı kopyala · sistem paylaşımı): bağlantılar ?k= kaynak kodu taşır, canonical temiz kalır
-    if (shareOk) EMLAK.share.wire(root, { url: canon.href, title: l.title, summary: shareSummary });
+    if (shareOk) {
+      const so = { url: canon.href, title: l.title, no: l.id, summary: shareSummary, photo: safePhoto((l.photos || [])[0]) };
+      EMLAK.share.wire(root, so);
+      const st = $("#shareTop"); if (st) st.addEventListener("click", () => EMLAK.share.openShare(so));
+    }
     $("#printBtn", root).addEventListener("click", () => window.print());
     // Telefonu göster: numara ilk dokunuşta açılır (toplu numara kazımaya karşı)
     // Yan karttaki düğme ile telefondaki alt çubuğun "Ara" düğmesi AYNI kuralı paylaşır: biri açınca ikisi de açılır.

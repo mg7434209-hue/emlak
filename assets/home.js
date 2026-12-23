@@ -34,7 +34,7 @@
   // big=true (vitrin büyük kartı) tam fotoğrafı, kartlar KÜÇÜK görseli yükler (EMLAK.thumbOf).
   function thumb(l, big) {
     const photo = safePhoto(l && l.photos && l.photos[0]);
-    if (photo) return '<img src="' + (big ? photo : EMLAK.thumbOf(photo)) + '" alt="' + esc(l.title) + '" loading="lazy">';
+    if (photo) return '<img src="' + (big ? photo : EMLAK.thumbOf(photo)) + '" alt="' + esc(l.title) + '" ' + (big ? 'fetchpriority="high"' : 'loading="lazy"') + '>';
     // Yer tutucu: düz lacivert zemin + tür çizgi ikonu (app.js thumbSVG ile aynı)
     const gp = EMLAK.ICONS[EMLAK.kindIcon(l.kind)] || EMLAK.ICONS.tag;
     const seed = String(l.id || "home").split("").reduce((total, c) => total + c.charCodeAt(0), 0);

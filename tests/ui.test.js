@@ -618,7 +618,7 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
       for (const w of [320, 390]) {
         const ctx = await browser.newContext({ viewport: { width: w, height: 844 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage();
         await pg.goto(BASE + "ilan-ver.html", { waitUntil: "load" }); await sleep(400);
-        const r = await pg.evaluate(() => { document.querySelector("#studio").style.display = ""; const b = [...document.querySelectorAll(".st-pick .btn")].map((x) => { const q = x.getBoundingClientRect(), c = getComputedStyle(x); return { t: x.textContent.trim(), f: x.htmlFor, x: q.x, y: q.y, w: q.width, h: q.height, bg: c.backgroundColor, clip: x.scrollWidth > x.clientWidth + 1 }; });
+        const r = await pg.evaluate(() => { document.documentElement.removeAttribute("data-uye"); document.querySelector("#studio").style.display = ""; const b = [...document.querySelectorAll(".st-pick .btn")].map((x) => { const q = x.getBoundingClientRect(), c = getComputedStyle(x); return { t: x.textContent.trim(), f: x.htmlFor, x: q.x, y: q.y, w: q.width, h: q.height, bg: c.backgroundColor, clip: x.scrollWidth > x.clientWidth + 1 }; });
           return { b, drop: getComputedStyle(document.querySelector("#stDrop")).display, over: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
         assert.deepStrictEqual(r.b.map((x) => [x.t, x.f]), [["Fotoğraf Çek", "stCam"], ["Fotoğraf Ekle", "stPhotos"]]);
         const [a, b] = r.b; assert.ok(a.y === b.y && b.x > a.x && Math.abs(a.w - b.w) < 1 && a.h === b.h && a.h >= 44 && a.bg === b.bg && !a.clip && !b.clip, JSON.stringify(r.b));
@@ -723,7 +723,7 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
         assert.deepStrictEqual(r.drift, [], "statik çip işaretlemesi EMLAK.chip() çıktısından sapmış");
         assert.deepStrictEqual(r.bare, [], "simgesiz ya da sözcüksüz çip");
         assert.ok(r.esc, "EMLAK.chip metni kaçırmıyor ya da bilinmeyen türde boş dönmüyor");
-        assert.deepStrictEqual(r.fonts, ["loaded", "loaded"], "Inter dosyaları yüklenmedi: " + r.fonts);
+        assert.deepStrictEqual(r.fonts, ["unloaded", "loaded", "loaded"], "Inter dosyaları yüklenmedi: " + r.fonts);
         assert.ok(r.inter && r.border && r.noindex, JSON.stringify(r));
         assert.deepStrictEqual(pg.__errs, [], theme);
         await ctx.close();
@@ -825,9 +825,15 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
         const g = pg.locator(".share-group"); assert.strictEqual(await g.count(), 1, "paylaş grubu yok");
         const wa = await pg.locator('[data-share="wa"]').getAttribute("href");
         assert.ok(wa.startsWith("https://wa.me/?text=") && decodeURIComponent(wa).includes("https://www.ilanai.info/ilan.html?id=" + shareId + "&k=wa") && decodeURIComponent(wa).includes("Arayüz deneme dairesi"), wa);
+        const ap = Object.fromEntries(await pg.locator(".share-group a[data-share]").evaluateAll((a) => a.map((x) => [x.dataset.share, x.href])));
+        for (const [k, host] of [["fb", "https://www.facebook.com/sharer/"], ["x", "https://x.com/intent/post?"], ["tg", "https://t.me/share/url?"]]) assert.ok(ap[k].startsWith(host) && decodeURIComponent(ap[k]).includes("ilan.html?id=" + shareId + "&k=" + k), k + " " + ap[k]);
+        await pg.click('[data-share="ig"]'); await sleep(400);
+        assert.strictEqual(await pg.evaluate(() => navigator.clipboard.readText()), "https://www.ilanai.info/ilan.html?id=" + shareId + "&k=ig");
+        assert.ok(/Instagram/.test(await pg.locator(".toast").last().innerText())); assert.strictEqual(await pg.evaluate(() => window.__shared.splice(0).length), 1);
+        await pg.click("#shareTop"); assert.strictEqual(await pg.locator("#shareDlg [data-share]").count(), 7); await shot(pg, "paylas-pencere-" + w); await pg.click("#shareDlg [data-sh-close]");
         await pg.click('[data-share="kopya"]'); await sleep(250);
         assert.strictEqual(await pg.evaluate(() => navigator.clipboard.readText()), "https://www.ilanai.info/ilan.html?id=" + shareId + "&k=kopya");
-        assert.ok(/kopyalandı/i.test(await pg.locator(".toast").innerText()));
+        assert.ok(/kopyalandı/i.test(await pg.locator(".toast").last().innerText()));
         await pg.click('[data-share="paylas"]'); await sleep(150);
         const sh = await pg.evaluate(() => window.__shared);
         assert.strictEqual(sh.length, 1); assert.strictEqual(sh[0].url, "https://www.ilanai.info/ilan.html?id=" + shareId + "&k=paylas");
@@ -842,6 +848,34 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
       await pg.goto(BASE + "ilan.html?id=" + shareId, { waitUntil: "load" }); await sleep(700);
       assert.strictEqual(await pg.locator('[data-share="paylas"]').count(), 0); assert.strictEqual(await pg.locator('[data-share="kopya"]').count(), 1);
       await ctx.close();
+    });
+    await t("mesaj cevaplama: e-postadaki bağlantı konuşmayı açar, cevap kutusu telefonda ekranda; üyeye site içinden, üye olmayana WhatsApp'tan; giriş sonrası aynı konuşma", async () => {
+      const alici = await post("api/auth/register", { name: "Alıcı Kişi", email: "alici" + Date.now() + "@ex.com", phone: "05329998877", password: "Sifre12345!", consent: true }, { "X-Forwarded-For": "4.4.4.77" });
+      const H = { "X-User-Token": alici.token }, ip = { "X-Forwarded-For": "4.4.4.78" };
+      assert.ok((await post("api/messages", { id: shareId, message: "Fiyatta pazarlık var mı?" }, Object.assign({}, H, ip))).ok);
+      assert.ok((await post("api/messages", { id: shareId, name: "Misafir Kişi", phone: "0533 444 55 66", message: "Yarın görebilir miyim?" }, ip)).ok);
+      const box = (await (await fetch(BASE + "api/my/messages", { headers: U })).json()).messages;
+      const uye = box.find((m) => m.message.startsWith("Fiyatta")), misafir = box.find((m) => m.message.startsWith("Yarın"));
+      for (const w of [390, 1280]) {
+        const { ctx, pg } = await newCtx({ w, h: 844, user: true });
+        await pg.goto(BASE + "hesap.html#mesajlar-" + uye.mid, { waitUntil: "load" }); await sleep(900);
+        const see = async (s) => { const b = await pg.locator(s).boundingBox(); return !!b && b.y >= 0 && b.y + b.height <= 844; };
+        assert.ok(await see("#convoText") && await see("#convoSend"), w + ": cevap kutusu ekranda değil");
+        assert.strictEqual(await pg.isVisible("#convoList"), w !== 390); assert.deepStrictEqual(await small(pg, "#convoThread .btn"), []);
+        await shot(pg, "mesaj-uye-" + w);
+        await pg.fill("#convoText", "Evet, konuşabiliriz " + w); await pg.click("#convoSend"); await sleep(500);
+        assert.ok((await pg.locator("#convoMsgs .cmsg.me").last().innerText()).startsWith("Evet, konuşabiliriz " + w)); assert.strictEqual(await pg.inputValue("#convoText"), "");
+        await pg.evaluate((h) => { location.hash = h; }, "#mesajlar-" + misafir.mid); await sleep(400);       // sayfa zaten açıkken bağlantıya dokunmak
+        await pg.fill("#convoText", "Saat 14 uygun");
+        assert.strictEqual(await pg.getAttribute("#convoWa", "href"), "https://wa.me/905334445566?text=" + encodeURIComponent("Saat 14 uygun")); assert.strictEqual(await pg.locator("#convoSend").count(), 0);
+        await shot(pg, "mesaj-misafir-" + w);
+        if (w === 390) { await pg.click("#convoBack"); await sleep(150); assert.ok(await pg.isVisible("#convoList") && !(await pg.isVisible("#convoThread"))); assert.ok(/Cevap ver/.test(await pg.locator("#convoList").innerText())); }
+        assert.ok((await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 1); assert.deepStrictEqual(pg.__errs, []); await ctx.close();
+      }
+      const th = (await (await fetch(BASE + "api/my/messages", { headers: H })).json()).sent[0]; assert.strictEqual(th.thread.length, 2); assert.strictEqual(th.buyerRead, false);
+      const { ctx, pg } = await newCtx({ w: 390, h: 844 });      // oturumsuz: giriş bağlantısı konuşmayı taşır
+      await pg.goto(BASE + "hesap.html#mesajlar-" + uye.mid, { waitUntil: "load" }); await sleep(500);
+      assert.strictEqual(await pg.getAttribute("#hesapGate a", "href"), "giris.html?next=hesap.html%23mesajlar-" + uye.mid); await ctx.close();
     });
     await t("paylaş grubu yayında olmayan (önizleme) ilanda çıkmaz", async () => {
       const mk = await post("api/listings", { segment: "emlak", category: "satilik", kind: "daire", kindLabel: "Daire", city: "İzmir", district: "Konak", price: 3100000, m2: 90, rooms: "2+1", title: "Taslak deneme dairesi", desc: "x", photos: [], seller: { name: "T", type: "sahibinden" }, details: { tasinmazNo: "9990002" } }, U);

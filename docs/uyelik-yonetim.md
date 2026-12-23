@@ -127,6 +127,9 @@ Sahibinden mantığı: **ilan vermek üyelik ister** (yönetici oturumu hariç).
   görünce doğrudan ilana gider.
 - FAVORİ FİYAT ALARMI: `favPriceAlert()` (initChrome) favorilerin fiyat
   anlık görüntüsünü `emlakai.favPrices`'ta tutar; düşüş varsa bir kez `.toast`.
+- CEVAP VERME (23 Ara 2026; `sayfa-hesap.js drawThread`): e-postadaki düğme "Mesajı oku ve cevap ver" → `hesap.html#mesajlar-<mid>` o konuşmayı ve cevap kutusunu açar (giriş
+  gerekirse `giris.html?next=` aynı yere döner; açık sayfada `hashchange` çalışır). Telefonda konuşma açıkken liste gizlenir ("← Tüm mesajlar"). Üye olmadan yazana aynı kutudaki
+  metin WhatsApp'ta hazır açılır (`waNo`: yalnız cep) + "Ara". Listede henüz cevaplanmamış mesajda "Cevap ver →" yazar.
 ## SATICI GİZLİLİĞİ (5 Kas 2026)
 Hesabım › Hesap Bilgileri › "İlanlarda nasıl görüneyim?": üye adını gizler (takma ad `alias`), telefonunu gizler,
 e-postasını gösterir, profil fotoğrafı yükler/gösterir. Tercihler `user.privacy` + `user.alias` + `user.avatar`; TEK
@@ -223,8 +226,8 @@ sayfalarında varsayılan sıralamada üstte, `ai.js rank`). Süreler `config.vi
 
 ## BÜYÜME: paylaş, QR kod, ziyaret kaynağı sayacı, günlük özet (19 Ara 2026) — `buyume.js` · `assets/paylas.js` · `assets/qr.js`
 Ne yapmaz: çerez, analitik kimliği, dış betik/yazı tipi, IP/UA saklama, kişi bazlı kimlik, ziyaretçi sayısı iddiası.
-- **PAYLAŞ (ilan.html)**: yayındaki ilanda `.share-group` = WhatsApp (`wa.me/?text=` başlık + adres) · "Bağlantıyı kopyala" · `navigator.share` varsa "Diğer uygulamalar". Önizlemede ve yayında olmayan ilanda ÇIKMAZ.
-  Adresler `?k=wa|kopya|paylas` taşır (`config.sources.codes`). Panoya kopyalama başarısızsa adres bildirimde yazılır (elle kopyalanır).
+- **PAYLAŞ (ilan.html)**: fiyatın altında "Paylaş" düğmesi (`#shareTop`, pencere) + yan kartta `.share-group` = WhatsApp (`wa.me/?text=` başlık + adres) · Facebook · Instagram · X · Telegram (düz bağlantı; üçüncü taraf betiği YOK). Instagram'ın web paylaşım adresi yoktur: telefonda ilan fotoğrafı sistem paylaşımıyla verilir ve bağlantı kopyalanır, bilgisayarda yalnız kopyalanır · "Bağlantıyı kopyala" · `navigator.share` varsa "Diğer uygulamalar". Önizlemede ve yayında olmayan ilanda ÇIKMAZ.
+  Adresler `?k=wa|fb|ig|x|tg|kopya|paylas` taşır (`config.sources.codes`). Panoya kopyalama başarısızsa adres bildirimde yazılır (elle kopyalanır).
 - **Hesabım › İlanlarım**: yalnız YAYINDAKİ ilanda "Paylaş" (aynı grup, pencerede) ve "QR kod" (pencere: QR + ilan no + başlık + adres; "Yazdır" yalnız QR kartını basar — `body.print-qr`; "SVG indir" `data:` adresiyle).
   İlanı yayında olan üyeye "Mağaza bağlantımı kopyala" ve "Mağaza QR kodu". QR adresi `…&k=qr`. QR her temada siyah-beyazdır (okuyucu için şart; tek sabit renk istisnası `style.css` `.qr-box` + `qr.js` SVG).
 - **QR ÜRETİCİ** (`assets/qr.js`, bağımlılıksız, yalnız hesap.html yükler): bayt kipi, hata düzeltme M, sürüm 1–10 (≤ 213 bayt), 8 maske + ceza ile seçim, biçim/sürüm BCH. DOĞRULAMA: bağımsız çözücü zxing-cpp ile 300 rastgele

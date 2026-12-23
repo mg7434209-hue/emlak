@@ -383,7 +383,7 @@ const ip = () => ({ "X-Forwarded-For": "9.8." + Math.floor(++ipN / 250) + "." + 
     assert.ok(/Yeni mesajınız var/.test(msg.subject) && msg.subject.indexOf("Deniz Manzaralı Daire") >= 0, msg.subject);
     assert.ok(msg.headerNames.indexOf("bcc") < 0, "ilan başlığı başlık enjekte etti");
     const all = msg.raw + msg.text + msg.html + msg.subject;
-    assert.ok(msg.text.indexOf(SITE + "/hesap.html#mesajlar") >= 0);
+    assert.ok(/\/hesap\.html#mesajlar-M[A-Z0-9]+/.test(msg.text) && /cevap ver/.test(msg.text), "e-posta doğrudan konuşmayı açmalı");
     ["48151623", "pazarlık", "999 88 77", "9998877", A.email, "05321112233", "Üye alici"].forEach((x) => assert.ok(all.indexOf(x) < 0, "e-postada olmaması gereken bilgi: " + x));
     MID = (await on.call("api/my/messages", {}, S.h)).j.messages.find((m) => m.listingId === L1.id).mid;
   });

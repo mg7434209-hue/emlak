@@ -10,7 +10,7 @@
   // ── Giriş / Üye ol ──────────────────────────────────────────────────────
   function pageGiris() {
     const next = new URLSearchParams(location.search).get("next");
-    const goNext = () => { location.href = /^[a-z-]+\.html$/.test(next || "") ? next : "hesap.html"; };
+    const goNext = () => { location.href = /^[a-z-]+\.html(#[\w-]{1,60})?$/.test(next || "") ? next : "hesap.html"; };
     if (!D.hasServer()) {
       $("#authStatic").style.display = "";
       $("#loginForm").style.display = "none";
