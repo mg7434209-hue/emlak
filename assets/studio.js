@@ -172,6 +172,24 @@
     return out.slice(0, SC.maxNotes || 8);
   }
 
+  // Ada / parsel: tapudaki yazım "739 ada 3 parsel" (sayı ÖNCE), ilanlarda "Ada 739 Parsel 3" ve "ada/parsel 739/3" da geçer.
+  // Yalnız "ada"dan sonraki sayıya bakmak 739 yerine 3 yazıyordu (gerçek ilan, 23 Ara 2026).
+  function adaParsel(text) {
+    const t = text.replace(/\bpafta\s*(?:no)?\s*[:.]?\s*[\w-]+/g, " pafta ");       // pafta numarası ada sanılmasın
+    const LBL = "(?:\\s*(?:no|numarasi))?\\s*[:.]?\\s*", SUF = "\\s*[.']?\\s*(?:nolu|no lu|numarali)?\\s*", SEP = "[\\s,;/ve-]*";
+    const m = (src) => t.match(new RegExp(src));
+    const once = m("(?<![\\w.,])(\\d{1,6})" + SUF + "ada\\b" + SEP + "(\\d{1,6})" + SUF + "parsel\\b");
+    const sonra = m("\\bada" + LBL + "(\\d{1,6})" + SEP + "\\bparsel" + LBL + "(\\d{1,6})(?=\\s*(?:$|[\\n,.;)]))");
+    const pair = (once && sonra ? sonra : once) ||
+      m("\\bada\\s*[/,-]?\\s*parsel" + LBL + "(\\d{1,6})\\s*[/-]\\s*(\\d{1,6})") ||
+      m("(?<![\\w.,])(\\d{1,6})\\s*/\\s*(\\d{1,6})\\s*ada\\s*[/,-]?\\s*parsel\\b") ||
+      m("\\bada" + LBL + "(\\d{1,6})" + SEP + "\\bparsel" + LBL + "(\\d{1,6})") ||
+      m("\\bada" + LBL + "(\\d{1,6})" + SEP + "\\b(\\d{1,6})" + SUF + "parsel\\b");
+    if (pair) return { ada: pair[1], parsel: pair[2] };
+    const tek = (w) => { const x = m("\\b" + w + "\\s*(?:no|numarasi)?\\s*[:.]\\s*(\\d{1,6})") || m("(?<![\\w.,])(\\d{1,6})" + SUF + w + "\\b") || m("\\b" + w + LBL + "(\\d{1,6})\\b"); return x ? x[1] : ""; };
+    return { ada: tek("ada"), parsel: tek("parsel") };
+  }
+
   function analyzeText(text) {
     // Yazıyla/konuşmayla gelen sayılar önce rakama çevrilir:
     // "4 milyon 750 bin" → 4750000, "üç artı bir" → 3+1
@@ -290,11 +308,10 @@
       const site = raw.match(/([A-ZÇĞİÖŞÜ][\wçğıöşüÇĞİÖŞÜ]+(?:\s+[A-ZÇĞİÖŞÜ][\wçğıöşüÇĞİÖŞÜ]+){0,3})\s+(Sitesi|Evleri|Konutları|Rezidans)\b/);
       if (site) { r.details.siteAdi = (site[1] + " " + site[2]).slice(0, 60); if (r.features.indexOf("Site İçi") < 0) r.features.push("Site İçi"); }
 
-      const ada = q.match(/\bada\s*(?:no)?\s*[:]?\s*(\d{1,6})/);
-      const parsel = q.match(/\bparsel\s*(?:no)?\s*[:]?\s*(\d{1,6})/);
       const pafta = q.match(/\bpafta\s*(?:no)?\s*[:]?\s*([a-z0-9-]{1,10})/);
-      if (ada) r.details.adaNo = ada[1];
-      if (parsel) r.details.parselNo = parsel[1];
+      const ap = adaParsel(q);
+      if (ap.ada) r.details.adaNo = ap.ada;
+      if (ap.parsel) r.details.parselNo = ap.parsel;
       if (pafta) r.details.paftaNo = pafta[1].toLocaleUpperCase("tr-TR");
       const kaks = q.match(/(?:kaks|emsal)\s*[:]?\s*(\d[.,]\d{1,2})/);
       if (kaks) r.details.kaks = kaks[1].replace(",", ".");

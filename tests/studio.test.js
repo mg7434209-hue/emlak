@@ -55,6 +55,16 @@ const answer = (o) => Object.assign({ kind: "daire", category: "satilik", city: 
       const r = await post("api/ai/studio", { text, images: [], hints }, h);
       assert.strictEqual(r.s, 502); assert.ok(!r.j.result);
     });
+    await t("ada / parsel: tapu yazımı (sayı önce) dahil her sıra doğru okunur", async () => {
+      const g = { console, Intl }; g.window = g; g.location = { protocol: "http:", search: "", hostname: "x" };
+      g.localStorage = { getItem: () => null, setItem() {} }; g.document = { addEventListener() {} };
+      require("vm").createContext(g);
+      ["config", "data", "ai", "studio"].forEach((x) => require("vm").runInContext(fs.readFileSync(path.join(ROOT, "assets/" + x + ".js"), "utf8"), g));
+      const of = (x) => { const d = g.EMLAK.studio.analyzeText("Karaman Ermenek satılık arsa " + x + " fiyat 500.000 tl").details; return (d.adaNo || "") + "/" + (d.parselNo || ""); };
+      ["739 Ada, 3 Parsel", "739 ada 3 parsel", "Ada 739 Parsel 3", "ada no: 739, parsel no: 3", "739 nolu ada 3 nolu parsel", "739/3 ada parsel", "ada/parsel 739/3", "739. ada 3. parsel",
+        "Pafta 12 Ada 739 Parsel 3", "ada 739, 3 parsel", "739 ada 3 parsel 634 m2", "634 m2, Ada 739 Parsel 3."].forEach((x) => assert.strictEqual(of(x), "739/3", x));
+      assert.strictEqual(of("adada 3 ev"), "/"); assert.strictEqual(of("739 ada"), "739/");
+    });
     await t("KVKK metni kullanılan modelle uyumlu (saklama gerektiren modele geçilirse metin de değişmeli)", async () => {
       const src = fs.readFileSync(path.join(ROOT, "ai-studio.js"), "utf8") + fs.readFileSync(path.join(ROOT, "ai-denetim.js"), "utf8");
       if (/varsayılan olarak saklanmaz/.test(fs.readFileSync(path.join(ROOT, "kvkk.html"), "utf8"))) assert.ok(!/claude-(?:opus-5-6|fable|mythos)/.test(src));
