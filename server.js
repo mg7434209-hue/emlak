@@ -1092,7 +1092,7 @@ async function handleApi(req, res, urlPath) {
   // (hesap var/yok sızdırılmaz); IP ve adres başına hız sınırı. E-posta ayarı yoksa DÜRÜSTÇE "kullanılamıyor" denir.
   if (urlPath === "/api/auth/forgot" && req.method === "POST") {
     if (!rateLimit(req, "forgot", MAILC.forgotPerIpHour || 5, 60 * 60 * 1000)) {
-      return sendJson(res, 429, { error: "Çok fazla deneme. Daha sonra tekrar deneyin." });
+      return sendJson(res, 429, { error: "Kısa sürede çok fazla istek gönderildi. Hesabınız varsa bağlantı e-postanıza gelmiş olabilir: gelen kutunuza ve istenmeyen klasörüne bakın, birden çok varsa EN SON geleni kullanın. Gelmediyse bir saat sonra yeniden deneyin." });
     }
     const b = await readBody(req, 2048);
     const email = normEmail(b.email);
@@ -1107,7 +1107,7 @@ async function handleApi(req, res, urlPath) {
         if (u && addrLimit("forgot", email, MAILC.forgotPerAddressHour || 3, 60 * 60 * 1000)) sendResetMail(u);
       } catch (e) { console.error("Şifre sıfırlama isteği işlenemedi."); }
     });
-    return sendJson(res, 200, { ok: true, message: "Bu e-posta adresiyle kayıtlı bir hesap varsa şifre sıfırlama bağlantısı e-postayla gönderilir. Bağlantı " + RESET_MIN + " dakika geçerlidir. Birkaç dakika içinde gelmezse istenmeyen klasörünüze bakın ya da yeniden deneyin." });
+    return sendJson(res, 200, { ok: true, message: "Bu e-posta adresiyle kayıtlı bir hesap varsa şifre sıfırlama bağlantısı e-postayla gönderilir. Bağlantı " + RESET_MIN + " dakika geçerlidir; birden çok istek gönderirseniz yalnız EN SON gelen bağlantı çalışır. Birkaç dakika içinde gelmezse istenmeyen klasörünüze bakın." });
   }
 
   // POST /api/auth/reset {token, password} — bağlantıdaki tek kullanımlık jetonla yeni şifre (kayıtla aynı şifre kuralı)

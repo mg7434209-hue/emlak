@@ -168,6 +168,7 @@ Yalnız bu ÜÇ hizmet iletisi gönderilir; pazarlama/duyuru iletisi YOK. Test: 
   "kullanılamıyor, `config.company.email` adresine yazın". Jeton 32 rastgele bayt; YALNIZ HMAC-SHA256 özeti + son geçerlilik saklanır
   (`user.reset = {h, exp}`), tek kullanım, yeni istek / başarılı şifre değişimi geçersiz kılar, süresi dolanlar saatlik işte silinir.
   Bağlantı `sifre-sifirla.html#t=…`: jeton adresin PARÇA kısmındadır (sunucu günlüğüne/Referer'a düşmez); `assets/sayfa-sifre.js`
+  (Başarılı istekten sonra düğme `mail.forgotWaitSec` (60) sn geri sayımla kapalı kalır: üst üste basan üye hem eski bağlantıyı düşürüyor hem sınıra takılıyordu, 23 Ara 2026.)
   okur, adresten siler, `POST /api/auth/reset {token, password}` (kayıtla aynı kural: en az 8 karakter). Sayfa noindex, robots'ta yasak.
 - YENİ MESAJ BİLDİRİMİ: `/api/messages` (ilan sahibine) ve `/api/my/reply` (karşı tarafa, üyeyse). E-postada yalnız ilan başlığı +
   `hesap.html#mesajlar`; ileti METNİ, gönderenin telefonu/e-postası YAZILMAZ. Alıcı okumadıkça konuşma başına 30 dk'da en çok bir

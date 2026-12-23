@@ -1227,6 +1227,7 @@ EMLAK.config = {
   mail: {
     resetMinutes: 30,          // şifre sıfırlama bağlantısının geçerlilik süresi (tek kullanım)
     forgotPerIpHour: 5,        // "şifremi unuttum" isteği: IP başına saatlik sınır
+    forgotWaitSec: 60,         // başarılı istekten sonra düğme bu kadar saniye kapalı kalır
     forgotPerAddressHour: 3,   // aynı adrese saatte en çok bu kadar bağlantı
     messageGapMinutes: 30,     // yeni mesaj bildirimi: alıcı okumadıkça konuşma başına en çok bir e-posta / bu süre
     messageMaxPerHour: 20,     // bir üyeye saatte gönderilecek en çok yeni mesaj bildirimi (tüm konuşmalar toplamı)

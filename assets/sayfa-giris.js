@@ -47,13 +47,19 @@
       const say = (text, bad) => { out.hidden = false; out.innerHTML = bad ? `<span style="color:var(--over)">${esc(text)}</span>` : esc(text); };
       const email = $("#fEmail").value.trim();
       if (!email) { say("E-posta adresinizi girin.", true); return; }
-      btn.disabled = true;
+      btn.disabled = true; btn.textContent = "Gönderiliyor…";
+      let wait = 0;
       try {
         const r = await A.forgot(email);
-        if (r && r.ok) say(r.message || "İsteğiniz alındı.");
+        if (r && r.ok) { say(r.message || "İsteğiniz alındı."); wait = (EMLAK.config.mail || {}).forgotWaitSec || 60; }
         else say((r && r.error) || "İşlem tamamlanamadı.", true);
       } catch (e) { say("Sunucuya ulaşılamadı, lütfen tekrar deneyin.", true); }
-      btn.disabled = false;
+      // Art arda basılmasın: her yeni istek önceki bağlantıyı geçersiz kılar
+      const tick = () => {
+        if (wait > 0) { btn.textContent = `Yeniden gönder (${wait--} sn)`; setTimeout(tick, 1000); return; }
+        btn.disabled = false; btn.textContent = "Sıfırlama bağlantısı gönder";
+      };
+      tick();
     });
     $("#fEmail").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#forgotSubmit").click(); });
     if (location.hash === "#sifremi-unuttum") selectTab("forgot");

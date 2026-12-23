@@ -92,6 +92,7 @@ function boot(env) {
       await pg.waitForFunction(() => !document.querySelector("#forgotOut").hidden);
       const txt = await pg.textContent("#forgotOut");
       assert.ok(/kayıtlı bir hesap varsa/.test(txt) && /30 dakika/.test(txt), txt);
+      assert.ok(await pg.isDisabled("#forgotSubmit") && /Yeniden gönder \(\d+ sn\)/.test(await pg.textContent("#forgotSubmit")), "gönderimden sonra düğme kapalı kalmalı");
       assert.ok(await smtp.waitFor(1), "e-posta gelmedi");
       const m = /sifre-sifirla\.html#t=([A-Za-z0-9_-]{40,64})/.exec(smtp.messages[0].text);
       assert.ok(m, "bağlantı yok"); token = m[1];
