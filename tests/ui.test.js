@@ -430,6 +430,34 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
       await two.ctx.close();
     });
 
+    await t("FİLİGRAN: yüklenen fotoğrafın ve küçük görselinin ortasında silik yazı var, köşeler değişmez; kural metni bunu söyler", async () => {
+      const { ctx, pg } = await newCtx({ user: true });
+      await pg.goto(BASE + "hesap.html", { waitUntil: "load" }); await sleep(500);
+      const r = await pg.evaluate(async () => {
+        const W = EMLAK.config.upload.watermark;
+        const mk = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); g.fillStyle = "rgb(90,110,130)"; g.fillRect(0, 0, w, h); return c; };
+        const load = (u) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = u; });
+        // Ortadaki bant boyunca en çok değişen piksel (yazı) ve köşe pikseli, düz gri zemine göre
+        const diff = async (u) => { const im = await load(u); const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; const g = c.getContext("2d"); g.drawImage(im, 0, 0);
+          const row = g.getImageData(0, Math.floor(im.height / 2), im.width, 1).data; let mx = 0; for (let i = 0; i < row.length; i += 4) mx = Math.max(mx, Math.abs(row[i] - 90) + Math.abs(row[i + 1] - 110) + Math.abs(row[i + 2] - 130));
+          const k = g.getImageData(5, 5, 1, 1).data; return { mid: mx, corner: Math.abs(k[0] - 90) + Math.abs(k[1] - 110) + Math.abs(k[2] - 130) }; };
+        const blob = await new Promise((ok) => mk(1600, 1200).toBlob(ok, "image/png"));
+        const photos = []; await EMLAK.app.addPhotoFiles([new File([blob], "filigran.png", { type: "image/png" })], photos);
+        const th = EMLAK.data.thumbs.of(photos)[0];
+        const bare = mk(400, 300); const stamped = mk(400, 300); EMLAK.app.stampPhoto(stamped);
+        return { W, n: photos.length, full: await diff(photos[0]), thumb: th ? await diff(th) : null, unit: await diff(stamped.toDataURL("image/png")), bare: await diff(bare.toDataURL("image/png")), rule: EMLAK.app.photoRuleText(0) };
+      });
+      await ctx.close();
+      assert.ok(r.W && r.W.enabled && r.W.text, "config.upload.watermark");
+      assert.strictEqual(r.n, 1, "fotoğraf eklendi");
+      assert.ok(r.bare.mid < 3, "filigransız düz tuval");
+      assert.ok(r.unit.mid >= 20 && r.unit.corner < 3, "stampPhoto ortaya yazar, köşeye dokunmaz: " + JSON.stringify(r.unit));
+      assert.ok(r.full.mid >= 20 && r.full.corner < 12, "yüklenen fotoğrafta filigran: " + JSON.stringify(r.full));
+      assert.ok(r.thumb && r.thumb.mid >= 15 && r.thumb.corner < 12, "küçük görselde filigran: " + JSON.stringify(r.thumb));
+      assert.ok(r.unit.mid < 200, "silik (tam opak değil): " + r.unit.mid);
+      assert.ok(r.rule.includes(r.W.text), "kural metni filigranı söyler");
+    });
+
     await t("KÜÇÜK GÖRSEL (gerçek tarayıcı): yükleme anında üretilir; listede/Hesabım'da .t. adresi yüklenir, tam fotoğraf istenmez; detay galerisi tam fotoğrafı kullanır; Hesabım işletme kotasını (300 MB) yazar", async () => {
       const { ctx, pg } = await newCtx({ user: true });
       await pg.goto(BASE + "hesap.html", { waitUntil: "load" }); await sleep(700);

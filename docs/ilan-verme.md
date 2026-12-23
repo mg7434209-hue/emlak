@@ -58,6 +58,10 @@ maxWidth, quality, targetKB, minQuality, preferWebp, maxStoredKB, `quota`);
   (`persistPhotos` reddeder). ESKİ fotoğrafların küçüğü yoktur: `/u/<ad>.t.<ux>` yoksa sunucu özgün fotoğrafı verir (kırık görsel olmaz).
   Detay galerisinin ana görseli, OG görseli, site haritası, JSON-LD ve bot gövdesi TAM fotoğrafı kullanır; detaydaki şerit önizlemeleri küçük görseldir.
   Yeni kart/liste türü eklersen `thumbHTML(l)` ya da `EMLAK.thumbOf` kullan; tam boy yalnız tek büyük görselde.
+- FİLİGRAN (23 Ara 2026, işletme kararı): yeni yüklenen her fotoğrafın ve küçük görselinin ORTASINA çok silik "ilanai.info" yazısı basılır
+  (`app.js stampPhoto`, ayarlar `config.upload.watermark`: metin, boy, saydamlık, renk). Tek nokta `resizePhoto`/`makeThumb`: tüm yeni fotoğraflar
+  oradan geçer. Eski fotoğraflar DEĞİŞMEZ (sunucuda görsel işleme yok). AI analizine giden kopya (`studio.js thumbForAi`) filigransızdır.
+  Renk fotoğrafa yakıldığı için temadan bağımsızdır (QR istisnası gibi). Kural metni (`photoRuleText`) üyeye bunu söyler. Test: ui "FİLİGRAN".
 - KOTA ÜÇ KATMANDIR (`config.upload.quota`, hepsi SUNUCUDA zorlanır —
   istemci yalnızca erken uyarır): fotoğraf başına `maxStoredKB`, ilan başına
   `perListingMB`, üye başına (HESAP TÜRÜNE GÖRE: `perUserMB` bireysel 40 MB, `perUserMBByType` emlak_isletmesi/galeri 300 MB), site toplamı `totalGB` (4; Volume 5 GB).

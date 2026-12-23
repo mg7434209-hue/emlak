@@ -1324,6 +1324,19 @@ EMLAK.config = {
     // KÜÇÜK GÖRSEL (kart/liste): tarayıcı yükleme anında ikinci, küçük bir kopya üretir; sunucu `u/<ad>.<uzantı>` yanına
     // `u/<ad>.t.<uzantı>` olarak yazar (yol fotoğraf yolundan TÜRETİLİR, ilan verisi değişmez). Eski fotoğrafların küçüğü
     // yoktur: sunucu o adreste özgün fotoğrafı verir. Detay galerisi, OG görseli, site haritası ve JSON-LD TAM fotoğrafı kullanır.
+    // FİLİGRAN (23 Ara 2026, işletme kararı): yeni yüklenen her fotoğrafa ve küçük görseline tarayıcıda küçültme sırasında
+    // ortaya çok silik yazı basılır (app.js stampPhoto). Eski fotoğraflar değişmez. Renkler fotoğrafa YAKILIR, temaya bağlı
+    // değildir (QR kodu gibi istisna): beyaz yazı + ince koyu kontur açık ve koyu zeminde aynı silik okunur.
+    // AI analizine giden kopya filigransızdır (studio.js thumbForAi özgün dosyadan üretir).
+    watermark: {
+      enabled: true,
+      text: "ilanai.info",
+      sizePct: 6,           // yazı yüksekliği: fotoğrafın kısa kenarının %'si
+      maxWidthPct: 60,      // yazı genişliği fotoğraf genişliğinin bu %'sini aşmaz (gerekirse küçülür)
+      opacity: 0.18,        // 0–1; çok silik
+      fill: "rgba(255,255,255,1)",
+      stroke: "rgba(0,0,0,0.55)",
+    },
     thumb: {
       width: 480,           // küçük görselin en fazla genişliği (px)
       targetKB: 35,         // hedef boyut

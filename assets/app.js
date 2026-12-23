@@ -640,7 +640,8 @@
   const photoAccept = () => UP_TYPES.join(",");
   const photoRuleText = (n) =>
     `${n} / ${UP_MAX} fotoğraf · ${UP_LABEL} · dosya başına en fazla ${UP_MAX_MB} MB` +
-    ` · fotoğraflar otomatik küçültülür (yaklaşık ${UPC.targetKB || 320} KB)`;
+    ` · fotoğraflar otomatik küçültülür (yaklaşık ${UPC.targetKB || 320} KB)` +
+    (UPC.watermark && UPC.watermark.enabled !== false && UPC.watermark.text ? ` · ortasına silik “${UPC.watermark.text}” yazısı eklenir` : "");
 
   // Dosyayı çözer. DİKKAT: `URL.createObjectURL` KULLANILMAZ — sunucunun
   // CSP başlığı `img-src 'self' data:` olduğu için blob: adresleri engellenir
@@ -678,6 +679,30 @@
   }
   const dataUrlKB = (u) => Math.round((u.length - (u.indexOf(",") + 1)) * 0.75 / 1024);
 
+  // FİLİGRAN: tuvalin ortasına çok silik "ilanai.info" (config.upload.watermark). Yalnız küçültülmüş çıktıya basılır;
+  // kaynak görsel ve AI analizine giden kopya değişmez. Hata olursa fotoğraf filigransız devam eder (yükleme düşmez).
+  function stampPhoto(cv) {
+    const W = UPC.watermark;
+    if (!W || W.enabled === false || !W.text || !cv || !cv.width) return false;
+    try {
+      const x = cv.getContext("2d");
+      let size = Math.max(10, Math.round(Math.min(cv.width, cv.height) * (W.sizePct || 6) / 100));
+      const font = (n) => `600 ${n}px Inter, Arial, sans-serif`;
+      x.save();
+      x.font = font(size);
+      const lim = cv.width * (W.maxWidthPct || 60) / 100, tw = x.measureText(W.text).width;
+      if (tw > lim) { size = Math.max(8, Math.floor(size * lim / tw)); x.font = font(size); }
+      x.globalAlpha = W.opacity == null ? 0.18 : W.opacity;
+      x.textAlign = "center"; x.textBaseline = "middle"; x.lineJoin = "round";
+      x.lineWidth = Math.max(1, size * 0.06);
+      x.strokeStyle = W.stroke; x.fillStyle = W.fill;
+      x.strokeText(W.text, cv.width / 2, cv.height / 2);
+      x.fillText(W.text, cv.width / 2, cv.height / 2);
+      x.restore();
+      return true;
+    } catch (e) { return false; }
+  }
+
   // Küçük görsel (kart/liste): aynı tuvalden, config.upload.thumb ölçüsünde, fotoğrafla AYNI biçimde (sunucu uzantıyı eşler).
   function makeThumb(src, mime) {
     const T = UPC.thumb || {};
@@ -686,6 +711,7 @@
       const cv = document.createElement("canvas");
       cv.width = Math.max(1, Math.round(w)); cv.height = Math.max(1, Math.round(src.height * (cv.width / src.width)));
       cv.getContext("2d").drawImage(src, 0, 0, cv.width, cv.height);
+      stampPhoto(cv);
       let q = T.quality || 0.78, out = cv.toDataURL(mime, q);
       while (dataUrlKB(out) > (T.targetKB || 35) && q > (T.minQuality || 0.4)) { q = Math.max(T.minQuality || 0.4, q - 0.1); out = cv.toDataURL(mime, q); }
       return out.indexOf("data:" + mime) === 0 && dataUrlKB(out) <= (T.maxStoredKB || 120) ? out : null;
@@ -711,6 +737,7 @@
         cv.width = Math.max(1, Math.round(src.width * scale));
         cv.height = Math.max(1, Math.round(src.height * scale));
         cv.getContext("2d").drawImage(src, 0, 0, cv.width, cv.height);
+        stampPhoto(cv);
         let q = UPC.quality || 0.82;
         out = cv.toDataURL(mime, q);
         while (dataUrlKB(out) > targetKB && q > minQ) {
@@ -1378,7 +1405,7 @@
     recentIds, pushRecent, bumpViews, safePhoto, thumbHTML, esc, UI, safeJson, userPost, EIDS_BADGE_TEXT, fmtDay,
     eidsStateInfo, eidsStateHTML, eidsStart, siteStatus, listingState, stateChipHTML, journeySteps, journeyHTML, journeySummary,
     createOtp, ownerNoteText, openOwnerNote, openVitrin, ilanDraft, normPhone, LAND, floorPosOf, renderKindFields, collectKindFields,
-    fillKindSelect, UPC, UP_MAX, UP_TYPES, UP_LABEL, UP_MAX_MB, photoAccept, photoRuleText, addPhotoFiles,
+    fillKindSelect, UPC, UP_MAX, UP_TYPES, UP_LABEL, UP_MAX_MB, photoAccept, photoRuleText, addPhotoFiles, stampPhoto,
     openConfirmModal, openListingEditor, renderCards, jsonLdStr, hasServerLd, setMetaProp, observeReveals, sparkline,
     fillCitySelect, fillDistrictSelect, sourceOfTab,
     pages: {},
