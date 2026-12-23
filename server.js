@@ -3063,6 +3063,7 @@ const server = http.createServer((req, res) => {
     }
 
     let urlPath = decodeURIComponent(req.url.split("?")[0]);
+    if (urlPath.startsWith("/api/")) res.setHeader("X-Robots-Tag", "noindex"); // robots.txt'te açık veri uçları dizine girmesin
     req.__query = new URLSearchParams(req.url.split("?")[1] || "");
     req.__path = urlPath;
 

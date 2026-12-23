@@ -5,7 +5,7 @@
  */
 (function () {
   "use strict";
-  const { C, D, AI, $, fmt, esc, renderCards } = EMLAK.app;
+  const { C, D, AI, $, fmt, esc, renderCards, hasServerContent } = EMLAK.app;
 
   // ── Mağaza (satıcı profili) ─────────────────────────────────────────────
   async function pageMagaza() {
@@ -19,6 +19,7 @@
     }
     let j = null;
     try { j = await (await fetch("api/seller?u=" + encodeURIComponent(uid))).json(); } catch (e) { /* yok */ }
+    if (!j && hasServerContent("magaza")) return; // istek ulaşmadı: sunucunun bastığı mağaza kalsın
     if (!j || !j.seller) {
       document.title = "Mağaza bulunamadı — " + C.brand.name;
       $("#shopName").textContent = "Mağaza bulunamadı";

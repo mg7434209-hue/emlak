@@ -1178,6 +1178,9 @@
   // kırılması yaşanmaz (savunma derinliği).
   const jsonLdStr = (obj) => JSON.stringify(obj).replace(/</g, "\\u003c").replace(/[\u2028\u2029]/g, (m) => (m === "\u2028" ? "\\u2028" : "\\u2029"));
   // Sunucu ön işlemede JSON-LD basıldıysa (data-sld) istemci aynısını eklemez
+  // Sayfanın asıl içeriğini (ilan, liste, mağaza, ana sayfa akışı) sunucu bastı mı?
+  const SERVER_CONTENT = { index: "#homeFeed a[href*='ilan.html?id=']", ilanlar: "#grid a[href*='ilan.html?id=']", ilan: "#detailRoot .detail-title", magaza: "#shopGrid .card" };
+  const hasServerContent = (page) => !!(SERVER_CONTENT[page] && hasServerLd() && document.querySelector(SERVER_CONTENT[page]));
   const hasServerLd = () => !!document.querySelector('script[type="application/ld+json"][data-sld]');
   function addJsonLd(obj) {
     const s = document.createElement("script");
@@ -1406,7 +1409,7 @@
     eidsStateInfo, eidsStateHTML, eidsStart, siteStatus, listingState, stateChipHTML, journeySteps, journeyHTML, journeySummary,
     createOtp, ownerNoteText, openOwnerNote, openVitrin, ilanDraft, normPhone, LAND, floorPosOf, renderKindFields, collectKindFields,
     fillKindSelect, UPC, UP_MAX, UP_TYPES, UP_LABEL, UP_MAX_MB, photoAccept, photoRuleText, addPhotoFiles, stampPhoto,
-    openConfirmModal, openListingEditor, renderCards, jsonLdStr, hasServerLd, setMetaProp, observeReveals, sparkline,
+    openConfirmModal, openListingEditor, renderCards, jsonLdStr, hasServerLd, hasServerContent, setMetaProp, observeReveals, sparkline,
     fillCitySelect, fillDistrictSelect, sourceOfTab,
     pages: {},
   };
@@ -1419,6 +1422,12 @@
     if (D.hasServer() && A.token()) await A.refresh();
     initChrome();
     const page = document.body.dataset.page;
+    // SUNUCUNUN BASTIĞI İÇERİK SİLİNMEZ (23 Ara 2026): ilan verisi alınamadıysa (Google robots.txt yüzünden /api/'ye gidemiyordu;
+    // yavaş telefon bağlantısı) sayfa kodu "İlan bulunamadı" basıp noindex ekliyordu. Uzun süreyle bir kez daha dene, olmazsa içerik kalsın.
+    if (!D.hasServer() && hasServerContent(page)) {
+      await D.init(15000);
+      if (!D.hasServer()) { observeReveals(); return; }
+    }
     initLaunchBar();
     const routes = EMLAK.app.pages; // sayfa dosyaları (assets/sayfa-*.js) yüklenirken kendini buraya kaydeder
     if (routes[page]) routes[page]();

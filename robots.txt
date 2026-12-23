@@ -10,6 +10,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 # AI arama/asistan tarayıcıları açıkça hoş karşılanır (AEO) — bu botlar
 # yanıtlarında kaynak gösterir; engellenirse siteden alıntı yapılamaz.
@@ -22,6 +27,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: OAI-SearchBot
 Allow: /
@@ -32,6 +42,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: ChatGPT-User
 Allow: /
@@ -42,6 +57,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: ClaudeBot
 Allow: /
@@ -52,6 +72,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: Claude-User
 Allow: /
@@ -62,6 +87,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: Claude-SearchBot
 Allow: /
@@ -72,6 +102,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: anthropic-ai
 Allow: /
@@ -82,6 +117,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: PerplexityBot
 Allow: /
@@ -92,6 +132,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: Perplexity-User
 Allow: /
@@ -102,6 +147,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: Google-Extended
 Allow: /
@@ -112,6 +162,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: Applebot
 Allow: /
@@ -122,6 +177,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: Applebot-Extended
 Allow: /
@@ -132,6 +192,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: Bingbot
 Allow: /
@@ -142,6 +207,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: msnbot
 Allow: /
@@ -152,6 +222,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: DuckAssistBot
 Allow: /
@@ -162,6 +237,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: meta-externalagent
 Allow: /
@@ -172,6 +252,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: FacebookBot
 Allow: /
@@ -182,6 +267,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: Amazonbot
 Allow: /
@@ -192,6 +282,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: MistralAI-User
 Allow: /
@@ -202,6 +297,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: cohere-ai
 Allow: /
@@ -212,6 +312,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: YouBot
 Allow: /
@@ -222,6 +327,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: CCBot
 Allow: /
@@ -232,6 +342,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 User-agent: Bytespider
 Allow: /
@@ -242,6 +357,11 @@ Disallow: /eposta-iptal
 Disallow: /stil-rehberi.html
 Disallow: /eids/
 Disallow: /api/
+Allow: /api/listings
+Allow: /api/site/status
+Allow: /api/seller
+Allow: /api/auctions
+Allow: /api/auction?
 
 # Yapay zekâ için hazırlanmış özetler ve makine okunur ilan akışı
 # LLM özeti: https://www.ilanai.info/llms.txt

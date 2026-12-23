@@ -232,6 +232,11 @@
       return;
     }
     try { await D.init(); } catch (e) {}
+    // Veri alınamadıysa sunucunun bastığı akış silinmez (app.js hasServerContent ile aynı kural)
+    if (typeof D.hasServer === "function" && !D.hasServer() && document.querySelector("#homeFeed a[href*='ilan.html?id=']")) {
+      try { await D.init(15000); } catch (e) {}
+      if (!D.hasServer()) return;
+    }
     const all = typeof D.all === "function" ? D.all() : [];
     renderAll(all);
     renderShow(all);

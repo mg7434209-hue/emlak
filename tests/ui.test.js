@@ -430,6 +430,33 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
       await two.ctx.close();
     });
 
+    await t("ilan verisi alınamazsa (Google: robots.txt, yavaş hat) sunucunun bastığı içerik silinmez, noindex eklenmez; sonradan gelirse sayfa tamamlanır", async () => {
+      const list = (await (await fetch(BASE + "api/listings")).json()).listings; assert.ok(list.length, "yayında ilan yok");
+      const l = list[0];
+      const paths = ["", "ilanlar.html", "ilan.html?id=" + l.id].concat(l.ownerId ? ["magaza.html?u=" + l.ownerId] : []);
+      const look = (pg) => pg.evaluate(() => ({ robots: Array.from(document.querySelectorAll('meta[name="robots"]')).map((m) => m.content).join("|"), title: document.title,
+        text: document.querySelector("main") ? document.querySelector("main").innerText : document.body.innerText, h1: (document.querySelector("h1") || {}).innerText }));
+      const { ctx, pg } = await newCtx({});
+      await pg.route("**/api/**", (r) => r.abort());
+      for (const p of paths) {
+        await pg.goto(BASE + p, { waitUntil: "load" }); await sleep(900);
+        const v = await look(pg);
+        assert.ok(!/noindex/.test(v.robots), p + " noindex: " + v.robots);
+        assert.ok(v.text.toLocaleLowerCase("tr").includes(l.title.toLocaleLowerCase("tr")), (p || "index") + ": ilan başlığı silindi — " + v.text.slice(0, 200));
+        assert.ok(!/bulunamadı/i.test(v.text + v.title), p + " 'bulunamadı' yazıyor");
+      }
+      // olmayan ilan: sunucunun noindex'i durur, "bulunamadı" denir
+      await pg.goto(BASE + "ilan.html?id=EAYOKYOK1", { waitUntil: "load" }); await sleep(900);
+      const no = await look(pg); assert.ok(/noindex/.test(no.robots) && /bulunamadı/i.test(no.text));
+      // ilk istek düşer, ikincisi gelir: sayfa kendiliğinden tamamlanır
+      await pg.unroute("**/api/**"); let n = 0;
+      await pg.route("**/api/listings", (r) => (n++ === 0 ? r.abort() : r.continue()));
+      await pg.goto(BASE + "ilan.html?id=" + l.id, { waitUntil: "load" }); await sleep(1200);
+      assert.ok(n >= 2 && await pg.evaluate(() => !!document.querySelector("#msgCard, .side-card, .actbar")), "ikinci denemede sayfa tamamlanmadı (" + n + ")");
+      assert.deepStrictEqual(pg.__errs, []);
+      await ctx.close();
+    });
+
     await t("FİLİGRAN: yüklenen fotoğrafın ve küçük görselinin ortasında silik yazı var, köşeler değişmez; kural metni bunu söyler", async () => {
       const { ctx, pg } = await newCtx({ user: true });
       await pg.goto(BASE + "hesap.html", { waitUntil: "load" }); await sleep(500);

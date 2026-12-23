@@ -7,7 +7,7 @@
   "use strict";
   const {
     C, D, AI, A, $, $$, fmt, priceSuffix, fmtPrice, MD, favs, toggleFav, adminToken, pushRecent, bumpViews, safePhoto,
-    thumbHTML, esc, UI, EIDS_BADGE_TEXT, LAND, renderCards, jsonLdStr, hasServerLd, setMetaProp, observeReveals,
+    thumbHTML, esc, UI, EIDS_BADGE_TEXT, LAND, renderCards, jsonLdStr, hasServerLd, hasServerContent, setMetaProp, observeReveals,
     sparkline
   } = EMLAK.app;
 
@@ -46,6 +46,8 @@
       const p = await D.previewListing(id, adminToken());
       if (p) { l = p; preview = true; }
     }
+    // Sunucu ilanı bastıysa ilan YAYINDADIR: liste gecikmiş/eksik olsa da içerik silinmez, noindex eklenmez
+    if (!l && hasServerContent("ilan")) return;
     if (!l) {
       const nx = document.createElement("meta");
       nx.name = "robots"; nx.content = "noindex";

@@ -198,11 +198,11 @@
   // Sunucu varsa ilanlar oradan gelir (HERKESE görünür, admin onaylı akış).
   // Statik yayında (GitHub Pages) fetch başarısız olur → REAL + localStorage.
   let remote = null; // sunucudan gelen aktif ilan listesi (null = sunucu yok)
-  async function init() {
+  async function init(waitMs) {
     if (typeof fetch !== "function") return;
     try {
       const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 2500);
+      const t = setTimeout(() => ctrl.abort(), waitMs || 2500);
       const r = await fetch("api/listings", { signal: ctrl.signal });
       clearTimeout(t);
       if (r.ok) {

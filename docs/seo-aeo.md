@@ -128,3 +128,8 @@ Amaç: ilan veren herkesin karşılaştığı EİDS hata mesajlarını ve "nası
   (içerik Google'ın verdiği tek satır, BİREBİR). SİLME, DEĞİŞTİRME: doğrulama sürekli denetlenir, dosya kalkarsa sahiplik düşer. Test (smoke) içeriği
   sunucu yanıtıyla karşılaştırır; seo.test sayfa kontrollerinden `google<hex>.html` dosyalarını hariç tutar. Site haritasına GİRMEZ.
   Ayrıca aynı mülkün HTML etiketi değeri `config.seo.verification.google`'dadır (iki yöntem birlikte durur; biri bozulursa öteki doğrular). Smoke testi ana sayfada TEK etiket arar.
+- GOOGLE SAYFAYI ÇİZERKEN İLANI "BULUNAMADI" SANIYORDU (23 Ara 2026, Search Console canlı testi: 2 ilanda "noindex etiketi"): `robots.txt` `/api/`'yi yasakladığı için
+  Google `/api/listings`'i alamıyor, `sayfa-ilan.js` sunucunun bastığı ilanı silip noindex ekliyordu. İki katmanlı çözüm, İKİSİNİ DE KORU:
+  1) `build-seo.js` her bot grubuna `Allow: /api/listings · site/status · seller · auctions · auction?` yazar (özel uçlar yasak kalır); tüm `/api/` yanıtları `X-Robots-Tag: noindex` taşır.
+  2) `app.js hasServerContent(page)`: sunucu asıl içeriği bastıysa ve veri alınamadıysa sayfa kodu ÇALIŞMAZ (15 sn'lik ikinci denemeden sonra), içerik kalır; `home.js`, `sayfa-ilan.js`,
+  `sayfa-magaza.js` aynı kuralı uygular. Yeni ön işlenen sayfa eklersen `SERVER_CONTENT` tablosuna yaz. Test: ui "ilan verisi alınamazsa…", seo "robots.txt".

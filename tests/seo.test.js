@@ -51,8 +51,13 @@ const robotsMeta = (html) => { const m = html.match(/<meta name="robots" content
       for (const p of ["/admin.html", "/hesap.html", "/sifre-sifirla.html", "/eposta-iptal", "/stil-rehberi.html", "/eids/", "/api/"]) {
         assert.ok(g.includes("Disallow: " + p), g.split("\n")[0] + " grubunda " + p + " yasağı yok");
       }
+      // sayfaların çizerken okuduğu veri açık olmalı (yasakken Google ilanı "bulunamadı" görüp noindex saydı); özel uçlar kapalı kalır
+      for (const p of ["/api/listings", "/api/site/status", "/api/seller"]) assert.ok(g.includes("Allow: " + p + "\n"), g.split("\n")[0] + " grubunda " + p + " açık değil");
+      assert.ok(!/Allow: \/api\/(my|admin|auth|eids|listing\b(?!s))/.test(g), "özel uç açık");
     }
     assert.ok(/^Sitemap: https:\/\/www\.ilanai\.info\/sitemap\.xml$/m.test(r.text));
+    const api = await get("/api/listings");
+    assert.strictEqual(api.s, 200); assert.strictEqual(api.h.get("x-robots-tag"), "noindex");
   });
 
   await t("ana sayfa, rehber, ilan listesi dizine açık", async () => {
