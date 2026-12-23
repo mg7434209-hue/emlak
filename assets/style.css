@@ -620,7 +620,7 @@ button.chip { cursor: pointer; font: inherit; font-size: 0.8rem; }
 .st-in button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 999px; border: none; background: var(--over); color: var(--on-color); font-size: 10px; cursor: pointer; }
 .st-errs { flex-basis: 100%; margin: 6px 0 0 18px; color: var(--over); font-size: .85rem; }
 .studio-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; }
-.st-mode { color: var(--muted); font-size: .85rem; }
+.st-mode { color: var(--muted); font-size: .85rem; margin: 10px 0 0; }
 .st-progress { margin-top: 14px; display: grid; gap: 6px; }
 .st-bar { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
 .st-bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
@@ -645,9 +645,13 @@ button.chip { cursor: pointer; font: inherit; font-size: 0.8rem; }
 .st-fact small { font-weight: 500; color: var(--muted); font-size: .72rem; }
 .st-fact.miss { background: transparent; border-style: dashed; color: var(--over); font-weight: 500; }
 .st-hint { color: var(--muted); font-size: .88rem; margin: -4px 0 10px; }
-.st-ai-note { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; padding: 10px 12px; border-radius: var(--radius); background: var(--ai-bg); color: var(--text); font-size: .9rem; }
-.st-ai-note .ic { flex: none; margin-top: 2px; color: var(--ai); }
-.st-ai-note[hidden] { display: none; }
+.st-lbl { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.st-lbl label { margin: 0; }
+.st-price-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--info-bg); font-size: .9rem; }
+.st-price-hint[hidden] { display: none; }
+#stPrice { max-width: 260px; }
+.st-more { margin-top: 18px; border-top: 1px solid var(--border); }
+.st-more summary { cursor: pointer; font-weight: 600; padding: 12px 0; }
 .st-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
 .st-ph { margin: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); display: flex; flex-direction: column; }
 .st-ph.cover { border: 2px solid var(--accent); }
@@ -674,42 +678,23 @@ button.chip { cursor: pointer; font: inherit; font-size: 0.8rem; }
   .st-photos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* ── AI İlan Stüdyosu: sekmeler + sohbet + kamera ─────────────────────── */
-.st-tabs { display: flex; gap: 6px; margin-bottom: 14px; border-bottom: 1px solid var(--border); }
-.st-tabs button { border: none; background: transparent; color: var(--muted); font: inherit; font-weight: 600; padding: 10px 14px; min-height: 44px; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
-.st-tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+/* ── AI İlan Stüdyosu: konuşarak yazma + kamera ───────────────────────── */
 .st-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.st-chat { height: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); overscroll-behavior: contain; }
-.st-msg { max-width: 86%; padding: 9px 13px; border-radius: 14px; line-height: 1.45; white-space: pre-line; font-size: .95rem; }
-.st-msg.bot { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
-.st-msg.me { align-self: flex-end; background: var(--primary); color: var(--on-color); border-bottom-right-radius: 4px; }
-.st-chatbar { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
-.st-chatbar input { flex: 1; min-width: 0; min-height: 46px; }
-.st-mic { flex: 0 0 auto; width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--border-strong); background: var(--surface); font-size: 1.3rem; cursor: pointer; }
-.st-mic.on { background: var(--over); border-color: var(--over); animation: st-pulse 1.2s ease-in-out infinite; }
+#stMic.on { background: var(--over); border-color: var(--over); color: var(--on-color); animation: st-pulse 1.2s ease-in-out infinite; }
 @keyframes st-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--over) 45%, transparent); } 50% { box-shadow: 0 0 0 10px transparent; } }
-@media (prefers-reduced-motion: reduce) { .st-mic.on { animation: none; } }
-.st-chat-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.st-chat-tools > * { min-height: 44px; }
+@media (prefers-reduced-motion: reduce) { #stMic.on { animation: none; } }
 .st-cam-btn { cursor: pointer; }
 .st-cam-inline { margin-top: 10px; width: 100%; justify-content: center; }
-.st-voice-note { color: var(--muted); font-size: .8rem; margin: 8px 0 0; }
-/* Masaüstünde (fare) kamera düğmesi yalnız metin sekmesinde kaba görünür; dokunmatikte öne çıkar */
+/* Masaüstünde (fare) kamera düğmesi gizlidir; dokunmatikte öne çıkar */
 @media (hover: hover) and (pointer: fine) { .st-cam-inline { display: none; } }
-@media (max-width: 760px) {
-  .st-chat { height: 46vh; }
-  .st-chat-tools .st-cam-btn { flex: 1 1 100%; justify-content: center; font-size: 1.05rem; min-height: 52px; }
-  .st-chat-tools > label.btn.ghost, .st-chat-tools #stTts, .st-chat-tools #stMake { flex: 1 1 auto; }
-}
-/* Telefonda stüdyo ilk ekrana sığsın: uzun tanıtım metinleri gizlenir,
-   sohbetin üstüne binen AI Asistan düğmesi bu sayfada kaldırılır. */
+/* Telefonda stüdyo ilk ekrana sığsın: uzun tanıtım metinleri ve AI Asistan düğmesi gizlenir. */
 @media (max-width: 760px) {
   body[data-page="ilan-ver"] .page-head p, .studio-head p { display: none; }
   body[data-page="ilan-ver"] .page-head h1 { font-size: 1.5rem; margin-bottom: 0; }
   body[data-page="ilan-ver"] .fab { display: none; }
   .studio-card { padding: 16px; }
   .studio-head h2 { font-size: 1.02rem; margin: 8px 0 10px; }
-  .st-tabs button { flex: 1; white-space: nowrap; padding: 10px 4px; font-size: .92rem; }
+}
 }
 
 /* ── Güven & iletişim: sahibinden karşılığı özellikler ─────────────────── */
@@ -856,7 +841,7 @@ input.invalid, select.invalid, textarea.invalid { border-color: var(--over); out
 .ic { width: 1.1em; height: 1.1em; display: inline-block; vertical-align: -0.2em; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
 .ic.on { fill: currentColor; }
 .icon-btn .ic { width: 20px; height: 20px; vertical-align: middle; }
-.g-mic .ic, .st-mic .ic { width: 22px; height: 22px; vertical-align: middle; }
+.g-mic .ic { width: 22px; height: 22px; vertical-align: middle; }
 .fav-btn .ic, .home-card-fav .ic { width: 18px; height: 18px; vertical-align: middle; }
 .home-card-fav { color: var(--over); }
 .empty-ic { margin-bottom: 8px; }
@@ -866,7 +851,7 @@ input.invalid, select.invalid, textarea.invalid { border-color: var(--over); out
 .auc-noimg .ic { width: 3rem; height: 3rem; }
 .priv-avimg .ic { width: 1.8rem; height: 1.8rem; color: var(--muted); }
 .studio-pill .ic, .home-card-badge .ic, .h-feat-tag .ic { width: 1em; height: 1em; vertical-align: -0.15em; }
-.g-mic, .st-mic { color: var(--text); }
+.g-mic { color: var(--text); }
 .h-welcome h2, .h-welcome p { color: var(--on-navy); }
 #eidsAdmin table { width: 100%; border-collapse: collapse; }
 #eidsAdmin th, #eidsAdmin td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
@@ -1180,7 +1165,7 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   .footer-legal, .footer-company, .copyright, .visitor-counter, .eids-badge, .eids-state, .eids-msg, .guide-msg cite, .kf-hint, .lock-note,
   .seller-shop, .safety-box, .link-btn, .link-ai, .price-drop, .price-table th, .admin-table th, .stat-box span,
   .pick-col li.pick-empty, .convo-who, .convo-last, .convo-item small, .cmsg small, .verify-state,
-  .src-chip, .state-chip, .es-cell span, .st-mode, .st-voice-note, .st-fact small, .st-ph figcaption, .st-ph figcaption em,
+  .src-chip, .state-chip, .es-cell span, .st-mode, .st-fact small, .st-ph figcaption, .st-ph figcaption em,
   .st-ph-bar button, .po-bar button, .fs legend small, .cat-card span, .region-card small,
   .cat-tree a span, .cat-group > b { font-size: 0.875rem; }
   .badge, .fav-count, .nav-badge, .po-cover, .st-tag, .st-q, .pick-col > b, .iv-steps li { font-size: 0.75rem; }   /* adım etiketleri dört sütunda 320 px'e sığsın */

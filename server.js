@@ -1033,8 +1033,6 @@ async function handleApi(req, res, urlPath) {
       return sendJson(res, 429, { error: "Saatlik AI analiz sınırına ulaştınız; tarayıcı analizi kullanılıyor." });
     }
     const b = await readBody(req, (SC.aiBodyMB || 8) * 1024 * 1024);
-    // Üye, kişisel veri uyarısını görüp "yapay zekâ ile hazırla" demeden sağlayıcıya hiçbir şey gitmez
-    if (b.ok !== true) return sendJson(res, 403, { error: "Yapay zekâ analizi için önce uyarıyı onaylayın.", consent: true });
     const r = await STUDIO.analyze(b);
     return sendJson(res, r.ok ? 200 : (r.code || 500), r.ok ? r : { error: r.error });
   }

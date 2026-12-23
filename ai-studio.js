@@ -16,10 +16,10 @@
 
 const { maskText } = require("./ai-denetim.js");
 
-const MODEL = process.env.STUDIO_MODEL || "claude-opus-5-6";
+const MODEL = process.env.STUDIO_MODEL || "claude-opus-5-5";
 const KEY = process.env.ANTHROPIC_API_KEY || "";
 
-// ── Kişisel veri sağlayıcıya GİTMEZ (model girdileri en az 30 gün saklar) ──
+// ── Kişisel veri sağlayıcıya GİTMEZ ──
 // Telefon, e-posta, IBAN, bağlantı, plaka, 9+ haneli numara: ilan denetimiyle AYNI maske; ayrıca taşınmaz no.
 // Taşınmaz no ve plaka tarayıcının kendi çözümlemesinde kalır (studio.js mergeAi boş gelen alanı ezmez).
 const TNO_RE = /(ta[şs][ıiIİ]nmaz(?:\s*\(tapu\))?(?:\s*kimlik)?\s*(?:no|numaras[ıiIİ])\s*[:.\-]?\s*)\d[\d.]{4,15}/gi;
@@ -263,7 +263,7 @@ async function analyze(body) {
   // Maliyet takibi: yalnız belirteç sayıları (içerik, üye, ilan bilgisi YAZILMAZ)
   if (resp.usage) console.log(`AI stüdyo: ${resp.model} · giriş ${resp.usage.input_tokens || 0} · çıkış ${resp.usage.output_tokens || 0} belirteç · ${imgs.length} fotoğraf`);
   if (resp.stop_reason === "refusal") return { error: "AI bu içeriği analiz etmedi.", code: 422 };
-  // Şemaya uymayan yanıt (Opus 5.6): içerik yarım olabilir, KULLANILMAZ
+  // Şemaya uymayan yanıt: içerik yarım olabilir, KULLANILMAZ
   if (resp.stop_reason === "schema_enforcement_failed") return { error: "AI yanıtı okunamadı.", code: 502 };
   const tb = (resp.content || []).find((b) => b.type === "text");
   let parsed;

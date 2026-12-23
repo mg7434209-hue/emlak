@@ -74,37 +74,15 @@
       <div class="form-card studio-card">
         <div class="studio-head">
           <span class="studio-pill"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500 13.800 9l5.700 1.800-5.700 1.800L12 18.300l-1.800-5.700L4.500 10.800 10.200 9z"/></svg> AI İlan Stüdyosu</span>
-          <h2>Hızlı başlayın: yazın, söyleyin ya da fotoğraf çekin</h2>
-          <p>Yapay zekâ bilgileri alanlara ayırır, fotoğrafları düzenler ve ilanı hazırlar.</p>
+          <h2>Anlatın, fotoğrafları ekleyin; ilanınızı biz hazırlayalım</h2>
+          <p>Sırası ve düzeni önemli değil. Yapay zekâ ilan metnini yazar, fotoğrafları düzenler.</p>
         </div>
-        <div class="st-tabs" role="tablist" aria-label="İlan oluşturma yolu">
-          <button type="button" role="tab" id="stTabChat" data-mode="chat" aria-selected="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9.500L4 20.500z"/></svg> Sohbetle oluştur</button>
-          <button type="button" role="tab" id="stTabPaste" data-mode="paste" aria-selected="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19z"/><path d="m14 7 3.500 3.500"/></svg> Metin yapıştır</button>
-        </div>
-
-        <!-- SOHBET: asistan eksikleri tek tek sorar; yazarak ya da mikrofonla
-             cevaplanır. Fotoğraflar sohbet içinden kamerayla çekilir. -->
-        <div class="st-chat-panel" id="stChatPanel" role="tabpanel" aria-labelledby="stTabChat" hidden>
-          <div class="st-chat" id="stChat" aria-live="polite"></div>
-          <div class="st-chatbar">
-            <button type="button" class="st-mic" id="stMic" aria-label="Konuşarak cevapla"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11.500a6 6 0 0 0 12 0M12 17.500V21"/></svg></button>
-            <input id="stSay" type="text" autocomplete="off" enterkeyhint="send" placeholder="Yazın ya da mikrofonla konuşun">
-            <button type="button" class="btn sm" id="stSend">Gönder</button>
-          </div>
-          <div class="st-chat-tools">
-            <label class="btn st-cam-btn" for="stCam"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.800-2.500h6.400L17 8h3v11H4z"/><circle cx="12" cy="13.500" r="3.500"/></svg> Fotoğraf Çek</label>
-            <label class="btn ghost" for="stPhotos"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.600"/><path d="m4 17 5-4.500 4 3.500 3-2.500 4 3.500"/></svg> Galeriden Seç</label>
-            <button type="button" class="btn ghost" id="stTts" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500h3.500L12 6v12l-4.500-3.500H4z"/><path d="m16 9.500 5 5M21 9.500l-5 5"/></svg> Sesli soru: kapalı</button>
-            <button type="button" class="btn warn" id="stMake"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500 13.800 9l5.700 1.800-5.700 1.800L12 18.300l-1.800-5.700L4.500 10.800 10.200 9z"/></svg> İlanı şimdi oluştur</button>
-          </div>
-          <p class="st-voice-note" id="stVoiceNote"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11.500a6 6 0 0 0 12 0M12 17.500V21"/></svg> Mikrofon, tarayıcınızın ses tanıma hizmetini kullanır; konuşmanız yazıya çevrilir, ses kaydı sitemizde saklanmaz.</p>
-        </div>
-
-        <!-- METİN YAPIŞTIR: karışık metin + fotoğraf bırakma alanı -->
-        <div class="studio-grid" id="stPastePanel" role="tabpanel" aria-labelledby="stTabPaste" hidden>
+        <!-- TEK EKRAN: düz yazı (ya da konuşarak yazma) + fotoğraflar + tek düğme -->
+        <div class="studio-grid">
           <div>
-            <label for="stText">İlan bilgileri <small>— sırası ve biçimi önemli değil</small></label>
-            <textarea id="stText" rows="9" placeholder="Örn: Manavgat Sarılar Mah. 3+1 daire, brüt 140 net 120 m2, 3. kat, 5 katlı binada, 4 yaşında. Kombi, çift banyo, havuzlu site. Aidat 1.250 tl. Kat mülkiyetli krediye uygun. Fiyat 4.750.000 tl. Tel 05xx…"></textarea>
+            <div class="st-lbl"><label for="stText">İlanınızı anlatın</label>
+              <button type="button" class="btn ghost sm" id="stMic" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11.500a6 6 0 0 0 12 0M12 17.500V21"/></svg> <span>Konuşarak yaz</span></button></div>
+            <textarea id="stText" rows="9" placeholder="Örn: Manavgat Sarılar Mah. 3+1 daire, brüt 140 net 120 m2, 3. kat, 5 katlı binada, 4 yaşında. Kombi, çift banyo, havuzlu site. Aidat 1.250 tl. Kat mülkiyetli krediye uygun. Fiyat 4.750.000 tl."></textarea>
           </div>
           <div>
             <label for="stPhotos">Fotoğraflar <small id="stPhotoRule"></small></label>
@@ -118,18 +96,38 @@
         <!-- Ortak dosya girişleri: galeri (çoklu) ve kamera (arka kamera) -->
         <input class="st-file" id="stPhotos" type="file" accept="image/jpeg,image/png,image/webp,image/bmp" multiple>
         <input class="st-file" id="stCam" type="file" accept="image/*" capture="environment">
-        <p class="st-ai-note" id="stAiNote" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500 5 6.500v5c0 4.500 3 7.500 7 9 4-1.500 7-4.500 7-9v-5z"/></svg> <span></span></p>
         <div class="st-thumbs" id="stInThumbs"></div>
 
         <div class="studio-actions" id="stPasteActions">
-          <button class="btn" id="stRun" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500 13.800 9l5.700 1.800-5.700 1.800L12 18.300l-1.800-5.700L4.500 10.800 10.200 9z"/></svg> Analiz Et ve İlanı Hazırla</button>
+          <button class="btn" id="stRun" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500 13.800 9l5.700 1.800-5.700 1.800L12 18.300l-1.800-5.700L4.500 10.800 10.200 9z"/></svg> İlanımı hazırla</button>
           <button class="btn ghost" id="stSkip" type="button">Formu kendim dolduracağım →</button>
-          <span class="st-mode" id="stMode"></span>
         </div>
+        <p class="st-mode" id="stMode"></p>
         <div class="st-progress" id="stProgress" hidden><div class="st-bar"><i id="stBar"></i></div><span id="stStep"></span></div>
 
         <!-- Analiz sonucu -->
         <div class="st-result" id="stResult" hidden>
+          <div class="st-warn" id="stWarnings" hidden></div>
+
+          <h3>İlanınız</h3>
+          <label for="stTitle">Başlık</label>
+          <input id="stTitle" type="text" maxlength="120">
+          <label for="stDesc">Açıklama</label>
+          <textarea id="stDesc" rows="12" maxlength="4000"></textarea>
+          <label for="stPrice">Fiyat (₺)</label>
+          <input id="stPrice" type="text" inputmode="numeric" autocomplete="off">
+          <div class="st-price-hint" id="stPriceHint" hidden><span></span> <button type="button" class="btn ghost sm" id="stPriceUse">Bu fiyatı kullan</button></div>
+
+          <h3>Fotoğraflar <small id="stPhotoSum"></small></h3>
+          <p class="st-hint">İlk fotoğraf kapaktır. Sırasını oklarla değiştirebilirsiniz.</p>
+          <div class="st-photos" id="stPhotos2"></div>
+
+          <div class="studio-actions">
+            <button class="btn" id="stPublish" type="button">Önizlemeye geç →</button>
+            <button class="btn ghost" id="stApply" type="button">Ayrıntıları düzenle →</button>
+            <button class="btn ghost" id="stRerun" type="button">Yeniden yaz</button>
+          </div>
+          <details class="st-more"><summary>Çıkarılan bilgiler ve hazırlık durumu</summary>
           <div class="st-score-row">
             <div class="st-score" id="stScore"><b>0</b><small>/100</small></div>
             <div>
@@ -137,25 +135,9 @@
               <ul class="st-checks" id="stChecks"></ul>
             </div>
           </div>
-          <div class="st-warn" id="stWarnings" hidden></div>
-
           <h3>Metinden çıkarılan bilgiler</h3>
           <div class="st-facts" id="stFacts"></div>
-
-          <h3>Fotoğraflar <small id="stPhotoSum"></small></h3>
-          <p class="st-hint">Seçilen kareler ilan sırasıyla dizildi; ilki kapaktır. Kartlara dokunarak dahil edin/çıkarın,
-          okla sırasını değiştirin, “Önce/Sonra” ile düzeltmeyi karşılaştırın.</p>
-          <div class="st-photos" id="stPhotos2"></div>
-
-          <h3>Önerilen başlık ve açıklama</h3>
-          <input id="stTitle" type="text" maxlength="120">
-          <textarea id="stDesc" rows="12" maxlength="4000"></textarea>
-
-          <div class="studio-actions">
-            <button class="btn" id="stPublish" type="button">Önizlemeye geç →</button>
-            <button class="btn ghost" id="stApply" type="button">Forma aktar, ayrıntıları düzenleyeyim →</button>
-            <button class="btn ghost" id="stRerun" type="button">Yeniden yaz</button>
-          </div>
+          </details>
         </div>
       </div>
     </div>

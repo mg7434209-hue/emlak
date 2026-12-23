@@ -812,7 +812,6 @@
     let stBase = null;      // metin (+AI) analizi
     let stWarn = [];
     let stVision = false;
-    let stAiOk = null;      // yapay zekâ uyarısına bu ziyarette verilen yanıt (true/false); saklanmaz
     let stSeq = 0;
     function stDraft() {
       const b = stBase || {};
@@ -835,12 +834,7 @@
       const MAXIN = SC.maxInputPhotos || 30;
       $("#stPhotoRule").textContent = `— en fazla ${MAXIN} adet · ${UP_LABEL}`;
       const setMode = () => {
-        $("#stMode").textContent = stVision
-          ? "Görsel AI açık: fotoğraflar ayrıca yapay zekâyla incelenir"
-          : "Analiz tarayıcınızda yapılır; fotoğraflarınız siz ilanı gönderene dek hiçbir yere gönderilmez.";
-        const nt = $("#stAiNote");
-        nt.hidden = !stVision;
-        $("span", nt).textContent = SC.aiNote || "";
+        $("#stMode").textContent = stVision ? SC.aiNote : "Analiz tarayıcınızda yapılır; fotoğraflarınız siz ilanı gönderene dek hiçbir yere gönderilmez.";
       };
       setMode();
       if (D.hasServer()) {
@@ -876,7 +870,6 @@
           inStatus(msgs);
         }
         inStatus(msgs);
-        chatPhotosAdded();
       }
       $("#stPhotos").addEventListener("change", (e) => { const f = Array.from(e.target.files || []); e.target.value = ""; stAdd(f); });
       // Kamera: telefonda arka kamerayı doğrudan açar (capture="environment");
@@ -888,217 +881,28 @@
       drop.addEventListener("drop", (e) => stAdd(e.dataTransfer && e.dataTransfer.files));
       $("#stSkip").addEventListener("click", () => { if (wizardApi) wizardApi.open(); });
 
-      // ── SOHBETLE İLAN: asistan sorar, kullanıcı yazar ya da konuşur ──────
-      // Her cevap sorunun bağlamıyla birikmiş metne eklenir (ST.chat.contextualize)
-      // ve metin baştan çözümlenir; bilgiler tamamlanınca ilan KENDİLİĞİNDEN
-      // hazırlanır (stRun). Gönderim yine kullanıcının onayıyla olur.
-      const CH = ST.chat;
-      const MINP = SC.minPhotos || 2;
-      const convo = { text: "", asked: new Set(), tries: {}, cur: null, prev: null, started: false, done: false };
-      const chatBox = $("#stChat");
-      const cctx = () => ({ asked: convo.asked, photos: stIn.length, minPhotos: MINP });
-      function bubble(who, text) {
-        const el = document.createElement("div");
-        el.className = "st-msg " + who;
-        el.textContent = text;
-        chatBox.appendChild(el);
-        chatBox.scrollTop = chatBox.scrollHeight;
-        return el;
-      }
-      // Sesli soru (speechSynthesis): Türkçe ses varsa o kullanılır
-      let ttsOn = false, voiceMode = false;
-      const canTts = "speechSynthesis" in window && typeof SpeechSynthesisUtterance === "function";
-      function speak(text, then) {
-        if (!ttsOn || !canTts) { if (then) then(); return; }
-        // Bazı cihazlar onend'i hiç göndermez (ses yok / arka plan): döngü
-        // takılmasın diye metin uzunluğuna göre bir güvenlik zamanlayıcısı var.
-        let fired = false;
-        const done = () => { if (fired) return; fired = true; clearTimeout(guard); if (then) then(); };
-        const guard = setTimeout(done, Math.min(20000, 1500 + text.length * 75));
-        try {
-          window.speechSynthesis.cancel();
-          const u = new SpeechSynthesisUtterance(text.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").replace(/“|”/g, ""));
-          u.lang = "tr-TR";
-          const v = window.speechSynthesis.getVoices().find((x) => /^tr/i.test(x.lang));
-          if (v) u.voice = v;
-          u.onend = done;
-          u.onerror = done;
-          window.speechSynthesis.speak(u);
-        } catch (e) { done(); }
-      }
-      function botSay(text) {
-        bubble("bot", text);
-        speak(text, () => { if (voiceMode && !convo.done) listen(); });
-      }
-      const setTts = (on) => {
-        ttsOn = on && canTts;
-        const b = $("#stTts");
-        b.setAttribute("aria-pressed", String(ttsOn));
-        b.innerHTML = EMLAK.icon(ttsOn ? "volume" : "mute") + (ttsOn ? " Sesli soru: açık" : " Sesli soru: kapalı");
-      };
-      if (!canTts) $("#stTts").hidden = true;
-      $("#stTts").addEventListener("click", () => { setTts(!ttsOn); if (!ttsOn && canTts) window.speechSynthesis.cancel(); });
-
-      function askNext() {
-        const r = ST.analyzeText(convo.text);
-        const q = CH.nextQuestion(r, cctx());
-        convo.cur = q;
-        if (q) { botSay(q.ask(r)); return; }
-        finishChat();
-      }
-      function startChat() {
-        if (convo.started) return;
-        convo.started = true;
-        bubble("bot", "Ben ilan asistanınız. Birkaç soru soracağım; yazarak ya da mikrofon düğmesiyle konuşarak cevaplayabilirsiniz. İsterseniz her şeyi tek seferde de anlatabilirsiniz.");
-        askNext();
-      }
-      function finishChat() {
-        const r = ST.analyzeText(convo.text);
-        const miss = CH.missingRequired(r, cctx());
-        if (miss.length) {
-          // zorunlu bilgi eksikse bir kez daha sorulur
-          const q = miss[0];
-          convo.asked.delete(q.key);
-          convo.cur = q;
-          botSay("Bir bilgi eksik kaldı. " + q.ask(r));
-          return;
-        }
-        convo.done = true;
-        convo.cur = null;
-        stopListening();
-        botSay(stIn.length
-          ? "Harika, her şey hazır! Fotoğrafları analiz edip ilanınızı oluşturuyorum…"
-          : "Bilgiler tamam. Fotoğraf eklemediniz; ilanı şimdilik fotoğrafsız oluşturuyorum, sonra ekleyebilirsiniz…");
-        setTimeout(stRun, 300);
-      }
-      function handleAnswer(raw) {
-        const answer = String(raw || "").trim();
-        if (!answer) return;
-        if (!convo.started) startChat();
-        bubble("me", answer);
-        if (convo.done) {
-          // ilan hazırlandıktan sonra gelen ek bilgi: metne eklenir, ilan yeniden yazılır
-          convo.text += "\n" + CH.normalizeSpeech(answer);
-          $("#stText").value = convo.text.trim();
-          bubble("bot", "Ekledim; ilanı güncelliyorum…");
-          setTimeout(stRun, 200);
-          return;
-        }
-        const q = convo.cur;
-        if (CH.isDone(answer) && (!q || q.photo || answer.split(/\s+/).length <= 2)) {
-          if (q) convo.asked.add(q.key);
-          askNext();
-          return;
-        }
-        const x = CH.contextualize(q, answer);
-        if (x) {
-          convo.text += "\n" + x;
-          $("#stText").value = convo.text.trim();
-        }
-        const r = ST.analyzeText(convo.text);
-        const got = CH.learned(convo.prev, r);
-        convo.prev = r;
-        if (q) {
-          const still = !q.photo && !q.has(r, cctx());
-          // anlaşılmayan zorunlu cevap bir kez yeniden sorulur, sonra geçilir
-          convo.tries[q.key] = (convo.tries[q.key] || 0) + 1;
-          if (!(x && still && q.required && convo.tries[q.key] < 2)) convo.asked.add(q.key);
-        }
-        if (got.length) bubble("bot", "Anladım: " + got.join(" · ") + ".");
-        else if (!x) bubble("bot", "Peki, bunu geçiyorum.");
-        else if (q && !q.photo && !q.has(r, cctx()) && !convo.asked.has(q.key)) bubble("bot", "Tam anlayamadım, bir kez daha söyler misiniz?");
-        else bubble("bot", "Not aldım.");
-        if (convo.cur === q) askNext();
-      }
-      // Fotoğraf eklendiğinde sohbette bildir (aynı anda seçilenler tek mesaj)
-      let photoNoteT = null;
-      function chatPhotosAdded() {
-        if (!convo.started || convo.done) return;
-        clearTimeout(photoNoteT);
-        photoNoteT = setTimeout(() => {
-          const n = stIn.length;
-          bubble("bot", `${n} fotoğraf hazır.` + (n >= MINP
-            ? " Daha fazla çekebilir ya da “tamam” diyebilirsiniz."
-            : ` En az ${MINP} fotoğraf öneririm; çekmeye devam edin.`));
-        }, 400);
-      }
-
-      // Mikrofon: Web Speech API (Chrome/Android, Safari/iOS 14.5+). Yoksa
-      // klavyedeki dikte tuşu önerilir.
+      // Sesle yazma: konuşma metin kutusuna eklenir (Web Speech API). Destek yoksa düğme gizlenir; klavyenin dikte tuşu çalışır.
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      let rec = null, listening = false;
-      function stopListening() { voiceMode = false; if (rec && listening) { try { rec.stop(); } catch (e) { /* zaten durdu */ } } }
-      function listen() {
-        if (!SR || listening) return;
+      const mic = $("#stMic");
+      let rec = null;
+      const micState = (on) => { mic.classList.toggle("on", on); mic.setAttribute("aria-pressed", String(on)); $("span", mic).textContent = on ? "Bitir" : "Konuşarak yaz"; };
+      if (!SR) mic.hidden = true;
+      mic.addEventListener("click", () => {
+        if (rec) { rec.stop(); return; }
         try {
           rec = new SR();
-          rec.lang = "tr-TR";
-          rec.interimResults = true;
-          rec.continuous = false;
-          rec.maxAlternatives = 1;
-          let finalText = "";
+          rec.lang = "tr-TR"; rec.continuous = true; rec.interimResults = false;
           rec.onresult = (e) => {
-            let interim = "";
-            for (let i = e.resultIndex; i < e.results.length; i++) {
-              if (e.results[i].isFinal) finalText += e.results[i][0].transcript;
-              else interim += e.results[i][0].transcript;
-            }
-            $("#stSay").value = (finalText + " " + interim).trim();
-          };
-          rec.onerror = (e) => {
-            if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-              voiceMode = false;
-              bubble("bot", "Mikrofon izni verilmedi. Tarayıcının adres çubuğundaki kilit simgesinden mikrofona izin verin ya da yazarak devam edin.");
+            for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) {
+              const t = ST.normalizeSpeech(e.results[i][0].transcript).trim(), box = $("#stText");
+              if (t) box.value = (box.value.trim() + "\n" + t).trim();
             }
           };
-          rec.onend = () => {
-            listening = false;
-            $("#stMic").classList.remove("on");
-            const t = finalText.trim();
-            $("#stSay").value = "";
-            if (t) handleAnswer(t);
-          };
-          rec.start();
-          listening = true;
-          $("#stMic").classList.add("on");
-        } catch (e) { listening = false; }
-      }
-      if (!SR) {
-        $("#stMic").hidden = true;
-        $("#stVoiceNote").textContent = "Bu tarayıcı sesle cevaplamayı desteklemiyor; telefon klavyenizdeki mikrofon dikte tuşuyla konuşarak da yazabilirsiniz.";
-      }
-      $("#stMic").addEventListener("click", () => {
-        if (listening) { stopListening(); return; }
-        if (!convo.started) startChat();
-        voiceMode = true;
-        if (canTts && !ttsOn) setTts(true);     // sesli sohbet: sorular da okunur
-        listen();
+          rec.onerror = (e) => { if (e.error === "not-allowed" || e.error === "service-not-allowed") UI.notice("Mikrofon izni verilmedi. Tarayıcı ayarlarından izin verin ya da yazarak devam edin.", "error"); };
+          rec.onend = () => { rec = null; micState(false); };
+          rec.start(); micState(true);
+        } catch (e) { rec = null; micState(false); }
       });
-      const send = () => { const v = $("#stSay").value; $("#stSay").value = ""; handleAnswer(v); };
-      $("#stSend").addEventListener("click", send);
-      $("#stSay").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send(); } });
-      $("#stMake").addEventListener("click", () => { convo.done = true; stopListening(); stRun(); });
-
-      // Sekmeler: telefonda (dokunmatik/dar ekran) sohbet, masaüstünde metin
-      function setTab(mode) {
-        const chatOn = mode === "chat";
-        $("#stChatPanel").hidden = !chatOn;
-        $("#stPastePanel").hidden = chatOn;
-        $("#stRun").hidden = chatOn;
-        $("#stTabChat").setAttribute("aria-selected", String(chatOn));
-        $("#stTabPaste").setAttribute("aria-selected", String(!chatOn));
-        if (chatOn) {
-          // yapıştırılmış metin varsa sohbet onun üstüne kurulur
-          if (!convo.started && $("#stText").value.trim()) convo.text = $("#stText").value;
-          startChat();
-        } else stopListening();
-      }
-      $("#stTabChat").addEventListener("click", () => setTab("chat"));
-      $("#stTabPaste").addEventListener("click", () => setTab("paste"));
-      $("#stText").addEventListener("input", () => { if (!convo.started) convo.text = $("#stText").value; });
-      const mobile = window.matchMedia && (matchMedia("(pointer: coarse)").matches || matchMedia("(max-width: 760px)").matches);
-      setTab(mobile ? "chat" : "paste");
-
 
       const prog = (pct, text) => {
         $("#stProgress").hidden = false;
@@ -1130,9 +934,7 @@
 
           // Görsel AI (isteğe bağlı): en iyi puanlı kareler küçültülüp gönderilir
           const canAi = stVision && (A.token() || adminToken()) && (text.trim() || stItems.some((it) => !it.analysis.doc));
-          if (canAi && stAiOk === null) stAiOk = await EMLAK.ui.confirm(SC.aiConfirm, { title: "Yapay zekâ ile hazırlansın mı?", okText: SC.aiYes, noText: SC.aiNo });
-          if (canAi && !stAiOk) stAiOk = null;      // bu kez istemedi; sonraki denemede yeniden sorulur
-          else if (canAi) {
+          if (canAi) {
             prog(55, "Görsel AI fotoğrafları ve metni inceliyor… (30–60 sn sürebilir)");
             const docs = stItems.filter((it) => it.analysis.doc).length;     // belge/ekran görüntüsü sağlayıcıya GİTMEZ
             if (docs) stWarn.push(`Belgeye benzeyen ${docs} fotoğraf yapay zekâya gönderilmedi.`);
@@ -1145,7 +947,7 @@
               if (adminToken()) headers["X-Admin-Token"] = adminToken();
               const hints = Object.assign({}, stBase);
               delete hints.notes; delete hints.phone;
-              const r = await fetch("/api/ai/studio", { method: "POST", headers, body: JSON.stringify({ text, images, hints, ok: true }) });
+              const r = await fetch("/api/ai/studio", { method: "POST", headers, body: JSON.stringify({ text, images, hints }) });
               const j = await r.json().catch(() => ({}));
               if (r.ok && j.result) {
                 const ai = j.result;
@@ -1179,11 +981,6 @@
           }
           stCompose(true);
           prog(100, "Hazır ✓ — aşağıdan kontrol edin.");
-          if (!$("#stChatPanel").hidden) {
-            convo.done = true;
-            const rd = ST.readiness(Object.assign(stDraft(), { desc: $("#stDesc").value, accountPhone: me && me.phone }), stSelected());
-            bubble("bot", `İlanınız hazır ✓ Yayına hazırlık puanı ${rd.score}/100. Aşağıda başlığı, açıklamayı ve fotoğraf sırasını görebilirsiniz; uygunsa “Önizlemeye geç”e dokunun. Bir şey eklemek isterseniz buraya yazın ya da söyleyin.`);
-          }
           $("#stResult").hidden = false;
           $("#stResult").scrollIntoView({ behavior: "smooth", block: "start" });
         } catch (e) {
@@ -1236,6 +1033,15 @@
         const warns = stWarn.concat(stBase.categoryGuessed ? ["İlanın satılık/kiralık olduğu metinde yazmıyor; fiyata bakılarak tahmin edildi — kontrol edin."] : []);
         $("#stWarnings").hidden = !warns.length;
         $("#stWarnings").innerHTML = warns.length ? "<b>Kontrol etmeniz gerekenler</b><ul>" + warns.map((w) => `<li>${esc(w)}</li>`).join("") + "</ul>" : "";
+        // Fiyat: satıcı yazar; yazmadıysa ve yeterli benzer ilan varsa öneri çıkar
+        const pr = $("#stPrice");
+        if (document.activeElement !== pr) pr.value = l.price ? fmt(l.price) : "";
+        const ph = l.price ? null : ST.priceHint(l, D.all());
+        $("#stPriceHint").hidden = !ph;
+        if (ph) {
+          $("#stPriceHint span").textContent = `Sitemizde ${l.district} ilçesindeki ${ph.n} benzer ilana göre yaklaşık ${fmt(ph.price)} ₺.`;
+          $("#stPriceUse").onclick = () => { stBase.price = ph.price; stRender(); };
+        }
         // Çıkarılan bilgiler
         const facts = FACTS.map(([k, fn]) => [k, fn(l)]).filter(([, v]) => v !== null);
         const det = Object.keys(l.details).map((k) => [C.fieldDefs[k] ? C.fieldDefs[k].label : k,
@@ -1308,6 +1114,7 @@
         $("#stTitle").addEventListener(ev, () => { if (stBase) stRender(); });
         $("#stDesc").addEventListener(ev, () => { if (stBase) stRender(); });
       });
+      $("#stPrice").addEventListener("change", (e) => { if (!stBase) return; stBase.price = Number(e.target.value.replace(/\D/g, "")) || 0; e.target.value = stBase.price ? fmt(stBase.price) : ""; stRender(); });
       $("#stPublish").addEventListener("click", () => { autoPublish = true; $("#stApply").click(); });
       $("#stApply").addEventListener("click", () => {
         if (!stBase) return;

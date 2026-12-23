@@ -19,7 +19,7 @@ const answer = (o) => Object.assign({ kind: "daire", category: "satilik", city: 
     let b = ""; req.on("data", (d) => { b += d; }); req.on("end", () => {
       if (b.includes("ilan editörüsün")) api.bodies.push(b);      // açılıştaki ilan denetimi isteği sayılmaz
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "claude-opus-5-6", stop_reason: api.stop, stop_sequence: null,
+      res.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "claude-opus-5-5", stop_reason: api.stop, stop_sequence: null,
         content: [{ type: "text", text: JSON.stringify(answer()) }], usage: { input_tokens: 1, output_tokens: 1 } }));
     });
   });
@@ -37,31 +37,27 @@ const answer = (o) => Object.assign({ kind: "daire", category: "satilik", city: 
       "Tel 0532 111 22 33, ali.veli@ornek.com, TC 10000000146, IBAN TR33 0006 1005 1978 6457 8413 26, www.ornek.com, araç 07 ABC 123";
     const hints = { kind: "daire", price: 4750000, phone: "05321112233", notes: ["Sahibi Ali Veli"], details: { tasinmazNo: "7654321", plaka: "34 XY 99", katNo: 3 } };
 
-    await t("uyarı onaylanmadan (ok:true yok) 403 ve sağlayıcıya HİÇ istek yok", async () => {
-      const r = await post("api/ai/studio", { text, images: [PX], hints }, h);
-      assert.strictEqual(r.s, 403); assert.strictEqual(r.j.consent, true); assert.strictEqual(api.bodies.length, 0);
-    });
     await t("kişisel veri sağlayıcıya gitmez; ilan bilgisi (fiyat, m², konum) gider", async () => {
-      const r = await post("api/ai/studio", { text, images: [PX], hints, ok: true }, h);
+      const r = await post("api/ai/studio", { text, images: [PX], hints }, h);
       assert.strictEqual(r.s, 200, JSON.stringify(r.j)); assert.strictEqual(api.bodies.length, 1);
       const b = JSON.parse(api.bodies[0]), sent = JSON.stringify(b.messages);
       ["7654321", "0532 111", "05321112233", "ornek.com", "10000000146", "0006 1005", "ABC 123", "34 XY 99", "Ali Veli"].forEach((x) => assert.ok(!sent.includes(x), "SIZINTI: " + x));
       ["4.750.000", "140 m2", "Sarılar", "1.250", "katNo", "4750000", "[telefon]", "[numara]"].forEach((x) => assert.ok(sent.includes(x), "eksik: " + x));
-      assert.strictEqual(b.model, "claude-opus-5-6"); assert.strictEqual(b.fallbacks, "default");
+      assert.strictEqual(b.model, "claude-opus-5-5"); assert.strictEqual(b.fallbacks, "default");
       assert.ok(!("thinking" in b) && !("temperature" in b));
     });
     await t("maske işareti ilan metnine sızmaz", async () => {
-      const r = await post("api/ai/studio", { text, images: [], hints, ok: true }, h);
+      const r = await post("api/ai/studio", { text, images: [], hints }, h);
       assert.ok(!/\[telefon\]/.test(r.j.result.description), r.j.result.description);
     });
     await t("şemaya uymayan (yarım) yanıt kullanılmaz", async () => {
       api.stop = "schema_enforcement_failed";
-      const r = await post("api/ai/studio", { text, images: [], hints, ok: true }, h);
+      const r = await post("api/ai/studio", { text, images: [], hints }, h);
       assert.strictEqual(r.s, 502); assert.ok(!r.j.result);
     });
-    await t("saklama süresi uyarıda ve KVKK metninde aynı", async () => {
-      const cfg = fs.readFileSync(path.join(ROOT, "assets/config.js"), "utf8"), kvkk = fs.readFileSync(path.join(ROOT, "kvkk.html"), "utf8");
-      assert.ok(/aiConfirm:.*en az 30 gün saklanır/.test(cfg)); assert.ok(/en az 30 gün saklar/.test(kvkk)); assert.ok(!/sağlayıcıda saklanmaz/.test(kvkk));
+    await t("KVKK metni kullanılan modelle uyumlu (saklama gerektiren modele geçilirse metin de değişmeli)", async () => {
+      const src = fs.readFileSync(path.join(ROOT, "ai-studio.js"), "utf8") + fs.readFileSync(path.join(ROOT, "ai-denetim.js"), "utf8");
+      if (/varsayılan olarak saklanmaz/.test(fs.readFileSync(path.join(ROOT, "kvkk.html"), "utf8"))) assert.ok(!/claude-(?:opus-5-6|fable|mythos)/.test(src));
     });
     console.log(`\n${n} test geçti.`);
   } catch (e) { console.error("  ✗", e); code = 1; }

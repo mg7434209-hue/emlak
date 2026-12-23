@@ -108,16 +108,14 @@ sırasız bırakır (en çok `config.studio.maxInputPhotos`):
 - KONUM TUZAĞI: il/ilçe SÖZCÜK SINIRIYLA aranır — "pazarlık" Pazar (Rize)
   sanılıyordu. `ai.js parseQuery` de aynı düzeltmeyi aldı.
 - `ai-studio.js` (sunucu): `ANTHROPIC_API_KEY` varsa `POST /api/ai/studio`
-  fotoğrafları Claude'a (`STUDIO_MODEL`, varsayılan claude-opus-5-6,
+  fotoğrafları Claude'a (`STUDIO_MODEL`, varsayılan claude-opus-5-5,
   yapılandırılmış JSON çıktı) GÖRDÜRÜR: oda etiketi, alt yazı, kalite, uygunluk,
   kapak, açıklama. Anahtar yoksa `/api/ai/status` → `vision:false`, site
   tarayıcı analiziyle çalışır. Uç üyelik ister + saatlik sınır (`aiPerHour`).
-  KİŞİSEL VERİ (23 Ara 2026, işletme kararı: Opus 5.6). Bu model "Covered Model"dir: sağlayıcı girdiyi EN AZ 30 GÜN saklar. Gönderilen geri alınamaz,
-  bu yüzden koruma GÖNDERMEDEN ÖNCEDİR ve dördü birlikte durur (biri kalkarsa `kvkk.html` madde 4 yanlış olur; test `tests/studio.test.js`):
-  1) metin ve ipuçları `maskFor()`/`safeHints()` ile maskelenir (telefon, e-posta, IBAN, bağlantı, plaka, taşınmaz no, 9+ hane; ilan denetimiyle aynı
-  `maskText`); taşınmaz no ve plaka tarayıcının kendi çözümlemesinden forma gelir, 2) belge/ekran görüntüsü sanılan kare (`analysis.doc`) gönderilmez,
-  3) ilk çağrıdan önce uyarı penceresi (`config.studio.aiConfirm`; "Yapay zekâsız devam et" = tarayıcı analizi), 4) sunucu `ok:true` yoksa 403 verir.
-  Model değişirse (`STUDIO_MODEL`) saklama süresi cümlelerini (config + kvkk.html) yeniden doğrula. `stop_reason: schema_enforcement_failed` yanıtı KULLANILMAZ.
+  MODEL (23 Ara 2026, işletme kararı): Opus 5.5 kalır. Opus 5.6 ve Fable "Covered Model"dir (sağlayıcı girdiyi en az 30 gün saklar); onlara geçilirse kvkk.html
+  madde 4 yanlış olur. KİŞİSEL VERİ göndermeden ÖNCE ayıklanır (test `tests/studio.test.js`): `maskFor()`/`safeHints()` telefon, e-posta, IBAN, bağlantı,
+  plaka, taşınmaz no ve 9+ haneyi maskeler (taşınmaz no ve plaka tarayıcının kendi çözümlemesinden forma gelir); belge/ekran görüntüsü sanılan kare
+  (`analysis.doc`) gönderilmez. Kullanıcıya yalnız düğmenin altında tek cümle (`config.studio.aiNote`). `schema_enforcement_failed` yanıtı KULLANILMAZ.
   GÜVEN SINIRI: modelin her değeri config'e göre doğrulanır (`validate()`):
   tanımsız tür/ilçe/özellik/fieldDefs seçeneği ATILIR, açıklamadan telefon ve
   bağlantı silinir. Fotoğraflar diske yazılmaz. Model tapu/kimlik görürse
@@ -127,28 +125,16 @@ sırasız bırakır (en çok `config.studio.maxInputPhotos`):
   biliyorsa `wizardApi.goForm()` ile formu açar, bilmiyorsa sihirbazı açar ve
   seçim bitince `applyStudio()` formu doldurur. YAYIN yine formdan, kullanıcının
   son kontrolüyle olur — stüdyo hiçbir şeyi kendiliğinden yayınlamaz.
-- SOHBETLE İLAN (mobilde varsayılan sekme, `#stChatPanel`): asistan eksik
-  bilgiyi TEK TEK sorar (`studio.js` `chat.QUESTIONS` sırası: tür → satılık/
-  kiralık → konum → m² → oda → yaş → kat → ısıtma → (araç: marka, yıl/km) →
-  fiyat → ek özellik → fotoğraf). Cevap sorunun bağlamıyla metne eklenir
-  (`contextualize`: "140" → "140 m2", "3 5" → "3. kat 5 katlı") ve metin
-  BAŞTAN çözümlenir — yazı, ses ve yapıştırma aynı çözümleyiciden geçer.
-  Zorunlu bilgi anlaşılmazsa bir kez daha sorulur; "geç/bilmiyorum" atlar;
-  "tamam" fotoğraf adımını bitirir. Sorular bitince ilan KENDİLİĞİNDEN
-  hazırlanır (`stRun`); "✓ Onayla ve İlanı Gönder" forma aktarıp gönderir (eksik alan varsa
-  form hatayı gösterir). Gönderilen ilan YAYINA GİRMEZ: EİDS yetki sorgusu olumlu sonuçlanınca girer
-  (bkz. docs/eids.md).
-- SES: mikrofon Web Speech API (`SpeechRecognition`, tr-TR; Chrome/Android,
-  Safari/iOS 14.5+). Desteklenmezse 🎤 gizlenir, klavye diktesi önerilir.
-  Mikrofona basınca "sesli mod" açılır: sorular `speechSynthesis` ile okunur,
-  okuma bitince yeniden dinlenir. TUZAK: bazı cihazlar `onend` göndermez —
-  `speak()` metin uzunluğuna göre güvenlik zamanlayıcısıyla devam eder.
-  Konuşma sayıları `normalizeSpeech()` ile rakama döner ("dört milyon yedi
-  yüz elli bin" → 4750000, "yüz kırk yüz yirmi" → 140 120, "üç artı bir" →
-  3+1, "5 milyon altı" sayı DEĞİLDİR); `analyzeText` de bunu kullanır.
+- TEK EKRAN (23 Ara 2026, işletme kararı: "kullanıcıya basit gelmeli"): bir metin kutusu + fotoğraflar + tek düğme "İlanımı hazırla" (`#stRun`). Soru-cevap
+  sohbeti, sekmeler ve sesli soru KALDIRILDI; geri ekleme. Sonuçta önce başlık, açıklama, fiyat ve fotoğraflar görünür; hazırlık puanı ve
+  çıkarılan bilgiler kapalı `details.st-more` içindedir.
+- FİYAT ÖNERİSİ (`studio.js priceHint`, `config.studio.priceHint`): satıcı fiyat yazmadıysa ve sitede YAYINDA aynı ilçe + tür + satılık/kiralık en az `min` (3)
+  benzer ilan varsa ortanca ₺/m² × m² gösterilir, kaynağı ve ilan sayısı yazılır; yetmezse HİÇBİR ŞEY gösterilmez. Modelden ya da `config.market`'ten fiyat alma.
+- SES: `#stMic` "Konuşarak yaz" konuşmayı metin kutusuna ekler (Web Speech API, tr-TR); destek yoksa düğme gizlenir.
+  Konuşma sayıları `normalizeSpeech()` ile rakama döner ("dört milyon yedi yüz elli bin" → 4750000, "üç artı bir" → 3+1, "5 milyon altı" sayı DEĞİLDİR).
 - KAMERA: `#stCam` = `accept="image/*" capture="environment"` → telefonda
   arka kamera doğrudan açılır, her çekim bir fotoğraf ekler. Galeri `#stPhotos`.
-  ≤760 px'te tanıtım metinleri ve AI Asistan FAB'ı gizlenir (sohbet ilk ekrana sığsın).
+  ≤760 px'te tanıtım metinleri ve AI Asistan FAB'ı gizlenir (ekrana sığsın).
 - Form fotoğraf önizlemesi `.photo-order`: ilk kare kapaktır, ◀ ▶ ★ ile sıralanır.
 - Açıklamalar `.desc-text` (`white-space: pre-line`) ile basılır; madde ve
   satır sonları detay sayfasında korunur.

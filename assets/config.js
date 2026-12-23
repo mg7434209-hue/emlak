@@ -1385,11 +1385,8 @@ EMLAK.config = {
     aiPerHour: 12,          // üye başına saatlik AI analizi
     aiBodyMB: 8,
     aiEffort: "medium",
-    // Yapay zekâ uyarısı (ilan-ver.html): sağlayıcı girdileri en az 30 gün saklar; metin kvkk.html madde 4 ile AYNI şeyi söyler
-    aiNote: "Tapu, kimlik, ruhsat ya da tanınabilir kişi içeren fotoğraf yüklemeyin; ad, telefon ve kimlik numarası yazmayın.",
-    aiConfirm: "Yazdıklarınız ve seçtiğiniz fotoğraflar, ilanı hazırlamak için yurt dışındaki yapay zekâ hizmetine (Anthropic, ABD) gönderilir ve orada en az 30 gün saklanır. Telefon, e-posta, taşınmaz numarası ve plaka gönderilmeden önce gizlenir; belgeye benzeyen fotoğraflar gönderilmez. Bu denetim her şeyi yakalayamayabilir: tapu, kimlik ya da ruhsat fotoğrafı varsa önce çıkarın.",
-    aiYes: "Yapay zekâ ile hazırla",
-    aiNo: "Yapay zekâsız devam et",
+    aiNote: "Fotoğraflarınız ve yazınız yurt dışındaki bir yapay zekâ hizmetiyle (Anthropic) incelenir. Tapu, kimlik ya da ruhsat fotoğrafı eklemeyin.",
+    priceHint: { min: 3, m2Range: 2 },   // fiyat önerisi: aynı ilçe + tür + satılık/kiralık en az `min` yayındaki ilan, m² en çok `m2Range` kat farklı
   },
 
   // ── AI asistan ayarları ─────────────────────────────────────────────────

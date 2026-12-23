@@ -14,7 +14,7 @@
 "use strict";
 const crypto = require("crypto");
 
-const MODEL = () => process.env.DENETIM_MODEL || "claude-opus-5-6";
+const MODEL = () => process.env.DENETIM_MODEL || "claude-opus-5-5";
 const conf = () => global.EMLAK.config;
 const checkConf = () => (conf().moderation || {}).check || {};
 

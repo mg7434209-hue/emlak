@@ -731,12 +731,7 @@
     return r;
   }
 
-  // ── 8) SOHBETLE İLAN (yazı ya da mikrofon) ──────────────────────────────
-  // Asistan eksik bilgiyi TEK TEK sorar; her cevap sorunun bağlamıyla
-  // (ör. "140" → "140 m2") birikmiş metne eklenir ve metin baştan analiz
-  // edilir. Böylece yazarak, konuşarak ya da karışık yapıştırarak verilen
-  // bilgi AYNI çözümleyiciden geçer.
-
+  // ── 8) SESLE YAZMA ──────────────────────────────────────────────────────
   // Konuşma tanıma çıktısı: "dört milyon yedi yüz elli bin" → "4750000",
   // "4 milyon 750 bin" → "4750000", "3 artı 1" → "3+1".
   const NUMW = {
@@ -796,109 +791,22 @@
       .replace(/\bmetre ?kare\b/gi, "m2");
   }
 
-  const SKIP_RE = /^(gec|atla|bilmiyorum|bilmiyom|emin degilim|yok|hayir|sonra|pas)\b/;
-  const DONE_RE = /\b(tamam|bitti|olustur|hazirla|yayinla|bu kadar|hepsi bu)\b/;
-  const KONUT = ["daire", "residence", "villa", "mustakil", "yazlik"];
-  const KATLI = ["daire", "residence", "ofis", "dukkan"];
-  const nums = (s) => (deThousand(s).match(/\d+(?:[.,]\d+)?/g) || []).map((x) => parseFloat(x.replace(",", ".")));
-
-  // Sorular SIRAYLA: önce ilanı tanımlayan zorunlular, sonra ayrıntı, en son fotoğraf.
-  // has(r, ctx) true ise soru sorulmaz; ctx(a) cevabı çözümleyicinin anlayacağı biçime çevirir.
-  const QUESTIONS = [
-    { key: "tur", required: true,
-      ask: () => "Merhaba! Ne satıyor ya da kiralıyorsunuz? Örneğin “satılık 3+1 daire”, “kiralık dükkan” ya da “2019 model Corolla”.",
-      has: (r) => !!r.kind },
-    { key: "kategori", required: true, ask: () => "Satılık mı, kiralık mı?",
-      has: (r) => !!r.category && !r.categoryGuessed },
-    { key: "konum", required: true, ask: () => "Hangi il, ilçe ve mahallede?", has: (r) => !!r.district },
-    { key: "m2", required: true, when: (r) => r.segment === "emlak",
-      ask: (r) => LAND.indexOf(r.kind) >= 0 ? "Yüz ölçümü kaç metrekare ya da kaç dönüm?" : "Kaç metrekare? Brüt ve net biliyorsanız ikisini de söyleyin.",
-      has: (r) => r.m2 > 0,
-      ctx: (a) => { const n = nums(a); if (/m2|metrekare|donum|dekar/.test(strip(a))) return a;
-        return n.length >= 2 ? `brüt ${n[0]} m2 net ${n[1]} m2` : n.length ? `${n[0]} m2` : a; } },
-    { key: "oda", when: (r) => KONUT.indexOf(r.kind) >= 0, ask: () => "Kaç oda, kaç salon? (ör. 3+1)",
-      has: (r) => !!r.rooms,
-      ctx: (a) => { const n = nums(a); return /\+/.test(a) || n.length < 2 ? a : `${n[0]}+${n[1]}`; } },
-    { key: "yas", when: (r) => r.segment === "emlak" && LAND.indexOf(r.kind) < 0 && ["bina"].indexOf(r.kind) < 0,
-      ask: () => "Bina kaç yaşında? (sıfır binaysa “sıfır” deyin)", has: (r) => r.age != null,
-      ctx: (a) => { const n = nums(a); return /sifir|yeni/.test(strip(a)) ? "sıfır bina" : n.length ? `bina yaşı ${n[0]}` : a; } },
-    { key: "kat", when: (r) => KATLI.indexOf(r.kind) >= 0, ask: () => "Kaçıncı katta ve bina kaç katlı?",
-      has: (r) => !!r.details.katNo,
-      ctx: (a) => { const q = strip(a); if (/giris|bahce|zemin|bodrum|cati|yuksek/.test(q) && !/kat/.test(q)) return a + " kat";
-        const n = nums(a); return /kat/.test(q) ? a : n.length >= 2 ? `${n[0]}. kat ${n[1]} katlı` : n.length ? `${n[0]}. kat` : a; } },
-    { key: "isitma", when: (r) => KONUT.indexOf(r.kind) >= 0, ask: () => "Isıtma nasıl? (kombi, merkezi, yerden ısıtma, klima…)",
-      has: (r) => !!r.details.isitma },
-    { key: "marka", required: true, when: (r) => r.segment === "vasita" && ["otomobil", "suv", "elektrikli"].indexOf(r.kind) >= 0,
-      ask: () => "Marka ve modeli nedir?", has: (r) => !!r.brand },
-    { key: "yilkm", required: true, when: (r) => r.segment === "vasita", ask: () => "Model yılı ve kilometresi kaç?",
-      has: (r) => !!r.year && r.km != null,
-      ctx: (a) => { const n = nums(a); if (/km|model/.test(strip(a))) return a;
-        const y = n.find((x) => x >= 1950 && x <= new Date().getFullYear() + 1);
-        const k = n.find((x) => x !== y);
-        return [y ? `${y} model` : "", k != null ? `${k} km` : ""].join(" ").trim() || a; } },
-    { key: "fiyat", required: true, ask: (r) => r.category === "kiralik" ? "Aylık kira bedeli ne kadar?" : "Fiyatı ne kadar?",
-      has: (r) => r.price > 0,
-      ctx: (a) => (/fiyat|tl|lira|₺/.test(strip(a)) ? a : "fiyat " + a + " tl") },
-    // TAŞINMAZ NUMARASI ZORUNLU (config.fieldDefs.tasinmazNo.required) — emlak türlerinde sorulur
-    { key: "tapuno", required: true,
-      when: (r) => r.segment === "emlak" && D.requiredFields(r.kind).some((f) => f.key === "tasinmazNo"),
-      ask: () => "Taşınmaz numarası nedir? Tapu senedinizin üzerinde ya da e-Devlet › Tapu Bilgilerim ekranında yazar. Rakamları yazabilir ya da söyleyebilirsiniz.",
-      has: (r) => !!r.details.tasinmazNo,
-      ctx: (a) => { const d = String(a).replace(/\D/g, ""); return d.length >= 5 ? "taşınmaz numarası " + d : a; } },
-    { key: "ek", ask: (r) => r.segment === "vasita"
-        ? "Eklemek istediğiniz bir şey var mı? Hasar kaydı, boya-değişen, renk, takas… Yoksa “yok” deyin."
-        : "Eklemek istediğiniz özellik var mı? Site, havuz, otopark, manzara, tapu durumu, aidat, krediye uygunluk… Yoksa “yok” deyin.",
-      has: () => false },
-    { key: "foto", photo: true,
-      ask: () => "Şimdi fotoğraf zamanı: “Fotoğraf Çek” düğmesine basıp çekin. Dış cephe, salon, mutfak, odalar, banyo ve manzara iyi bir sıradır. Bitince “tamam” deyin.",
-      has: (r, c) => c.photos >= c.minPhotos },
-  ];
-  // Sıradaki soru: cevaplanmamış ve daha önce geçilmemiş ilk uygun soru.
-  function nextQuestion(r, c) {
-    return QUESTIONS.find((q) => (!q.when || q.when(r)) && !c.asked.has(q.key) && !q.has(r, c)) || null;
+  // ── 9) FİYAT ÖNERİSİ: yalnız sitede YAYINDAKİ benzer ilanlardan (kaynaksız piyasa verisi kullanılmaz) ──
+  // Yeterli benzer ilan yoksa null döner ve ekranda hiçbir şey gösterilmez.
+  function priceHint(l, all) {
+    const P = (C.studio && C.studio.priceHint) || {};
+    if (!l || l.segment !== "emlak" || !(l.m2 > 0) || !l.district || !l.kind || !l.category) return null;
+    const range = P.m2Range || 2;
+    const unit = (all || []).filter((x) => (!x.status || x.status === "active") && x.kind === l.kind && x.category === l.category &&
+      x.city === l.city && x.district === l.district && x.price > 0 && x.m2 >= l.m2 / range && x.m2 <= l.m2 * range).map((x) => x.price / x.m2).sort((a, b) => a - b);
+    if (unit.length < (P.min || 3)) return null;
+    const k = unit.length >> 1, med = unit.length % 2 ? unit[k] : (unit[k - 1] + unit[k]) / 2;
+    const raw = med * l.m2, step = Math.pow(10, Math.max(0, Math.floor(Math.log10(raw)) - 1));
+    return { price: Math.round(raw / step) * step, n: unit.length };
   }
-  const missingRequired = (r, c) => QUESTIONS.filter((q) => q.required && (!q.when || q.when(r)) && !q.has(r, c));
-  // Cevabı soruya göre yorumla; "geç/bilmiyorum" ise null döner (soru atlanır).
-  function contextualize(q, answer) {
-    const a = normalizeSpeech(answer).trim();
-    if (!a) return null;
-    if (SKIP_RE.test(strip(a)) && a.split(/\s+/).length <= 3) return null;
-    if (q && q.key === "kategori") {
-      const s = strip(a);
-      if (/kira/.test(s)) return "kiralık";
-      if (/sat/.test(s)) return "satılık";
-    }
-    return q && q.ctx ? q.ctx(a) : a;
-  }
-  // İki analiz arasında yeni öğrenilenleri kısa cümleyle söyle ("Anladım: …")
-  function learned(prev, r) {
-    const p = prev || { details: {}, features: [] };
-    const out = [];
-    const add = (cond, txt) => { if (cond) out.push(txt); };
-    add(r.kind && r.kind !== p.kind, kindLabel(r.kind));
-    add(r.category && r.category !== p.category, r.category === "kiralik" ? "kiralık" : "satılık");
-    add(r.district && r.district !== p.district, [r.district, r.city].join(", "));
-    add(r.locality && r.locality !== p.locality, r.locality);
-    add(r.m2 && r.m2 !== p.m2, `${fmt(r.m2)} m²` + (r.m2Net ? ` (net ${fmt(r.m2Net)})` : ""));
-    add(r.rooms && r.rooms !== p.rooms, r.rooms);
-    add(r.age != null && r.age !== p.age, r.age === 0 ? "sıfır bina" : `${r.age} yaşında`);
-    add(r.year && r.year !== p.year, `${r.year} model`);
-    add(r.brand && r.brand !== p.brand, [r.brand, r.model].filter(Boolean).join(" "));
-    add(r.km != null && r.km !== p.km, `${fmt(r.km)} km`);
-    add(r.price && r.price !== p.price, `${fmt(r.price)} ₺`);
-    Object.keys(r.details).forEach((k) => {
-      if (r.details[k] !== p.details[k] && C.fieldDefs[k]) {
-        out.push(`${C.fieldDefs[k].label}: ${r.details[k] === true ? "var" : r.details[k]}`);
-      }
-    });
-    r.features.filter((f) => p.features.indexOf(f) < 0 && !(f === "Site İçi" && r.details.siteAdi) &&
-      !(f === "Doğalgaz" && /doğalgaz/i.test(r.details.isitma || ""))).forEach((f) => out.push(f));
-    return out;
-  }
-  const chat = { normalizeSpeech, nextQuestion, missingRequired, contextualize, learned, isDone: (a) => DONE_RE.test(strip(a)), QUESTIONS };
 
   EMLAK.studio = {
-    chat,
+    normalizeSpeech, priceHint,
     analyzeText, analyzePhoto, enhancePhoto, thumbForAi, preview, pickPhotos,
     title, description, readiness, mergeAi, kindLabel, fieldsOfKind, normPhone,
   };

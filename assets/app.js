@@ -127,7 +127,7 @@
           <p class="eids-err" id="uiErr" hidden></p>
           <div class="cf-actions">
             <button class="btn${o.danger ? " btn-danger" : ""}" id="uiOk" type="button">${esc(o.okText || "Tamam")}</button>
-            ${o.cancel === false ? "" : '<button class="btn ghost" id="uiNo" type="button">' + esc(o.noText || "Vazgeç") + "</button>"}
+            ${o.cancel === false ? "" : '<button class="btn ghost" id="uiNo" type="button">Vazgeç</button>'}
           </div></div>`;
         document.body.appendChild(host);
         const inp = $("#uiIn", host);
