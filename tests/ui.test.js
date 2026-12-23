@@ -239,8 +239,8 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
     // (Telefon paketinden SONRA çalışır: buradaki yayındaki ilanlar ilan detayındaki "benzer ilanlar" kartına girer.)
     const yol = (pg, root) => pg.evaluate((root) => [...document.querySelectorAll(root + " .yol:not(.yol-mini) .yol-s")].map((e) => e.dataset.step + ":" + e.className.replace("yol-s is-", "")), root);
     const fillForm = async (pg, no, title) => {
-      await pg.click("#stSkip"); await sleep(250);
-      await pg.click('#wzSeg li[data-v="emlak"]'); await pg.click("#wzGroup li >> nth=0"); await pg.click('#wzKind li[data-v="daire"]'); await pg.click('#wzCat li[data-v="satilik"]'); await pg.click("#wzGo"); await sleep(450);
+      await pg.click('#startGrid [data-start="emlak"]'); await pg.click("#stSkip"); await sleep(250);
+      await pg.click("#wzGroup li >> nth=0"); await pg.click('#wzKind li[data-v="daire"]'); await pg.click('#wzCat li[data-v="satilik"]'); await pg.click("#wzGo"); await sleep(450);
       await pg.selectOption("#pCity", "İzmir"); await pg.selectOption("#pDistrict", "Konak"); await pg.fill("#pPrice", "4250000"); await pg.fill("#pM2", "120"); await pg.selectOption("#pRooms", "3+1");
       await pg.fill("#kf_tasinmazNo", no); await pg.fill("#pTitle", title); await pg.selectOption("#pSellerType", "ofis"); await pg.fill("#pLicense", "0700123");
       await pg.check("#featBoxes input >> nth=1"); await sleep(700);   // taslak 0,5 sn sonra yazılır
@@ -584,6 +584,7 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
         await ctx.route("**/api/ai/status", (r) => r.fulfill({ json: { vision: true } }));
         await ctx.route("**/api/ai/studio", (r) => { sent.push(r.request().postDataJSON()); return r.fulfill({ json: { ok: true, result: { photos: [], features: [], details: {}, warnings: [], title: "Manavgat 3+1 daire", description: "Ferah daire." } } }); });
         await pg.goto(BASE + "ilan-ver.html", { waitUntil: "load" }); await sleep(500);
+        await pg.click('#startGrid [data-start="emlak"]');
         assert.strictEqual(await pg.locator("#studio [role=tab], #stChat").count(), 0, "sekme/sohbet geri gelmiş");
         assert.ok(/Tapu, kimlik/.test(await pg.locator("#stMode").innerText()));
         const files = await pg.evaluate(async () => {
@@ -631,12 +632,37 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
       await ctx.close();
     });
 
+    await t("İlan Ver açılışı: tek soru + üç seçenek (ilk ekranda); seçim sonraki ekranı kurar; geri dönülür; ?tur=arac doğrudan açar; hesabı hazır üyede başka kart yok", async () => {
+      for (const w of [390, 1280]) {
+        const { ctx, pg } = await newCtx({ w, h: 844, user: true });
+        await pg.goto(BASE + "ilan-ver.html", { waitUntil: "load" }); await sleep(700);
+        const cards = await pg.locator("#startGrid .start-card").evaluateAll((a) => a.map((x) => ({ t: x.querySelector("b").textContent, b: x.getBoundingClientRect().bottom })));
+        assert.deepStrictEqual(cards.map((x) => x.t), ["Emlak", "Araç", "Ürün ve diğer"]); assert.ok(cards.every((x) => x.b < 780), "kartlar ilk ekrana sığmıyor " + JSON.stringify(cards));
+        for (const id of ["studio", "catWizard", "ilanVerForm", "yolWrap", "ivPreview"]) assert.ok(!(await pg.isVisible("#" + id)), id + " açılışta görünüyor");
+        if (process.env.UI_SHOT) await pg.screenshot({ path: `${process.env.UI_SHOT}/basla-${w}.png` });
+        await pg.click('#startGrid [data-start="vasita"]');
+        assert.ok(!(await pg.isVisible("#ivStart")) && await pg.isVisible("#stText") && !(await pg.isVisible("#startNote")));
+        assert.ok(/Volkswagen/.test(await pg.getAttribute("#stText", "placeholder"))); assert.ok(/Araç/.test(await pg.innerText("#startBack")));
+        if (process.env.UI_SHOT) await pg.screenshot({ path: `${process.env.UI_SHOT}/basla-arac-${w}.png` });
+        await pg.click("#stSkip"); await sleep(150);
+        assert.ok(!(await pg.isVisible("#studio")) && !(await pg.isVisible("#wzSeg")) && (await pg.locator("#wzGroup li").count()) === 4, "kategori adımı araca göre açılmadı");
+        if (process.env.UI_SHOT) await pg.screenshot({ path: `${process.env.UI_SHOT}/basla-kategori-${w}.png` });
+        await pg.click("#wzBack"); assert.ok(await pg.isVisible("#studio")); await pg.click("#startBack"); assert.ok(await pg.isVisible("#ivStart") && !(await pg.isVisible("#studio")));
+        await pg.click('#startGrid [data-start="diger"]'); assert.ok(/taslak/.test(await pg.innerText("#startNote")), "yayını kapalı bölüm söylenmiyor");
+        await pg.goto(BASE + "ilan-ver.html?tur=arac", { waitUntil: "load" }); await sleep(500); assert.ok(await pg.isVisible("#studio"));
+        await pg.fill("#stText", "satılık daire takas olur 2016 model opel astra dizel 120 bin km 500.000 tl"); await pg.click("#stRun");
+        await pg.waitForFunction(() => !document.querySelector("#stResult").hidden, null, { timeout: 15000 });
+        await pg.click("#stApply"); await sleep(400);
+        assert.strictEqual(await pg.evaluate(() => document.querySelector("#wzSeg li[aria-selected=true]").dataset.v), "vasita", "seçilen tür korunmadı");
+        assert.deepStrictEqual(pg.__errs, []); await ctx.close();
+      }
+    });
     await t("İlan Ver, araç: oda sayısı / m² / bina yaşı çıkmaz; markalar alfabetik; Diğer marka ve serbest model yazılır (1280 ve 390 px)", async () => {
       for (const w of [1280, 390]) {
         const { ctx, pg } = await newCtx({ w, h: 844, user: true });
         await pg.goto(BASE + "ilan-ver.html", { waitUntil: "load" }); await sleep(600);
-        await pg.click("#stSkip"); await sleep(200);
-        for (const [ul, txt] of [["#wzSeg", /Araç|Vasıta/], ["#wzGroup", /Otomobil/], ["#wzKind", /^Otomobil/], ["#wzCat", /Satılık/]]) { await pg.locator(ul + " li").filter({ hasText: txt }).first().click(); await sleep(120); }
+        await pg.click('#startGrid [data-start="vasita"]'); await pg.click("#stSkip"); await sleep(200);
+        for (const [ul, txt] of [["#wzGroup", /Otomobil/], ["#wzKind", /^Otomobil/], ["#wzCat", /Satılık/]]) { await pg.locator(ul + " li").filter({ hasText: txt }).first().click(); await sleep(120); }
         await pg.locator("#wzDone button, #wzDone .btn").first().click(); await sleep(300);
         for (const id of ["pRooms", "pM2", "pM2Net", "pAge"]) assert.ok(!(await pg.isVisible("#" + id)), id + " araçta görünüyor (" + w + ")");
         const br = await pg.locator("#pBrand option").allTextContents();

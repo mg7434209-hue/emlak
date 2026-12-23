@@ -86,7 +86,7 @@ html[data-theme="dark"] {
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 /* İlan Ver, oturum yokken: assets/erken.js data-uye="yok" yazar; stüdyo hiç boyanmadan üyelik kapısı görünür (sayfa-ilan-ver.js aynı kuralı uygular) */
-html[data-uye="yok"] #studio, html[data-uye="yok"] #ivSteps, html:not([data-uye="yok"]) #ilanVerGate.kapali { display: none; }
+html[data-uye="yok"] #studio, html[data-uye="yok"] #ivStart, html[data-uye="yok"] #ivSteps, html:not([data-uye="yok"]) #ilanVerGate.kapali { display: none; }
 html { scroll-behavior: smooth; }
 body {
   font-family: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
@@ -1276,3 +1276,20 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
 .src-table th, .src-table td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); }
 .src-table td:last-child, .src-table th:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 .src-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 10px; }
+
+/* İlan Ver açılışı: "Ne ilanı vereceksiniz?" (config.studio.start) — masaüstünde üç kart yan yana, telefonda alt alta satır */
+.iv-ask { font-size: 1.3rem; margin-bottom: 14px; }
+.start-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.start-card { display: grid; gap: 6px; justify-items: center; text-align: center; padding: 28px 18px; background: var(--surface); color: var(--text);
+  border: 1.5px solid var(--border-strong); border-radius: var(--radius); cursor: pointer; font: inherit; }
+.start-card .ic { width: 44px; height: 44px; color: var(--primary); }
+.start-card b { font-size: 1.15rem; }
+.start-card span { color: var(--muted); font-size: .92rem; }
+.start-card:hover, .start-card:focus-visible { border-color: var(--primary); background: var(--info-bg); }
+.pick-cols.tur-secili .pick-col:first-child { display: none; }
+@media screen and (max-width: 760px) {
+  .iv-ask { font-size: 1.2rem; }
+  .start-grid { grid-template-columns: 1fr; gap: 10px; }
+  .start-card { grid-template-columns: 44px 1fr; justify-items: start; text-align: left; align-items: center; column-gap: 14px; row-gap: 2px; padding: 18px 16px; }
+  .start-card .ic { grid-row: 1 / span 2; width: 36px; height: 36px; }
+}

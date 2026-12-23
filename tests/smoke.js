@@ -54,7 +54,7 @@ const daire = (over) => Object.assign({
   });
   let log = "";
   srv.stdout.on("data", (d) => { log += d; }); srv.stderr.on("data", (d) => { log += d; });
-  const done = (code) => { try { srv.kill(); } catch (e) { /* kapalı */ } try { fs.rmSync(DATA, { recursive: true, force: true }); } catch (e) { /* temizlik */ } process.exit(code); };
+  const done = (code) => { try { srv.kill(); } catch (e) { /* kapalı */ } try { fs.rmSync(DATA, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch (e) { /* temizlik */ } process.exit(code); };
   try { await waitReady(); } catch (e) { console.log(log); done(1); return; }
   console.log(`İlan AI duman testi (port ${PORT})`);
 
@@ -443,7 +443,7 @@ const daire = (over) => Object.assign({
       const ap1 = await post("api/admin/action", { id: made1.j.id, action: "approve" }, hAdm);
       assert.strictEqual(ap1.s, 403, "kilit açıkken de yönetici elle yayına alamamalı"); assert.ok(ap1.j.eidsOnly);
       assert.strictEqual((await adminListing(made1.j.id)).status, "pending", "sahipsiz yönetici ilanı yayına girdi");
-    } finally { try { srv2.kill(); } catch (e) { /* kapalı */ } try { fs.rmSync(data2, { recursive: true, force: true }); } catch (e) { /* temizlik */ } }
+    } finally { try { srv2.kill(); } catch (e) { /* kapalı */ } try { fs.rmSync(data2, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch (e) { /* temizlik */ } }
   });
   await t("YEDEKTEN YÜKLEME: mevcut ilanlar önce backups/ klasörüne yedeklenir, sayı bildirilir", async () => {
     const cur = (await call("api/admin/listings", null, hAdm)).j.listings;
@@ -593,7 +593,7 @@ const daire = (over) => Object.assign({
       assert.ok(has("kal.webp") && has("kal.t.webp"), "ilana bağlı fotoğraf/küçüğü silindi");
       assert.ok(!has("yetim.webp") && !has("yetim.t.webp"), "yetim dosyalar silinmedi");
       assert.ok(has("yeni.t.webp"), "yeni dosya silindi");
-    } finally { try { sv.kill(); } catch (e) { /* kapalı */ } fs.rmSync(dir, { recursive: true, force: true }); }
+    } finally { try { sv.kill(); } catch (e) { /* kapalı */ } fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
   });
 
   await t("KOTA hesap türüne göre: bireysel 40 MB, emlak işletmesi ve galeri 300 MB; yönetim panelinde türler görünür", async () => {

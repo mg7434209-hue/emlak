@@ -1448,6 +1448,17 @@ EMLAK.config = {
   // analizi her zaman çalışır; sunucuda ANTHROPIC_API_KEY varsa fotoğraflar
   // ayrıca Claude ile "görülerek" etiketlenir (oda, kalite, kapak, açıklama).
   studio: {
+    // İlan Ver açılış ekranı: "Ne ilanı vereceksiniz?" kartları. Ad, alt yazı, sıra ve stüdyo metni YALNIZ buradan; seçim sonraki ekranı o türe göre kurar.
+    // `segment` config.segments'teki anahtardır; `code` adreste kullanılır (ilan-ver.html?tur=arac).
+    start: [
+      { segment: "emlak", code: "emlak", icon: "home", title: "Emlak", sub: "Daire, villa, arsa, iş yeri", lead: "Emlak ilanınızı anlatın",
+        placeholder: "Örn: Manavgat Sarılar'da satılık 3+1 daire, 140 m², 3. kat, 4 yaşında, havuzlu site. Fiyat 4.750.000 TL." },
+      { segment: "vasita", code: "arac", icon: "car", title: "Araç", sub: "Otomobil, motosiklet, ticari", lead: "Aracınızı anlatın",
+        placeholder: "Örn: 2016 Volkswagen Golf dizel otomatik, 120 bin km, hasar kaydı yok, Antalya Manavgat. Fiyat 900.000 TL." },
+      { segment: "diger", code: "urun", icon: "tag", title: "Ürün ve diğer", sub: "Eşya, yedek parça, iş makinesi, hizmet", lead: "Ürününüzü anlatın",
+        placeholder: "Örn: Az kullanılmış buzdolabı, garantisi sürüyor, Antalya Manavgat'tan elden teslim. Fiyat 15.000 TL.",
+        note: "Bu bölümde ilan yayını şimdilik kapalı; ilanınız taslak olarak kaydedilir." },
+    ],
     maxInputPhotos: 30,     // stüdyoya bırakılabilecek ham fotoğraf
     minPhotos: 2,           // hazırlık puanında "yeterli fotoğraf" eşiği
     dupDistance: 6,         // dHash farkı ≤ bu ise "benzer kare" sayılır

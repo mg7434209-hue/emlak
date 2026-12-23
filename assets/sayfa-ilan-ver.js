@@ -23,8 +23,7 @@
       $("#ilanVerForm").style.display = "none";
       const wizEl = $("#catWizard");
       if (wizEl) wizEl.style.display = "none";   // kategori seçici de kapanır
-      const stEl = $("#studio");
-      if (stEl) stEl.style.display = "none";     // AI stüdyosu da kapanır
+      ["#studio", "#ivStart"].forEach((q) => { const e = $(q); if (e) e.style.display = "none"; });     // açılış kartları ve stüdyo da kapanır
       const stepsEl = $("#ivSteps");
       if (stepsEl) stepsEl.style.display = "none";
       const ph = $(".page-head p");
@@ -196,9 +195,10 @@
           <p class="notice" id="yolEidsOut" role="status" hidden></p>`;
       } else next = "";                          // hesap hazır: sıradaki adım ilan bilgileridir (form aşağıda), ayrı kutu gerekmez
       const ready = u.phoneVerified === true && !!(u.eids && u.eids.verified === true);
-      if (prepOpen == null) prepOpen = !ready;
+      wrap.hidden = ready;                          // hesabı hazır üyede bu kart yer kaplamaz; çizgi "Gönderildi" ekranında ve Hesabım'da görünür
+      if (prepOpen == null) prepOpen = false;       // sade açılış: ayrıntılar dokununca açılır
       // Dar ekranda hesabı hazır üyede çizgi tek satıra kapanır (stüdyo ilk ekranda kalsın); dokununca açılır
-      if (yolOpen == null) yolOpen = !ready || !window.matchMedia("(max-width: 760px)").matches;
+      if (yolOpen == null) yolOpen = false;
       const prep = (EJ.prep || []).map((it) => {
         const done = it.auto === "phone" ? u.phoneVerified === true : null;      // null: üyenin kendi kontrolü (işaretli GÖSTERİLMEZ)
         return `<li class="${done ? "is-done" : ""}">${EMLAK.icon(done ? "check" : done === false ? "next" : "dot")}
@@ -294,6 +294,34 @@
       return true;
     }
 
+    // ── AÇILIŞ: "Ne ilanı vereceksiniz?" → seçilen türün stüdyosu ─────────
+    let startSeg = "";
+    function show(what) {
+      $("#ivStart").style.display = what === "start" ? "" : "none";
+      $("#studio").style.display = what === "studio" ? "" : "none";
+    }
+    function chooseStart(seg) {
+      const s = (C.studio.start || []).find((x) => x.segment === seg);
+      if (!s) return;
+      startSeg = seg;
+      $("#startName").textContent = s.title; $("#stLead").textContent = s.lead; $("#stText").placeholder = s.placeholder;
+      $("#startNote").hidden = !s.note; $("#startNote").textContent = s.note || "";
+      show("studio");
+      window.scrollTo({ top: 0 });
+    }
+    $("#startGrid").innerHTML = (C.studio.start || []).map((s) => `<button class="start-card" type="button" data-start="${esc(s.segment)}">${EMLAK.icon(s.icon)}<b>${esc(s.title)}</b><span>${esc(s.sub)}</span></button>`).join("");
+    $$("#startGrid [data-start]").forEach((b) => b.addEventListener("click", () => chooseStart(b.dataset.start)));
+    $("#startBack").addEventListener("click", () => { startSeg = ""; show("start"); });
+    // Seçilen tür esastır: metinden başka tür çıkarsa (ör. "araç takası olur" yazan daire) tür seçime göre düzeltilir
+    function keepSeg(l) {
+      if (!startSeg || !l) return l;
+      if (l.kind && D.segmentOf(l.kind) !== startSeg) l.kind = "";
+      l.segment = startSeg;
+      if (startSeg !== "vasita") ["brand", "model", "fuel", "gear", "km", "year"].forEach((k) => { l[k] = undefined; });
+      return l;
+    }
+    { const t = (C.studio.start || []).find((x) => x.code === new URLSearchParams(location.search).get("tur")); if (t) chooseStart(t.segment); }
+
     // ── ADIM ADIM KATEGORİ SEÇİCİ ────────────────────────────────────────
     // Form 30+ alan taşıyabiliyor; hepsini birden göstermek yerine önce
     // kategori sorulur (İlan Türü → Kategori → Tür → Durum), sonra YALNIZCA
@@ -363,8 +391,7 @@
         form.style.display = "";
         setStep(2);
         basMetni(false);
-        const st = $("#studio");
-        if (st) st.style.display = "none";
+        show("");
         window.scrollTo({ top: form.offsetTop - 70, behavior: "smooth" });
         if (pendingStudio) { const p = pendingStudio; pendingStudio = null; applyStudio(p); }
       }
@@ -382,9 +409,11 @@
       const ph0 = $(".page-head p");
       if (ph0) ph0.textContent = "Bilgilerinizi karışık halde AI İlan Stüdyosu'na verin ya da formu adım adım kendiniz doldurun. İlanınız e-Devlet (EİDS) yetki doğrulaması olumlu sonuçlanınca yayınlanır; ilan yayınlama kapalıyken taslak olarak bekler.";
       $("#wzGo").addEventListener("click", formaGec);
+      $("#wzBack").addEventListener("click", () => { wiz.style.display = "none"; pendingStudio = null; show(startSeg ? "studio" : "start"); });
       $("#crumbChange").addEventListener("click", () => {
         form.style.display = "none";
         wiz.style.display = "";
+        $(".pick-cols", wiz).classList.remove("tur-secili");
         setStep(1);
         basMetni(true);
         window.scrollTo({ top: wiz.offsetTop - 70, behavior: "smooth" });
@@ -401,6 +430,8 @@
         // Eksik kategori: sihirbaz bilinen kısımla açılır
         open(seg, kind) {
           const g = seg && kind ? D.groupsOf(seg).find((x) => x.kinds.some((k) => k.kind === kind)) : null;
+          show("");
+          $(".pick-cols", wiz).classList.toggle("tur-secili", !!seg);     // tür açılış ekranında seçildi: ilk sütun yinelenmez
           Object.assign(secim, { segment: seg || "", group: g ? g.label : "", kind: g ? kind : "", category: "" });
           ciz();
           form.style.display = "none";
@@ -906,7 +937,7 @@
       ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("on"); }));
       ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("on"); }));
       drop.addEventListener("drop", (e) => stAdd(e.dataTransfer && e.dataTransfer.files));
-      $("#stSkip").addEventListener("click", () => { if (wizardApi) wizardApi.open(); });
+      $("#stSkip").addEventListener("click", () => { if (wizardApi) wizardApi.open(startSeg); });
 
       // Sesle yazma: konuşma metin kutusuna eklenir (Web Speech API). Destek yoksa düğme gizlenir; klavyenin dikte tuşu çalışır.
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -948,7 +979,7 @@
         stWarn = [];
         try {
           prog(4, "Metin çözümleniyor…");
-          stBase = ST.analyzeText(text);
+          stBase = keepSeg(ST.analyzeText(text));
           stItems = [];
           const skipped = [];
           for (let i = 0; i < stIn.length; i++) {
@@ -978,7 +1009,7 @@
               const j = await r.json().catch(() => ({}));
               if (r.ok && j.result) {
                 const ai = j.result;
-                stBase = ST.mergeAi(stBase, ai);
+                stBase = keepSeg(ST.mergeAi(stBase, ai));
                 (ai.photos || []).forEach((p) => {
                   const it = pool[p.index];
                   if (it) it.ai = { label: p.label, caption: p.caption, quality: p.quality, include: p.include, issues: p.issues };

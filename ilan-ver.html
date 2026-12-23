@@ -48,10 +48,10 @@
     <div class="container" id="ivReturn" hidden></div>
     <div class="container" id="draftBarWrap" style="margin-top:14px" hidden><div class="notice draft-bar" id="draftBar"></div></div>
 
-    <!-- YAYIN YOLCULUĞU: beş adımlık çizgi + sıradaki adım (telefon kodu / e-Devlet bu sayfada) + hazırlık listesi.
-         assets/sayfa-ilan-ver.js renderYol() çizer; çizgi çekirdekteki journeySteps/journeyHTML ile her yerde aynıdır. -->
-    <div class="container section" id="yolWrap" style="padding-top:14px;padding-bottom:0" hidden>
-      <div class="form-card yol-card" id="yolCard"></div>
+    <!-- AÇILIŞ: tek soru. Kartlar config.studio.start'tan çizilir; seçimden sonra yalnız o türün ekranı görünür. -->
+    <div class="container section" id="ivStart" style="padding-top:14px">
+      <h2 class="iv-ask">Ne ilanı vereceksiniz?</h2>
+      <div class="start-grid" id="startGrid"></div>
     </div>
 
     <!-- Üyelik kapısı: sunucuda ilan vermek için giriş gerekir -->
@@ -70,19 +70,20 @@
     <!-- ADIM 0 (önerilen): AI İLAN STÜDYOSU — karışık metin + sıralanmamış
          fotoğraflar → analiz → yayına hazır ilan. Mantık assets/studio.js,
          denetim sayfa-ilan-ver.js pageIlanVer() içindeki studio IIFE'si. -->
-    <div class="container section" id="studio" style="padding-top:18px">
+    <div class="container section" id="studio" style="padding-top:14px;display:none">
       <div class="form-card studio-card">
         <div class="studio-head">
-          <span class="studio-pill"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500 13.800 9l5.700 1.800-5.700 1.800L12 18.300l-1.800-5.700L4.500 10.800 10.200 9z"/></svg> AI İlan Stüdyosu</span>
-          <h2>Anlatın, fotoğrafları ekleyin; ilanınızı biz hazırlayalım</h2>
-          <p>Sırası ve düzeni önemli değil. Yapay zekâ ilan metnini yazar, fotoğrafları düzenler.</p>
+          <button class="btn ghost sm" id="startBack" type="button">← <span id="startName">Emlak</span> · Değiştir</button>
+          <h2 id="stLead">İlanınızı anlatın</h2>
+          <p>Kısaca yazın ya da konuşun, fotoğrafları ekleyin; ilan metnini biz hazırlayalım.</p>
+          <p class="notice" id="startNote" hidden></p>
         </div>
         <!-- TEK EKRAN: düz yazı (ya da konuşarak yazma) + fotoğraflar + tek düğme -->
         <div class="studio-grid">
           <div>
-            <div class="st-lbl"><label for="stText">İlanınızı anlatın</label>
+            <div class="st-lbl"><label for="stText">İlan bilgileri</label>
               <button type="button" class="btn ghost sm" id="stMic" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11.500a6 6 0 0 0 12 0M12 17.500V21"/></svg> <span>Konuşarak yaz</span></button></div>
-            <textarea id="stText" rows="9" placeholder="Örn: Manavgat Sarılar Mah. 3+1 daire, brüt 140 net 120 m2, 3. kat, 5 katlı binada, 4 yaşında. Kombi, çift banyo, havuzlu site. Aidat 1.250 tl. Kat mülkiyetli krediye uygun. Fiyat 4.750.000 tl."></textarea>
+            <textarea id="stText" rows="7" placeholder="Örn: Manavgat Sarılar Mah. 3+1 daire, brüt 140 net 120 m2, 3. kat, 5 katlı binada, 4 yaşında. Kombi, çift banyo, havuzlu site. Aidat 1.250 tl. Kat mülkiyetli krediye uygun. Fiyat 4.750.000 tl."></textarea>
           </div>
           <div>
             <label for="stPhotos">Fotoğraflar <small id="stPhotoRule"></small></label>
@@ -150,7 +151,8 @@
          açılır; böylece kullanıcı 30 alanlık bir formla karşılaşmaz. -->
     <div class="container section" id="catWizard" style="padding-top:18px;display:none">
       <div class="form-card">
-        <h2 style="font-size:1.05rem;margin-bottom:4px">Adım Adım Kategori Seç</h2>
+        <button class="btn ghost sm" id="wzBack" type="button">← Geri</button>
+        <h2 style="font-size:1.05rem;margin:10px 0 4px">Kategoriyi seçin</h2>
         <div class="wz-crumb" id="wzCrumb"></div>
         <div class="pick-cols">
           <div class="pick-col"><b>İlan Türü</b><ul id="wzSeg"></ul></div>
@@ -164,6 +166,12 @@
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- YAYIN YOLCULUĞU: beş adımlık çizgi + sıradaki adım (telefon kodu / e-Devlet bu sayfada) + hazırlık listesi.
+         assets/sayfa-ilan-ver.js renderYol() çizer; çizgi çekirdekteki journeySteps/journeyHTML ile her yerde aynıdır. -->
+    <div class="container section" id="yolWrap" style="padding-top:14px;padding-bottom:0" hidden>
+      <div class="form-card yol-card" id="yolCard"></div>
     </div>
 
     <!-- ADIM 2: İlan detayları — bölümlere ayrılmış; zorunlu alanlar * ile işaretli -->

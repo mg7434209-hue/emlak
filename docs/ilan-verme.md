@@ -3,6 +3,9 @@
 > CLAUDE.md'den `@docs/ilan-verme.md` ile içe aktarılır.
 
 ## İLAN VERME AKIŞI: ÖNCE KATEGORİ, SONRA FORM (`ilan-ver.html`)
+AÇILIŞ (23 Ara 2026, işletme kararı: "fazla karmaşa olmasın"): `#ivStart` tek soru sorar, "Ne ilanı vereceksiniz?" → Emlak · Araç · Ürün ve diğer. Kartların adı, alt yazısı, sırası ve
+stüdyo metni/örneği YALNIZ `config.studio.start`'tadır (ad değişecekse orası). Seçim (`startSeg`) stüdyoyu, örnek metni ve kategori adımını o türe kurar; metinden başka tür çıkarsa seçim esastır
+(`keepSeg`). `?tur=emlak|arac|urun` kartı atlar. Yayın yolculuğu kartı (`#yolWrap`) seçim/stüdyonun ALTINDADIR, kapalı başlar ve hesabı hazır üyede hiç görünmez. Açılışa yeni kutu EKLEME.
 Form 30+ alan taşıyabildiği için tek ekranda gösterilmez:
 1. **Adım 1 — `#catWizard`**: sahibinden tarzı kayan sütunlar
    (İlan Türü → Kategori/grup → Tür → Satılık/Kiralık) + "Devam" kartı.
