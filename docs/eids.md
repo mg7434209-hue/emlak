@@ -29,7 +29,7 @@ Sözleşme ve alan adları: `docs/eids-sozlesme.md`. `EIDS_MODE` varsayılan **m
   Testler 127.0.0.1 saplamasına gider.
   Telefon değişirse `phoneVerified` ve EİDS kimliği düşer. Uçlar: `POST /api/my/phone/otp|verify`.
 - KİMLİK (Faz 1, `eids/identity.js`): `POST /api/eids/start` (telefon doğrulanmış olmalı; tüzelde VKN) → tek kullanımlık state + sitenin TEK çerezi
-  `eids_state` (Path=/eids, 10 dk, HttpOnly, SameSite=Lax, https'te Secure) → `https://eids.ticaret.gov.tr/oturum?firmaKodu=…[&vergiNo=…]` (mock'ta doğrudan
+  `eids_state` (sunucu kaydı `DATA_DIR/eids-state.json`: yalnız özet + uid, dağıtımda kaybolmaz; Path=/eids, 10 dk, HttpOnly, SameSite=Lax, https'te Secure) → `https://eids.ticaret.gov.tr/oturum?firmaKodu=…[&vergiNo=…]` (mock'ta doğrudan
   `/eids/callback?...yetkiKodu=mock-…`). `GET /eids/callback` (YOL SABİT): state çerezi → üye; `durum=Basarili` ise HEMEN `GetKullaniciKodu`
   (`{yetkiKodu, vergiNo|null, gsmNo}`, 30 sn, tekrar yok; yanıtta `hataKodu/hataMesaji` VE `islemSonucKodu/islemSonucMesaji` okunur) → `user.eidsKullaniciKodu` +
   `eidsVerifiedAt` → 302 `/hesabim?eids=ok` (`/hesabim` → `hesap.html`). Hata: `/hesabim?eids=hata&kod=TB-000N|OTURUM|DURUM|TELEFON|HTTP-401|GENEL…`; TB metinleri

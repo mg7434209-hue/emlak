@@ -306,6 +306,16 @@ function noSecrets(obj, secrets, label) {
     ck.add(1000); assert.strictEqual(small.size(), 0);
   });
 
+  await t("state deposu diskte: sunucu yeniden başlayınca (dağıtım) yarıdaki e-Devlet doğrulaması kaybolmaz; belirtecin kendisi yazılmaz; tek kullanım korunur", () => {
+    const fs = require("fs"), path = require("path"), ck = clock();
+    const file = path.join(fs.mkdtempSync(path.join(require("os").tmpdir(), "emlak-state-")), "s.json"), mk = () => I.createStateStore({ now: ck.now, file });
+    const a = mk().issue("U1"); assert.ok(!fs.readFileSync(file, "utf8").includes(a), "belirteç diske açık yazılmış");
+    assert.strictEqual(fs.statSync(file).mode & 0o777, 0o600);
+    assert.strictEqual(mk().consume(a), "U1"); assert.strictEqual(mk().consume(a), null, "yeniden başlatma tek kullanımı deldi");
+    const b = mk().issue("U2"); ck.add(600000); assert.strictEqual(mk().consume(b), null, "süresi dolan kabul edildi");
+    fs.writeFileSync(file, "bozuk{"); assert.strictEqual(mk().size(), 0); assert.strictEqual(mk().consume(mk().issue("U3")), "U3");
+  });
+
   // ── identity: gövde + sınıflandırma ──
   await t("istek gövdesi: { yetkiKodu, vergiNo, gsmNo }; vergiNo boş string ASLA; GSM biçimi; hata iletisi değer taşımaz", () => {
     assert.deepStrictEqual(I.buildIdentityBody({ yetkiKodu: " YK1 ", vergiNo: "", gsmNo: "0532 123 45 67" }), { yetkiKodu: "YK1", vergiNo: null, gsmNo: TEL });

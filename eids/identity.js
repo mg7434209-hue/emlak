@@ -15,6 +15,7 @@
  * hataya ya da günlüğe girmez. Yanıttaki ad/soyad OKUNMAZ, döndürülmez, saklanmaz.
  */
 const crypto = require("crypto");
+const fs = require("fs");
 const { requestJson, basicAuth, envAuth, EidsInputError, UUID } = require("./client.js");
 const { normalizePhone } = require("../sms/index.js");
 
@@ -62,6 +63,8 @@ function formatGsm(phone10, fmt) {
  * issue(uid) → 64 hex belirteç · consume(token) → uid | null (TEK kullanımlık).
  * Belirtecin kendisi tutulmaz: anahtar SHA-256 özetidir (eşleme ile bulunur, karşılaştırma zamanlaması sızmaz).
  * Aynı uid için yeni issue eskisini geçersiz kılar.
+ * opts.file verilirse kayıtlar (yalnız özet + uid + son geçerlilik) diske de yazılır: üye e-Devlet'teyken sunucu yeniden
+ * başlarsa (dağıtım) dönüşü "OTURUM" hatasına düşmesin. Yazılamazsa bellekte çalışmaya devam eder.
  */
 function createStateStore(opts) {
   const o = opts || {};
@@ -72,6 +75,22 @@ function createStateStore(opts) {
   const byUid = new Map();   // uid → sha256(token)
   const keyOf = (token) => crypto.createHash("sha256").update(token).digest("hex");
   const drop = (k) => { const rec = byKey.get(k); if (rec) { byKey.delete(k); if (byUid.get(rec.uid) === k) byUid.delete(rec.uid); } };
+  const save = () => {
+    if (!o.file) return;
+    try {
+      const tmp = o.file + ".tmp";
+      fs.writeFileSync(tmp, JSON.stringify(Array.from(byKey, ([k, r]) => [k, r.uid, r.exp])), { mode: 0o600 });
+      fs.renameSync(tmp, o.file);
+    } catch (e) { console.error("e-Devlet oturum kaydı diske yazılamadı (" + (e.code || "hata") + ")."); }
+  };
+  if (o.file) {
+    try {
+      const t = now();
+      JSON.parse(fs.readFileSync(o.file, "utf8")).forEach(([k, uid, exp]) => {
+        if (/^[0-9a-f]{64}$/.test(k) && typeof uid === "string" && uid && exp > t && exp <= t + ttlMs) { byKey.set(k, { uid, exp }); byUid.set(uid, k); }
+      });
+    } catch (e) { /* dosya yok ya da bozuk: boş başla */ }
+  }
   const prune = () => { const t = now(); for (const [k, rec] of byKey) if (rec.exp <= t) drop(k); };
 
   function issue(uid) {
@@ -84,6 +103,7 @@ function createStateStore(opts) {
     const k = keyOf(token);
     byKey.set(k, { uid: id, exp: now() + ttlMs });
     byUid.set(id, k);
+    save();
     return token;
   }
   function consume(token) {
@@ -92,6 +112,7 @@ function createStateStore(opts) {
     const rec = byKey.get(k);
     if (!rec) return null;
     drop(k);                                                      // süresi dolsa da tek kullanımlık
+    save();
     return rec.exp > now() ? rec.uid : null;
   }
   return { issue, consume, size: () => { prune(); return byKey.size; } };
