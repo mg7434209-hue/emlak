@@ -313,7 +313,7 @@ function noSecrets(obj, secrets, label) {
     assert.strictEqual(fs.statSync(file).mode & 0o777, 0o600);
     assert.strictEqual(mk().consume(a), "U1"); assert.strictEqual(mk().consume(a), null, "yeniden başlatma tek kullanımı deldi");
     const b = mk().issue("U2"); ck.add(600000); assert.strictEqual(mk().consume(b), null, "süresi dolan kabul edildi");
-    fs.writeFileSync(file, "bozuk{"); assert.strictEqual(mk().size(), 0); assert.strictEqual(mk().consume(mk().issue("U3")), "U3");
+    fs.writeFileSync(file, "bozuk{"); assert.strictEqual(mk().size(), 0); const c = mk().issue("U3"); assert.strictEqual(mk().consume(c), "U3");
   });
 
   // ── identity: gövde + sınıflandırma ──
