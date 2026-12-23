@@ -683,10 +683,11 @@ button.chip { cursor: pointer; font: inherit; font-size: 0.8rem; }
 #stMic.on { background: var(--over); border-color: var(--over); color: var(--on-color); animation: st-pulse 1.2s ease-in-out infinite; }
 @keyframes st-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--over) 45%, transparent); } 50% { box-shadow: 0 0 0 10px transparent; } }
 @media (prefers-reduced-motion: reduce) { #stMic.on { animation: none; } }
-.st-cam-btn { cursor: pointer; }
-.st-cam-inline { margin-top: 10px; width: 100%; justify-content: center; }
-/* Masaüstünde (fare) kamera düğmesi gizlidir; dokunmatikte öne çıkar */
-@media (hover: hover) and (pointer: fine) { .st-cam-inline { display: none; } }
+/* Fotoğraf Çek + Fotoğraf Ekle: yan yana, aynı görünüm. Yalnız dokunmatikte; farede sürükle-bırak alanı yeter. */
+.st-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.st-pick .btn { justify-content: center; min-height: 56px; padding: 10px 6px; white-space: nowrap; cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { .st-pick { display: none; } }
+@media (hover: none), (pointer: coarse) { #stDrop { display: none; } }
 /* Telefonda stüdyo ilk ekrana sığsın: uzun tanıtım metinleri ve AI Asistan düğmesi gizlenir. */
 @media (max-width: 760px) {
   body[data-page="ilan-ver"] .page-head p, .studio-head p { display: none; }

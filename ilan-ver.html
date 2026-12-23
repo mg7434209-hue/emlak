@@ -90,7 +90,11 @@
               <b>Fotoğrafları seçin ya da buraya sürükleyin</b>
               <span>Sırasız ve fazla olabilir — en iyileri seçilir</span>
             </label>
-            <label class="btn st-cam-btn st-cam-inline" for="stCam"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.800-2.500h6.400L17 8h3v11H4z"/><circle cx="12" cy="13.500" r="3.500"/></svg> Fotoğraf Çek</label>
+            <!-- Dokunmatikte: iki eş düğme (sürükle-bırak alanı gizlenir); farede yalnız sürükle-bırak alanı -->
+            <div class="st-pick">
+              <label class="btn" for="stCam"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.800-2.500h6.400L17 8h3v11H4z"/><circle cx="12" cy="13.500" r="3.500"/></svg> Fotoğraf Çek</label>
+              <label class="btn" for="stPhotos"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.600"/><path d="m4 17 5-4.500 4 3.500 3-2.500 4 3.500"/></svg> Fotoğraf Ekle</label>
+            </div>
           </div>
         </div>
         <!-- Ortak dosya girişleri: galeri (çoklu) ve kamera (arka kamera) -->

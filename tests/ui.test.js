@@ -614,6 +614,23 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
       }
     });
 
+    await t("İlan Ver fotoğraf düğmeleri: dokunmatikte Çek ve Ekle yan yana, aynı boy ve renk (320/390 px); farede sürükle-bırak alanı", async () => {
+      for (const w of [320, 390]) {
+        const ctx = await browser.newContext({ viewport: { width: w, height: 844 }, hasTouch: true, isMobile: true }); const pg = await ctx.newPage();
+        await pg.goto(BASE + "ilan-ver.html", { waitUntil: "load" }); await sleep(400);
+        const r = await pg.evaluate(() => { document.querySelector("#studio").style.display = ""; const b = [...document.querySelectorAll(".st-pick .btn")].map((x) => { const q = x.getBoundingClientRect(), c = getComputedStyle(x); return { t: x.textContent.trim(), f: x.htmlFor, x: q.x, y: q.y, w: q.width, h: q.height, bg: c.backgroundColor, clip: x.scrollWidth > x.clientWidth + 1 }; });
+          return { b, drop: getComputedStyle(document.querySelector("#stDrop")).display, over: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
+        assert.deepStrictEqual(r.b.map((x) => [x.t, x.f]), [["Fotoğraf Çek", "stCam"], ["Fotoğraf Ekle", "stPhotos"]]);
+        const [a, b] = r.b; assert.ok(a.y === b.y && b.x > a.x && Math.abs(a.w - b.w) < 1 && a.h === b.h && a.h >= 44 && a.bg === b.bg && !a.clip && !b.clip, JSON.stringify(r.b));
+        assert.strictEqual(r.drop, "none"); assert.ok(r.over <= 1);
+        if (process.env.UI_SHOT) await pg.locator("#studio").screenshot({ path: `${process.env.UI_SHOT}/foto-${w}.png` });
+        await ctx.close();
+      }
+      const { ctx, pg } = await newCtx({ w: 1280 }); await pg.goto(BASE + "ilan-ver.html", { waitUntil: "load" });
+      assert.strictEqual(await pg.evaluate(() => getComputedStyle(document.querySelector(".st-pick")).display + "/" + getComputedStyle(document.querySelector("#stDrop")).display), "none/flex");
+      await ctx.close();
+    });
+
     await t("telefon 320/360 px: tüm herkese açık sayfalarda yatay taşma yok; ✉ menü satırı yazılı; düzenleme penceresi kapat düğmesi 44 px; malike ileti düğmesi taşmaz; yeşil yazı gri kutuda ≥ 4,5:1", async () => {
       const pages = ["", "ilanlar.html", "ilanlar.html?q=daire", "ilan.html?id=" + listingId, "ilan-ver.html", "giris.html", "sifre-sifirla.html", "hesap.html", "favoriler.html", "ihaleler.html", "ihale-olustur.html",
         "rehber.html", "eids.html", "eids-hata-mesajlari.html", "tasinmaz-numarasi.html", "emlakci-malik-eids-izni.html", "kvkk.html", "kullanim-kosullari.html", "cerez-politikasi.html", "404.html", "izmir-satilik-daire"];

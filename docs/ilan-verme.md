@@ -133,7 +133,7 @@ sırasız bırakır (en çok `config.studio.maxInputPhotos`):
 - SES: `#stMic` "Konuşarak yaz" konuşmayı metin kutusuna ekler (Web Speech API, tr-TR); destek yoksa düğme gizlenir.
   Konuşma sayıları `normalizeSpeech()` ile rakama döner ("dört milyon yedi yüz elli bin" → 4750000, "üç artı bir" → 3+1, "5 milyon altı" sayı DEĞİLDİR).
 - KAMERA: `#stCam` = `accept="image/*" capture="environment"` → telefonda
-  arka kamera doğrudan açılır, her çekim bir fotoğraf ekler. Galeri `#stPhotos`.
+  arka kamera doğrudan açılır, her çekim bir fotoğraf ekler. Galeri `#stPhotos`. Dokunmatikte ikisi yan yana EŞ düğmedir (`.st-pick`: Fotoğraf Çek · Fotoğraf Ekle), sürükle-bırak alanı yalnız farede görünür.
   ≤760 px'te tanıtım metinleri ve AI Asistan FAB'ı gizlenir (ekrana sığsın).
 - Form fotoğraf önizlemesi `.photo-order`: ilk kare kapaktır, ◀ ▶ ★ ile sıralanır.
 - Açıklamalar `.desc-text` (`white-space: pre-line`) ile basılır; madde ve
