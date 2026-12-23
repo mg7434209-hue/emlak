@@ -53,7 +53,7 @@
     fillDistrictSelect($("#fDistrict"), f.city || "", true);
     $("#fSeg").innerHTML = D.segments.map((sg) => `<option value="${sg.segment}">${esc(sg.label)}</option>`).join("");
     fillKindSelect($("#fKind"), "emlak", { allLabel: "Tüm Türler" });
-    $("#fBrand").innerHTML = '<option value="">Tüm Markalar</option>' + D.brands.map((b) => `<option>${esc(b)}</option>`).join("");
+    $("#fBrand").innerHTML = '<option value="">Tüm Markalar</option>' + D.brands.concat(Array.from(new Set(D.all().map((l) => (l.segment === "vasita" && l.brand) || "").filter((b) => b && D.brands.indexOf(b) < 0))).sort((a, b) => a.localeCompare(b, "tr"))).map((b) => `<option>${esc(b)}</option>`).join("");
     $("#fFuel").innerHTML = '<option value="">Tümü</option>' + C.vehicles.fuels.map((x) => `<option>${esc(x)}</option>`).join("");
     $("#fGear").innerHTML = '<option value="">Tümü</option>' + C.vehicles.gears.map((x) => `<option>${esc(x)}</option>`).join("");
     function fillModels() {

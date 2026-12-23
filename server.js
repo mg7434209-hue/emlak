@@ -628,7 +628,9 @@ function listingMatchesQuery(l, qs) {
   if (!eq("segment", l.segment || "emlak")) return false;
   if (!eq("category", l.category) || !eq("kind", l.kind)) return false;
   if (!eq("city", l.city) || !eq("district", l.district) || !eq("rooms", l.rooms)) return false;
-  if (!eq("brand", l.brand) || !eq("model", l.model) || !eq("fuel", l.fuel) || !eq("gear", l.gear)) return false;
+  if (p.get("brand") && !EDATA.sameBrand(l.brand, p.get("brand"))) return false;
+  if (p.get("model") && !EDATA.modelMatch(l.model, p.get("model"))) return false;
+  if (!eq("fuel", l.fuel) || !eq("gear", l.gear)) return false;
   const num = (k) => (p.get(k) === null ? null : +p.get(k));
   const min = num("min"), max = num("max"), minM2 = num("minM2"), maxM2 = num("maxM2");
   const maxAge = num("maxAge"), minYear = num("minYear"), maxKm = num("maxKm");
@@ -945,7 +947,7 @@ const trTitle = (v) => String(v || "").toLocaleLowerCase("tr-TR").replace(/(^|[\
 function applyEidsData(l, data, api) {
   const lock = [];
   if (api === "arac") {
-    if (data.markaAdi) { l.brand = trTitle(data.markaAdi); lock.push("brand"); }
+    if (data.markaAdi) { l.brand = EDATA.canonBrand(data.markaAdi) || trTitle(data.markaAdi); lock.push("brand"); }
     if (data.ticariAdi) { l.model = trTitle(data.ticariAdi); lock.push("model"); }
     if (Number(data.modelYili) > 1900) { l.year = Number(data.modelYili); lock.push("year"); }
   } else {

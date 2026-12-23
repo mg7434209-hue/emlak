@@ -44,14 +44,33 @@
     fillKindSelect($("#pKind"), "emlak");
     $("#featBoxes").innerHTML = Object.keys(C.valuation.features)
       .map((f) => `<label><input type="checkbox" value="${esc(f)}"> ${esc(f)}</label>`).join("");
-    $("#pBrand").innerHTML = D.brands.map((b) => `<option>${esc(b)}</option>`).join("");
     $("#pFuel").innerHTML = C.vehicles.fuels.map((x) => `<option>${esc(x)}</option>`).join("");
     $("#pGear").innerHTML = C.vehicles.gears.map((x) => `<option>${esc(x)}</option>`).join("");
+    // Marka: türe göre alfabetik liste + "Diğer" (elle yazılır). Model: serbest metin, markanın modelleri öneri olarak çıkar.
+    const DIGER = "Diğer (listede yok)";
+    const brandValue = () => { const v = $("#pBrand").value; return v === DIGER ? $("#pBrandOther").value.trim() : v; };
     function fillPModels() {
-      $("#pModel").innerHTML = D.modelsOf($("#pBrand").value).map((m) => `<option>${esc(m)}</option>`).join("");
+      const b = $("#pBrand").value;
+      $("#pBrandOther").hidden = b !== DIGER;
+      $("#pModelList").innerHTML = D.modelsOf(b, $("#pKind").value).map((m) => `<option value="${esc(m)}"></option>`).join("");
     }
-    fillPModels();
-    $("#pBrand").addEventListener("change", fillPModels);
+    function fillPBrands() {
+      const el = $("#pBrand"), kind = $("#pKind").value, eski = el.value;
+      if (el.dataset.kind === kind) return;
+      el.dataset.kind = kind;
+      const list = D.brandsOf(kind);
+      el.innerHTML = '<option value="">Seçiniz</option>' + list.concat(DIGER).map((b) => `<option>${esc(b)}</option>`).join("");
+      if (list.indexOf(eski) >= 0 || eski === DIGER) el.value = eski;
+      else if (!list.length) el.value = DIGER;      // ör. deniz aracı: marka elle yazılır
+      fillPModels();
+    }
+    // Listede olmayan marka "Diğer" kutusuna yazılır (taslak, stüdyo)
+    function setBrand(b) {
+      const el = $("#pBrand"), v = D.canonBrand(b) || b;
+      if ([...el.options].some((o) => o.value === v)) el.value = v; else { el.value = DIGER; $("#pBrandOther").value = b; }
+      fillPModels();
+    }
+    $("#pBrand").addEventListener("change", () => { $("#pModel").value = ""; fillPModels(); if ($("#pBrand").value === DIGER) $("#pBrandOther").focus(); });
 
     // Segment geçişi (Taşınmaz / Araç)
     function syncSegmentUI() {
@@ -79,10 +98,12 @@
       const seg0 = $("#pSeg").value;
       $("#fsMainTitle").textContent = seg0 === "vasita" ? "Araç bilgileri" : seg0 === "diger" ? "İlan bilgileri" : (LAND.indexOf(kind) >= 0 ? "Arazi bilgileri" : "Taşınmaz bilgileri");
       // Arsa/arazide oda ve bina yaşı sorulmaz (ai.js ile aynı kural)
+      // Yalnız taşınmazda gösterilir: seg0 denetimi olmadan bu satır, araçta gizlenen "Oda Sayısı"nı geri açıyordu
       const arazi = LAND.indexOf(kind) >= 0;
+      if (seg0 === "vasita") fillPBrands();
       [["#pRooms", arazi], ["#pAge", arazi], ["#pM2Net", arazi]].forEach(([sel, gizle]) => {
         const el = $(sel);
-        if (el && el.parentElement) el.parentElement.style.display = gizle ? "none" : "";
+        if (el && el.parentElement) el.parentElement.style.display = gizle || seg0 !== "emlak" ? "none" : "";
       });
       const m2Label = $("#pM2") && $("#pM2").parentElement.querySelector("label");
       if (m2Label) m2Label.innerHTML = (arazi ? "Yüz Ölçümü (m²)" : "Alan (m²)") + ' <span class="req">*</span>';
@@ -206,7 +227,7 @@
     // ── TASLAK (yalnız cihazda; çekirdek ilanDraft) ──────────────────────
     // Form açıkken yazılanlar localStorage'da tutulur (fotoğraflar hariç); ilan gönderilince silinir.
     let formOn = false;
-    const DRAFT_IDS = ["pCity", "pDistrict", "pLocality", "pPrice", "pM2", "pM2Net", "pRooms", "pAge", "pBrand", "pModel", "pYear", "pKm",
+    const DRAFT_IDS = ["pCity", "pDistrict", "pLocality", "pPrice", "pM2", "pM2Net", "pRooms", "pAge", "pBrand", "pBrandOther", "pModel", "pYear", "pKm",
       "pFuel", "pGear", "pTitle", "pDesc", "pSellerType", "pSellerName", "pPhone", "pLicense"];
     function draftData() {
       const form = {};
@@ -250,8 +271,9 @@
       const pick = (id) => { const el = $("#" + id), v = str(id); if (v && [...el.options].some((o) => o.value === v)) { el.value = v; return true; } return false; };
       if (pick("pCity")) fillDistrictSelect($("#pDistrict"), $("#pCity").value, false);
       pick("pDistrict");
-      if (pick("pBrand")) $("#pBrand").dispatchEvent(new Event("change"));
-      ["pModel", "pRooms", "pFuel", "pGear", "pSellerType"].forEach(pick);
+      pick("pBrand"); fillPModels();
+      ["pBrandOther", "pModel"].forEach((id) => { if (str(id)) $("#" + id).value = str(id); });
+      ["pRooms", "pFuel", "pGear", "pSellerType"].forEach(pick);
       ["pLocality", "pPrice", "pM2", "pM2Net", "pAge", "pYear", "pKm", "pTitle", "pDesc", "pSellerName", "pPhone", "pLicense"].forEach((id) => { if (str(id)) $("#" + id).value = str(id); });
       // Türe özel alanlar: kayıtlı metin değerleri alan tipine çevrilir (Var/Yok listesi, sayı)
       const kf = f.kf && typeof f.kf === "object" ? f.kf : {};
@@ -475,7 +497,7 @@
         const vKind = $("#pKind").value || "otomobil";
         return Object.assign(base, {
           kind: vKind, kindLabel: (D.kinds.find((k) => k.kind === vKind) || {}).label || "Otomobil",
-          brand: $("#pBrand").value, model: $("#pModel").value,
+          brand: brandValue(), model: $("#pModel").value.trim(),
           year: +$("#pYear").value || 0, km: +$("#pKm").value || 0,
           fuel: $("#pFuel").value, gear: $("#pGear").value,
           m2: null, rooms: null, bath: null, age: null,
@@ -525,7 +547,8 @@
         return null;   // sade form: başlık/fiyat/konum yeterli
       }
       if (l.segment === "vasita") {
-        if (!l.brand || !l.model) return fail("Marka ve model seçin.", "#pBrand");
+        if (!l.brand) return fail("Aracın markasını seçin.", $("#pBrand").value === DIGER ? "#pBrandOther" : "#pBrand");
+        if (!l.model) return fail("Aracın modelini yazın.", "#pModel");
         if (!l.year || l.year < C.vehicles.minYear || l.year > new Date().getFullYear() + 1) return fail("Geçerli bir model yılı girin.", "#pYear");
         if (l.km == null || l.km < 0) return fail("Geçerli bir kilometre girin.", "#pKm");
       } else {
@@ -1193,11 +1216,7 @@
         if (l.age != null) $("#pAge").value = l.age;
         $$("#featBoxes input").forEach((i) => { if (l.features.indexOf(i.value) >= 0) i.checked = true; });
       } else if (seg === "vasita") {
-        if (l.brand && D.brands.indexOf(l.brand) >= 0) {
-          $("#pBrand").value = l.brand;
-          $("#pBrand").dispatchEvent(new Event("change"));
-          if (l.model) $("#pModel").value = l.model;
-        }
+        if (l.brand) { setBrand(l.brand); $("#pModel").value = l.model || ""; }
         setVal("#pYear", l.year);
         if (l.km != null) $("#pKm").value = l.km;
         setVal("#pFuel", l.fuel);

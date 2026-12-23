@@ -65,6 +65,39 @@ const answer = (o) => Object.assign({ kind: "daire", category: "satilik", city: 
         "Pafta 12 Ada 739 Parsel 3", "ada 739, 3 parsel", "739 ada 3 parsel 634 m2", "634 m2, Ada 739 Parsel 3."].forEach((x) => assert.strictEqual(of(x), "739/3", x));
       assert.strictEqual(of("adada 3 ev"), "/"); assert.strictEqual(of("739 ada"), "739/");
     });
+    await t("araç markaları: alfabetik, tekrarsız, türe göre; arama sözcük sınırıyla (208 m2 Peugeot değil); EİDS yazımı listeye uyar", async () => {
+      const g = { console, Intl }; g.window = g; g.location = { protocol: "http:", search: "", hostname: "x" };
+      g.localStorage = { getItem: () => null, setItem() {} }; g.document = { addEventListener() {} };
+      require("vm").createContext(g);
+      ["config", "data", "ai", "studio"].forEach((x) => require("vm").runInContext(fs.readFileSync(path.join(ROOT, "assets/" + x + ".js"), "utf8"), g));
+      const D = g.EMLAK.data, P = (q) => { const r = g.EMLAK.ai.parseQuery(q); return [r.segment || "", r.brand || "", r.model || ""].join("|"); };
+      const b = Array.from(D.brands); assert.ok(b.length > 150); assert.strictEqual(new Set(b).size, b.length);
+      assert.deepStrictEqual(b, b.slice().sort((x, y) => x.localeCompare(y, "tr", { numeric: true })), "markalar alfabetik değil");
+      ["Opel", "Nissan", "Dacia", "Seat", "Skoda", "Kia", "Citroen", "Audi", "Volvo"].forEach((x) => assert.ok(D.brandsOf("otomobil").includes(x), x));
+      assert.ok(D.brandsOf("motosiklet").includes("Yamaha") && !D.brandsOf("motosiklet").includes("Opel")); assert.strictEqual(D.brandsOf("deniz").length, 0);
+      assert.deepStrictEqual(["MERCEDES-BENZ", "Bmw", "tofaş", "Bilinmeyen"].map(D.canonBrand), ["Mercedes", "BMW", "Tofaş", ""]);
+      assert.ok(D.modelMatch("Corolla 1.6 Vision", "Corolla") && !D.modelMatch("Auris", "Corolla"));
+      ["208 m2 villa", "satılık 208 m2", "orman manzaralı ev", "mini daire", "golf manzaralı villa", "kartal satılık daire"].forEach((q) => assert.ok(!P(q).split("|")[1], q + " → " + P(q)));
+      assert.strictEqual(P("peugeot 208"), "vasita|Peugeot|208"); assert.strictEqual(P("2018 model corolla"), "vasita|Toyota|Corolla");
+      assert.strictEqual(P("bmw x5"), "vasita|BMW|X5"); assert.strictEqual(P("range rover"), "vasita|Land Rover|Range Rover"); assert.strictEqual(P("2. el mazda"), "vasita|Mazda|");
+    });
+    await t("plaka: yazıdan alana geçer ama herkese açık metne girmez; fotoğraftan okunan plaka doğrulanır, uyarı çıkar, satıcının yazdığını ezmez", async () => {
+      const g = { console, Intl }; g.window = g; g.location = { protocol: "http:", search: "", hostname: "x" };
+      g.localStorage = { getItem: () => null, setItem() {} }; g.document = { addEventListener() {} };
+      require("vm").createContext(g);
+      ["config", "data", "ai", "studio"].forEach((x) => require("vm").runInContext(fs.readFileSync(path.join(ROOT, "assets/" + x + ".js"), "utf8"), g));
+      const ST = g.EMLAK.studio, r = ST.analyzeText("volkswagen golf 2015 model 07 abc 123 plakalı, 150 bin km. Bakımlı, tek elden, garaj arabası. Plaka 07 ABC 123.");
+      assert.strictEqual(r.brand + r.model + r.year + r.details.plaka, "VolkswagenGolf201507 ABC 123");
+      assert.ok(!/abc/i.test(ST.title(r) + ST.description(Object.assign({ kindLabel: "Otomobil" }, r), r.notes)), "plaka metne sızdı");
+      assert.strictEqual(ST.analyzeText("opel astra 2016 model 90 hp 120 bin km").details.plaka, undefined);
+      assert.strictEqual(ST.mergeAi(r, { details: { plaka: "34 XX 999" } }).details.plaka, "07 ABC 123");
+      global.window = global; global.EMLAK = g.EMLAK; const V = require("../ai-studio.js").validate;
+      const base = { kind: "otomobil", brand: "Volkswagen", model: "Golf", title: "Golf 07ABC123", description: "Temiz araç, 07 ABC 123 plakalı.", photos: [], warnings: [], features: [] };
+      const a = V(Object.assign({}, base, { details: [{ key: "plaka", value: "07abc123" }] }), 1);
+      assert.strictEqual(a.details.plaka, "07 ABC 123"); assert.ok(/ruhsat/.test(a.warnings[0])); assert.ok(!/abc/i.test(a.title + a.description), a.title + a.description);
+      assert.strictEqual(V(Object.assign({}, base, { details: [{ key: "plaka", value: "07 A?C 1" }] }), 1).details.plaka, undefined);
+      assert.strictEqual(V(Object.assign({}, base, { kind: "daire", details: [{ key: "plaka", value: "07ABC123" }] }), 1).details.plaka, undefined);
+    });
     await t("KVKK metni kullanılan modelle uyumlu (saklama gerektiren modele geçilirse metin de değişmeli)", async () => {
       const src = fs.readFileSync(path.join(ROOT, "ai-studio.js"), "utf8") + fs.readFileSync(path.join(ROOT, "ai-denetim.js"), "utf8");
       if (/varsayılan olarak saklanmaz/.test(fs.readFileSync(path.join(ROOT, "kvkk.html"), "utf8"))) assert.ok(!/claude-(?:opus-5-6|fable|mythos)/.test(src));

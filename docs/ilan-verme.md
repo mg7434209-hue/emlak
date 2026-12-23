@@ -125,6 +125,13 @@ sırasız bırakır (en çok `config.studio.maxInputPhotos`):
   biliyorsa `wizardApi.goForm()` ile formu açar, bilmiyorsa sihirbazı açar ve
   seçim bitince `applyStudio()` formu doldurur. YAYIN yine formdan, kullanıcının
   son kontrolüyle olur — stüdyo hiçbir şeyi kendiliğinden yayınlamaz.
+- ARAÇ MARKA / MODEL (23 Ara 2026): `config.vehicles.catalog` (auto | moto | ticari; 166 marka, fiyatsız) + `catalogOf` (tür → liste). Yalnız `data.js` okur:
+  `D.brands`, `brandsOf(kind)`, `modelsOf(brand, kind)` HER ZAMAN alfabetik; `canonBrand` ("MERCEDES-BENZ" → Mercedes; EİDS'ten gelen marka da buradan geçer),
+  `sameBrand`, `modelMatch` (filtre "Corolla" → "Corolla 1.6 Vision"). Formda marka = alfabetik liste + "Diğer (listede yok)" + `#pBrandOther`; model = serbest metin +
+  öneri listesi. `vehicles.brands` yalnız (kapalı) değerleme fiyatlarıdır, listelerde KULLANMA. `ai.js parseQuery` markayı SÖZCÜK SINIRIYLA arar ("208 m2 villa" Peugeot
+  değildir); günlük dilde anlamı olan markalar `ambiguous`ta. `syncKindFields` taşınmaz alanlarını yalnız `seg === "emlak"` iken açar (araçta "Oda Sayısı" çıkıyordu).
+- PLAKA: yazıdan (`analyzeText`) ya da fotoğraftan (`ai-studio.js`; yalnız net okunan, `normalizePlaka` kalıbına uyan) `details.plaka` alanına geçer; satıcının yazdığı
+  esastır, fotoğraftan gelince "ruhsatla karşılaştırın" uyarısı çıkar. Başlık, açıklama ve notlardan SİLİNİR (herkese açık çıktıda maskeli).
 - TEK EKRAN (23 Ara 2026, işletme kararı: "kullanıcıya basit gelmeli"): bir metin kutusu + fotoğraflar + tek düğme "İlanımı hazırla" (`#stRun`). Soru-cevap
   sohbeti, sekmeler ve sesli soru KALDIRILDI; geri ekleme. Sonuçta önce başlık, açıklama, fiyat ve fotoğraflar görünür; hazırlık puanı ve
   çıkarılan bilgiler kapalı `details.st-more` içindedir.

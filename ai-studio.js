@@ -15,6 +15,7 @@
 "use strict";
 
 const { maskText } = require("./ai-denetim.js");
+const { normalizePlaka } = require("./eids/arac.js");
 
 const MODEL = process.env.STUDIO_MODEL || "claude-opus-5-5";
 const KEY = process.env.ANTHROPIC_API_KEY || "";
@@ -120,7 +121,7 @@ KESİN KURALLAR
 - Yazım düzelt: harf düşmeleri, eksik Türkçe karakterler ("satilik" → "satılık"), yanlış büyük/küçük harf, noktalama ve bitişik yazılmış sözcükler düzeltilir; ANLAM değişmez. Mahalle, site, sokak ve marka adlarında emin değilsen satıcının yazdığını koru.
 - Yalnızca metinde YAZAN ya da fotoğrafta AÇIKÇA GÖRÜNEN bilgiyi kullan. Tahmin, abartı, uydurma yok. Emin olmadığın alanı boş bırak ("" / 0 / -1).
 - Fotoğrafta görünen ama metinde olmayan bir özelliği (ör. havuz, deniz manzarası) features'a ancak fotoğrafta tartışmasız görünüyorsa ekle ve warnings'e "fotoğraftan çıkarıldı: X — doğrulayın" yaz.
-- Gizlilik için kişisel bilgiler önceden maskelenmiştir: [telefon], [e-posta], [bağlantı], [numara], [plaka]. Bu işaretleri başlığa, açıklamaya ya da details alanlarına ASLA yazma; tasinmazNo ve plaka alanlarını boş bırak (site kendisi doldurur) ve bunları warnings'te eksik diye bildirme.
+- Gizlilik için kişisel bilgiler önceden maskelenmiştir: [telefon], [e-posta], [bağlantı], [numara], [plaka]. Bu işaretleri başlığa, açıklamaya ya da details alanlarına ASLA yazma; tasinmazNo alanını boş bırak (site kendisi doldurur) ve bunları warnings'te eksik diye bildirme.
 - Telefon numarası, e-posta, bağlantı ve fiyat pazarlığı dışı reklam cümlelerini açıklamaya yazma; "ACİL", "kaçırmayın", ünlem yağmuru, büyük harf kullanma.
 - Açıklama Türkçe, sade, güven veren ve kurumsal bir dille yazılır. Biçim: 1-2 cümlelik giriş paragrafı, ardından boş satır, "ÖNE ÇIKANLAR" başlığı ve "• " ile başlayan maddeler, gerekirse "KONUM VE ÇEVRE" başlığı altında metinde geçen yakınlık bilgileri, sonda tek cümlelik iletişim çağrısı. En çok 260 sözcük. Yatırım vaadi ya da piyasa iddiası yazma.
 - Açıklama alıcıyı ikna etmeli, ama yalnız gerçek bilgiyle: ilanın en güçlü iki üç özelliğini giriş cümlesine taşı, satıcının dağınık anlattığını akıcı ve net cümlelere çevir, her cümle bir bilgi versin. "Eşsiz", "muhteşem", "fırsat", "en iyi" gibi dayanaksız övgü ve satıcının söylemediği yorum ("ailenize çok uygun", "değerlenecek") yazma. Satıcı az bilgi verdiyse açıklama kısa kalır; boşluğu tahminle doldurma.
@@ -136,6 +137,9 @@ ALAN DEĞERLERİ
 - features yalnızca şu adlardan: ${Object.keys(C.valuation.features).join(", ")}.
 - details: {key, value} çiftleri; key ve seçenekler YALNIZCA şu tanımlardan (seçenekli alanda değeri listedeki yazımla AYNEN ver; bool alanda "true"):
 ${fieldList}
+
+PLAKA (yalnız araç)
+- Satılan aracın plakası bir fotoğrafta TAMAMEN ve net okunuyorsa details içindeki plaka alanına yaz (ör. "07 ABC 123"). Bir harf ya da rakamdan bile emin değilsen, birden çok aracın plakası görünüyorsa boş bırak. Plakayı başlığa, açıklamaya, alt yazılara ve warnings'e ASLA yazma.
 
 FOTOĞRAFLAR (index 0'dan başlar, sana verilen sırayla)
 - label: kısa sahne adı — emlakta "Dış cephe", "Manzara", "Salon", "Mutfak", "Yatak odası", "Banyo", "Balkon / teras", "Bahçe", "Havuz", "Koridor / giriş", "Arsa", "Kat planı", "Belge"; araçta "Ön görünüm", "Yan görünüm", "Arka görünüm", "İç mekân", "Gösterge", "Motor", "Bagaj".
@@ -167,9 +171,11 @@ function validate(o, nPhotos) {
   if (num(o.m2Net, 1e7)) out.m2Net = num(o.m2Net, 1e7);
   if (Number.isFinite(o.age) && o.age >= 0 && o.age <= 150) out.age = Math.round(o.age);
   if (/^\d{1,2}\+\d$/.test(o.rooms || "")) out.rooms = o.rooms;
-  if (o.brand && C.vehicles.brands[o.brand]) {
-    out.brand = o.brand;
-    if (o.model && C.vehicles.brands[o.brand][o.model] != null) out.model = o.model;
+  const brand = global.EMLAK.data.canonBrand(o.brand);
+  if (brand) {
+    out.brand = brand;
+    // Model listesi eksiksiz değildir: kısa ve temiz bir ad kabul edilir (kullanıcı görür, EİDS resmî adla değiştirir)
+    if (/^[\p{L}\d][\p{L}\d .#+\/-]{0,39}$/u.test(o.model || "")) out.model = o.model.trim();
   }
   const yr = num(o.year, new Date().getFullYear() + 1);
   if (yr >= 1950) out.year = yr;
@@ -189,6 +195,10 @@ function validate(o, nPhotos) {
   (Array.isArray(o.features) ? o.features : []).forEach((f) => {
     if (C.valuation.features[f] != null && out.features.indexOf(f) < 0) out.features.push(f);
   });
+  // Plaka fotoğraftan okunabilir: yalnız geçerli plaka kalıbı; kullanıcı ruhsatla karşılaştırsın diye uyarılır (EİDS sorgusu bu plakayla yapılır)
+  const plaka = out.segment === "vasita" ? normalizePlaka(out.details.plaka) : null;
+  delete out.details.plaka;
+  if (plaka) out.details.plaka = plaka.replace(/^(\d{2})([A-Z]+)(\d+)$/, "$1 $2 $3");
   if (out.details.tasinmazNo) out.details.tasinmazNo = String(out.details.tasinmazNo).replace(/\D/g, "");
   if (out.details.tasinmazNo && !/^\d{5,12}$/.test(out.details.tasinmazNo)) delete out.details.tasinmazNo;
   out.title = s(o.title, 120).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").trim();
@@ -197,6 +207,10 @@ function validate(o, nPhotos) {
   out.description = s(o.description, 4000).replace(MASK_RE, "")
     .replace(/(?:\+?90[\s.-]*)?\(?0?\s*5\d{2}\)?[\s.-]*\d{3}[\s.-]*\d{2}[\s.-]*\d{2}/g, "")  // telefon sızmasın
     .replace(/\bhttps?:\/\/\S+/g, "");
+  if (plaka) {
+    const re = new RegExp(plaka.replace(/^(\d{2})([A-Z]+)(\d+)$/, "$1\\s*$2\\s*$3"), "gi");
+    out.title = out.title.replace(re, "").replace(/ {2,}/g, " ").trim(); out.description = out.description.replace(re, "");
+  }
   // Taşınmaz numarası metne sızmışsa sil (herkese açık açıklamada yer almaz)
   if (out.details.tasinmazNo) out.description = out.description.split(out.details.tasinmazNo).join("").replace(/[ \t]{2,}/g, " ");
   const seen = new Set();
@@ -212,6 +226,7 @@ function validate(o, nPhotos) {
   });
   if (Number.isInteger(o.coverIndex) && o.coverIndex >= 0 && o.coverIndex < nPhotos) out.coverIndex = o.coverIndex;
   out.warnings = (Array.isArray(o.warnings) ? o.warnings : []).map((x) => s(x, 200)).filter(Boolean).slice(0, 8);
+  if (plaka) out.warnings.unshift("Plaka fotoğraftan okundu; ruhsattaki plakayla aynı olduğunu kontrol edin.");
   return out;
 }
 

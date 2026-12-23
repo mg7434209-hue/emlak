@@ -75,10 +75,23 @@
 
     // Araç segmenti: genel kelimeler + marka/model adları
     if (/\barac\b|araba|otomobil|vasita|oto\b|rent a car/.test(q)) f.segment = "vasita";
-    for (const brand of Object.keys(C.vehicles.brands)) {
-      if (q.includes(strip(brand))) { f.segment = "vasita"; f.brand = brand; }
-      for (const model of Object.keys(C.vehicles.brands[brand])) {
-        if (q.includes(strip(model))) { f.segment = "vasita"; f.brand = brand; f.model = model; }
+    // SÖZCÜK SINIRIYLA aranır: "208 m2 villa" Peugeot 208, "orman manzaralı" MAN sanılmasın. Taşınmaz türü yazılmışsa marka aranmaz.
+    if (!(f.kind && f.segment === "emlak")) {
+      const D = EMLAK.data, V = C.vehicles, amb = new Set(V.ambiguous || []);
+      const has = (name) => { const n = strip(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); return new RegExp("(?<![a-z0-9])" + n + (n.length >= 5 ? "" : "(?![a-z0-9])")).test(q); };
+      const arac = f.segment === "vasita" || /\d\s*km\b|\b(?:19|20)\d\d\s*model\b|\b(?:dizel|benzin|lpg|otomatik vites|manuel|kamyon\w*|otobus|motosiklet|scooter)\b/.test(q);
+      const ok = (name) => (arac || !amb.has(name)) && has(name);
+      let brand = D.brands.filter(ok).sort((a, b) => b.length - a.length)[0] || (/\bmercedes/.test(q) ? "Mercedes" : /\bvw\b/.test(q) ? "Volkswagen" : "");
+      let model = "";
+      if (!brand) {
+        model = (V.modelHints || []).filter(ok).sort((a, b) => b.length - a.length)[0] || "";
+        if (model) brand = D.brands.find((b) => D.modelsOf(b).indexOf(model) >= 0) || "";
+      }
+      if (brand) {
+        f.segment = "vasita"; f.brand = brand;
+        // "Mazda 3", "MG 4": tek haneli model yalnız markanın hemen ardındaysa sayılır ("2. el Mazda" değil)
+        const m = D.modelsOf(brand).filter((x) => (/^\d$/.test(x) ? has(brand + " " + x) : has(x))).sort((a, b) => b.length - a.length)[0] || model;
+        if (m) f.model = m;
       }
     }
     if (f.segment === "vasita") {
@@ -225,8 +238,8 @@
         if (!f.features.every((x) => have.includes(x))) return false;
       } else if (f.feature && !(l.features || []).includes(f.feature)) return false;
       // Araç filtreleri
-      if (f.brand && l.brand !== f.brand) return false;
-      if (f.model && l.model !== f.model) return false;
+      if (f.brand && !EMLAK.data.sameBrand(l.brand, f.brand)) return false;
+      if (f.model && !EMLAK.data.modelMatch(l.model, f.model)) return false;
       if (f.minYear && !(l.year >= f.minYear)) return false;
       if (f.maxKm != null && !(l.km <= f.maxKm)) return false;
       if (f.fuel && l.fuel !== f.fuel) return false;

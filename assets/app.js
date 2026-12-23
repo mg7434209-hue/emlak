@@ -890,8 +890,8 @@
             </div>
             <div class="full"><label>Özellikler</label><div class="check-grid" id="eFeats">${Object.keys(C.valuation.features).map((f) => `<label><input type="checkbox" value="${esc(f)}"${(l.features || []).includes(f) ? " checked" : ""}> ${esc(f)}</label>`).join("")}</div></div>
           ` : `
-            <div><label for="eBrand">Marka</label><select id="eBrand">${sel(D.brands, l.brand)}</select></div>
-            <div><label for="eModel">Model</label><select id="eModel"></select></div>
+            <div><label for="eBrand">Marka</label><input id="eBrand" type="text" maxlength="30" autocomplete="off" list="eBrandList" value="${esc(l.brand || "")}"><datalist id="eBrandList">${D.brandsOf(l.kind).map((b) => `<option value="${esc(b)}"></option>`).join("")}</datalist></div>
+            <div><label for="eModel">Model</label><input id="eModel" type="text" maxlength="40" autocomplete="off" list="eModelList" value="${esc(l.model || "")}"><datalist id="eModelList"></datalist></div>
             ${numField("eYear", "Model Yılı", l.year, 'min="1950"')}
             ${numField("eKm", "Kilometre", l.km, 'min="0"')}
             <div><label for="eFuel">Yakıt</label><select id="eFuel">${sel(C.vehicles.fuels, l.fuel)}</select></div>
@@ -927,7 +927,7 @@
     $("#eCity").addEventListener("change", () => fillDistrictSelect($("#eDistrict"), $("#eCity").value, false));
     if (seg === "vasita") {
       const fillM = () => {
-        $("#eModel").innerHTML = D.modelsOf($("#eBrand").value).map((m) => `<option${m === l.model ? " selected" : ""}>${esc(m)}</option>`).join("");
+        $("#eModelList").innerHTML = D.modelsOf(D.canonBrand($("#eBrand").value), l.kind).map((m) => `<option value="${esc(m)}"></option>`).join("");
       };
       fillM();
       $("#eBrand").addEventListener("change", fillM);
@@ -1028,7 +1028,7 @@
         });
       } else {
         Object.assign(patch, {
-          brand: $("#eBrand").value, model: $("#eModel").value,
+          brand: $("#eBrand").value.trim() || l.brand, model: $("#eModel").value.trim() || l.model,
           year: numv("eYear"), km: numv("eKm"),
           fuel: $("#eFuel").value, gear: $("#eGear").value,
           details: collectKindFields($("#eKindFields")),

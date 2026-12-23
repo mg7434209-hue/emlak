@@ -81,7 +81,19 @@
   }
 
   const cityNames = Object.keys(C.market.cities);
-  const brandNames = Object.keys(C.vehicles.brands);
+  // ── Araç marka/model listesi (config.vehicles.catalog): alfabetik; türe göre süzülür ──
+  const VCAT = C.vehicles.catalog || {}, trSort = (a) => a.sort((x, y) => x.localeCompare(y, "tr", { numeric: true }));
+  const vKey = (v) => String(v == null ? "" : v).toLocaleLowerCase("tr-TR").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i").replace(/[^a-z0-9]/g, "");
+  const listsOf = (kind) => (kind ? (C.vehicles.catalogOf || {})[kind] || ["auto"] : Object.keys(VCAT)).map((n) => VCAT[n] || {});
+  const brandsOf = (kind) => trSort(Array.from(new Set([].concat(...listsOf(kind).map(Object.keys)))));
+  const brandNames = brandsOf();
+  const BRAND_BY_KEY = new Map(brandNames.map((b) => [vKey(b), b]).concat([["mercedesbenz", "Mercedes"], ["vw", "Volkswagen"], ["tofasfiat", "Tofaş"], ["alfaromeo", "Alfa Romeo"]]));
+  // "MERCEDES-BENZ", "Bmw" → listedeki yazım; listede yoksa ""
+  const canonBrand = (v) => BRAND_BY_KEY.get(vKey(v)) || "";
+  const modelsOf = (brand, kind) => trSort(Array.from(new Set([].concat(...listsOf(kind).map((x) => (x[brand] || "").split(",").map((m) => m.trim()).filter(Boolean))))));
+  const sameBrand = (a, b) => vKey(canonBrand(a) || a) === vKey(canonBrand(b) || b);
+  // EİDS model adı uzun gelebilir ("Corolla 1.6 Vision"); filtre "Corolla" onu da bulur, "Corolla Cross"u da kapsar
+  const modelMatch = (listing, wanted) => { const w = vKey(wanted); return !w || vKey(listing).indexOf(w) === 0; };
 
   // ── Kullanıcı ilanları (localStorage) ──────────────────────────────────
   // localStorage bir GÜVEN SINIRIDIR: başka bir betik/eklenti tarafından
@@ -121,7 +133,7 @@
       age: num(l.age), floor: num(l.floor), totalFloors: num(l.totalFloors),
       floorPos: str(l.floorPos, 10) || null, floorLabel: str(l.floorLabel, 30) || null,
       heating: str(l.heating, 40) || null,
-      brand: brandNames.includes(l.brand) ? l.brand : (seg === "vasita" ? str(l.brand, 30) : undefined),
+      brand: seg === "vasita" ? canonBrand(l.brand) || str(l.brand, 30) : undefined,
       model: str(l.model, 40) || undefined,
       year: num(l.year), km: num(l.km),
       fuel: str(l.fuel, 20) || undefined, gear: str(l.gear, 20) || undefined,
@@ -389,6 +401,6 @@
     maskTapuNo: (v) => { const d = String(v == null ? "" : v).replace(/\D/g, ""); return d.length >= 5 ? "•".repeat(Math.min(12, d.length - 3)) + d.slice(-3) : ""; },
     fieldLabel: (key) => (FIELD_DEFS[key] || {}).label || key,
     brands: brandNames,
-    modelsOf: (brand) => (C.vehicles.brands[brand] ? Object.keys(C.vehicles.brands[brand]) : []),
+    brandsOf, modelsOf, canonBrand, sameBrand, modelMatch,
   };
 })();

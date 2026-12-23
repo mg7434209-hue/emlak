@@ -631,6 +631,26 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
       await ctx.close();
     });
 
+    await t("İlan Ver, araç: oda sayısı / m² / bina yaşı çıkmaz; markalar alfabetik; Diğer marka ve serbest model yazılır (1280 ve 390 px)", async () => {
+      for (const w of [1280, 390]) {
+        const { ctx, pg } = await newCtx({ w, h: 844, user: true });
+        await pg.goto(BASE + "ilan-ver.html", { waitUntil: "load" }); await sleep(600);
+        await pg.click("#stSkip"); await sleep(200);
+        for (const [ul, txt] of [["#wzSeg", /Araç|Vasıta/], ["#wzGroup", /Otomobil/], ["#wzKind", /^Otomobil/], ["#wzCat", /Satılık/]]) { await pg.locator(ul + " li").filter({ hasText: txt }).first().click(); await sleep(120); }
+        await pg.locator("#wzDone button, #wzDone .btn").first().click(); await sleep(300);
+        for (const id of ["pRooms", "pM2", "pM2Net", "pAge"]) assert.ok(!(await pg.isVisible("#" + id)), id + " araçta görünüyor (" + w + ")");
+        const br = await pg.locator("#pBrand option").allTextContents();
+        assert.strictEqual(br[0], "Seçiniz"); assert.strictEqual(br[br.length - 1], "Diğer (listede yok)");
+        const mid = br.slice(1, -1); assert.ok(mid.length > 40); assert.deepStrictEqual(mid, mid.slice().sort((a, b) => a.localeCompare(b, "tr", { numeric: true })));
+        await pg.selectOption("#pBrand", "Opel"); assert.ok((await pg.locator("#pModelList option").evaluateAll((o) => o.map((x) => x.value))).includes("Astra")); assert.ok(!(await pg.isVisible("#pBrandOther")));
+        await pg.selectOption("#pBrand", "Diğer (listede yok)"); assert.ok(await pg.isVisible("#pBrandOther"));
+        await pg.fill("#pBrandOther", "Örnek Marka"); await pg.fill("#pModel", "9-3"); await pg.fill("#pYear", "1998");
+        const over = await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); assert.ok(over <= 1, "taşma " + over);
+        if (process.env.UI_SHOT) await pg.locator("#ilanVerForm").screenshot({ path: `${process.env.UI_SHOT}/arac-${w}.png` });
+        assert.deepStrictEqual(pg.__errs, []); await ctx.close();
+      }
+    });
+
     await t("telefon 320/360 px: tüm herkese açık sayfalarda yatay taşma yok; ✉ menü satırı yazılı; düzenleme penceresi kapat düğmesi 44 px; malike ileti düğmesi taşmaz; yeşil yazı gri kutuda ≥ 4,5:1", async () => {
       const pages = ["", "ilanlar.html", "ilanlar.html?q=daire", "ilan.html?id=" + listingId, "ilan-ver.html", "giris.html", "sifre-sifirla.html", "hesap.html", "favoriler.html", "ihaleler.html", "ihale-olustur.html",
         "rehber.html", "eids.html", "eids-hata-mesajlari.html", "tasinmaz-numarasi.html", "emlakci-malik-eids-izni.html", "kvkk.html", "kullanim-kosullari.html", "cerez-politikasi.html", "404.html", "izmir-satilik-daire"];

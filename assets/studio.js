@@ -213,7 +213,7 @@
     if (/\b(kiralik|kiraya|aylik kira|kira bedeli)\b/.test(q)) r.category = "kiralik";
     else if (/\b(satilik|satiyorum|satisa|satis bedeli|satilir)\b/.test(q)) r.category = "satilik";
     if (!r.kind && r.segment === "emlak" && f.rooms) r.kind = "daire";
-    if (!r.kind && f.brand) { r.segment = "vasita"; r.kind = "otomobil"; }
+    if (!r.kind && f.brand) { r.segment = "vasita"; r.kind = D.brandsOf("otomobil").indexOf(f.brand) >= 0 ? "otomobil" : D.brandsOf("motosiklet").indexOf(f.brand) >= 0 ? "motosiklet" : "ticari"; }
 
     const price = findPrice(q);
     if (price) r.price = price;
@@ -231,10 +231,13 @@
 
     if (r.segment === "vasita") {
       const y = q.match(/\b((?:19|20)\d\d)\s*(?:model|mdl|yili)?\b/);
-      if (y && +y[1] >= 1990 && +y[1] <= new Date().getFullYear() + 1) r.year = +y[1];
+      if (y && +y[1] >= C.vehicles.minYear && +y[1] <= new Date().getFullYear() + 1) r.year = +y[1];
       const km = q.match(/(\d+(?:[.,]\d+)?)\s*(bin)?\s*km\b/);
       if (km) r.km = Math.round(parseFloat(km[1].replace(",", ".")) * (km[2] ? 1000 : 1));
       ["brand", "model", "fuel", "gear"].forEach((k) => { if (f[k]) r[k] = f[k]; });
+      const pl = raw.match(/(?<![\d.,])(0[1-9]|[1-7]\d|8[01])\s?([A-Za-zÇĞİÖŞÜçğıöşü]{1,3})\s?(\d{2,5})(?![\d.,]*\d)/g) || [];
+      const plk = pl.find((x) => !/\d\s?(?:km|tl|hp|bg|cc|m2|bin|ay|yil|yıl)\s?\d/i.test(x));
+      if (plk) r.details.plaka = plk.toLocaleUpperCase("tr-TR").replace(/\s+/g, "").replace(/^(\d{2})(\D+)(\d+)$/, "$1 $2 $3");
       const renk = (C.fieldDefs.renk || {}).options || [];
       const rn = renk.find((c) => c !== "Diğer" && new RegExp("\\b" + strip(c) + "\\b").test(q));
       if (rn) r.details.renk = rn;
@@ -337,7 +340,11 @@
       r.details.siteAdi].join(" ")).split(/[^a-z0-9]+/).filter(Boolean));
     // Kategori sözcüğü yoksa fiyattan makul tahmin (kira aylık, satış toplu tutar)
     if (!r.category && r.price) { r.category = r.price >= (SC.saleMinPrice || 250000) ? "satilik" : "kiralik"; r.categoryGuessed = true; }
-    r.notes = cleanNotes(raw, extra);
+    // Plaka herkese açık metne GİRMEZ (ilanda maskeli gösterilir)
+    const pn = (r.details.plaka || "").split(" ");
+    const noPlate = pn.length === 3 ? raw.replace(new RegExp("(?:plaka(?:sı|si)?\\s*(?:no)?\\s*[:.]?\\s*)?" + pn[0] + "\\s?" + pn[1].replace(/[IİÇĞÖŞÜ]/g, ".") + "\\s?" + pn[2] + "(?:\\s*plakalı)?", "gi"), " ") : raw;
+    if (r.segment === "vasita") r.features = [];      // "Otopark", "Asansör" gibi özellikler taşınmaz içindir
+    r.notes = cleanNotes(noPlate, extra);
     return r;
   }
 
@@ -735,13 +742,13 @@
     ["price", "m2", "m2Net", "year", "km"].forEach((k) => { if (Number(ai[k]) > 0) r[k] = Math.round(Number(ai[k])); });
     if (Number.isFinite(ai.age) && ai.age >= 0) r.age = ai.age;
     if (/^\d\+\d$/.test(ai.rooms || "")) r.rooms = ai.rooms;
-    if (ai.brand && C.vehicles.brands[ai.brand]) {
-      r.brand = ai.brand;
-      if (ai.model && C.vehicles.brands[ai.brand][ai.model] != null) r.model = ai.model;
+    if (ai.brand && D.canonBrand(ai.brand)) {
+      r.brand = D.canonBrand(ai.brand);
+      if (ai.model) r.model = String(ai.model).slice(0, 40);
     }
     if (ai.fuel && C.vehicles.fuels.indexOf(ai.fuel) >= 0) r.fuel = ai.fuel;
     if (ai.gear && C.vehicles.gears.indexOf(ai.gear) >= 0) r.gear = ai.gear;
-    Object.keys(ai.details || {}).forEach((k) => { if (C.fieldDefs[k]) r.details[k] = ai.details[k]; });
+    Object.keys(ai.details || {}).forEach((k) => { if (C.fieldDefs[k] && !(k === "plaka" && r.details.plaka)) r.details[k] = ai.details[k]; });   // satıcının yazdığı plaka esastır
     (ai.features || []).forEach((f) => { if (C.valuation.features[f] != null && r.features.indexOf(f) < 0) r.features.push(f); });
     if (ai.title) r.aiTitle = String(ai.title).slice(0, 120);
     if (ai.description) r.aiDescription = String(ai.description).slice(0, 4000);
