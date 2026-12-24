@@ -334,6 +334,13 @@ const daire = (over) => Object.assign({
     assert.ok(!JSON.parse(fs.readFileSync(path.join(X.dir, "users.json.bak"), "utf8")).some((u) => u.name === "Yeni Ad"), ".bak bir önceki sürüm değil");
     await X.stop();
   });
+  await t("VERİ: bomboş (0 bayt) dosya ve yedeği yoksa ilk kurulum sayılır, sunucu açılır", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "emlak-guv-"));
+    for (const f of ["reports.json", "searches.json", "messages.json"]) fs.writeFileSync(path.join(dir, f), "");
+    const X = await boot({}, dir).ready();
+    assert.strictEqual((await X.call("api/listings")).s, 200);
+    await X.stop();
+  });
   await t("depo.js sunucudan indirilemez", async () => {
     const X = await boot().ready();
     for (const p of ["depo.js", "data/listings.json.bak", "data/users.json"]) assert.strictEqual((await X.call(p)).s, 404, p);

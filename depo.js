@@ -26,7 +26,10 @@ function keepBad(file) {
 }
 
 function parseFile(file, check) {
-  const v = JSON.parse(fs.readFileSync(file, "utf8"));
+  const text = fs.readFileSync(file, "utf8");
+  // Bomboş dosyada kaybedilecek veri yoktur: "dosya yok" gibi ele alınır (yedeği varsa yedek yüklenir, yoksa ilk kurulum).
+  if (!text.trim()) { const e = new Error("dosya boş"); e.code = "ENOENT"; throw e; }
+  const v = JSON.parse(text);
   if (check && !check(v)) throw new Error("beklenen biçimde değil");
   return v;
 }
