@@ -81,7 +81,7 @@ const robotsMeta = (html) => { const m = html.match(/<meta name="robots" content
   await t("bilinmeyen ilan, satıcısız mağaza ve giriş sayfası noindex", async () => {
     for (const p of ["/ilan.html?id=EA999999", "/ilan.html", "/magaza.html", "/magaza.html?u=yok", "/giris.html", "/sifre-sifirla.html"]) {
       const r = await get(p);
-      assert.strictEqual(r.s, 200, p);
+      assert.strictEqual(r.s, p === "/ilan.html?id=EA999999" ? 404 : 200, p);      // bilinmeyen ilan: aynı sayfa, 404 koduyla (tests/seo-ilan.test.js S6)
       assert.strictEqual(robotsMeta(r.text), "noindex, follow", p);
     }
   });
@@ -371,6 +371,51 @@ const robotsMeta = (html) => { const m = html.match(/<meta name="robots" content
     const g = fs.readFileSync(path.join(ROOT, "giris.html"), "utf8");
     assert.ok(g.includes('value="emlak_isletmesi"') && g.includes('value="galeri"'));
     assert.ok(/get\("tip"\)/.test(fs.readFileSync(path.join(ROOT, "assets/sayfa-giris.js"), "utf8")));
+  });
+
+  // (Sona konur: ~6 sn işlemciyi tutar; ardından ağ isteği yapan test olursa açık bağlantı zaman aşımına düşer.)
+  // Kategori / bölge adresleri: seoSlugOf'un üretebildiği HER adres parseSeoSlug ile AYNI süzgece geri okunur (site haritasında 404 çıkmasın).
+  // Eski çözümleyici parçaları sabit sırayla tüketiyordu: "bag-bahce" (tür) içindeki "bahce" Bahçe ilçesi, "can-am" (marka) içindeki "can" Çan ilçesi sanılıyordu.
+  await t("kategori adresleri: her il × ilçe × kategori × tür / marka birleşimi adrese çevrilip AYNI süzgece geri okunur; iki süzgeç aynı adresi paylaşmaz", async () => {
+    const keep = [global.window, global.localStorage, global.EMLAK];
+    global.window = global; global.localStorage = { getItem: () => null, setItem: () => {} };
+    for (const f of ["assets/config.js", "assets/data.js"]) new Function(fs.readFileSync(path.join(ROOT, f), "utf8"))();
+    const C = global.EMLAK.config, D = global.EMLAK.data;
+    global.window = keep[0]; global.localStorage = keep[1]; global.EMLAK = keep[2];
+    const S = require("../seo-rota.js").create({ CONF: C, EDATA: D });
+    const places = [{}];
+    for (const city of Object.keys(C.market.cities)) { places.push({ city }); for (const d of Object.keys(C.market.cities[city].districts)) places.push({ city, district: d }); }
+    assert.ok(places.length > 500 && D.kinds.length > 30 && D.brands.length > 100, "tablolar eksik");
+    const key = (f) => [f.city || "", f.district || "", f.category || "", f.kind || "", f.brand || "", f.kind || f.brand ? "" : f.segment || ""].join("|");
+    const seen = new Map(); let n = 0; const bad = [];
+    const check = (f) => {
+      const slug = S.seoSlugOf(f); if (!slug) return; n++;
+      const p = S.parseSeoSlug(slug);
+      if (!p || key(p) !== key(f) || S.seoSlugOf(p) !== slug) bad.push(slug + " → " + JSON.stringify(p));
+      const k = key(f); if (seen.has(slug) && seen.get(slug) !== k) bad.push("iki süzgeç tek adres: " + slug); else seen.set(slug, k);
+    };
+    const vasita = D.kinds.filter((k) => k.segment === "vasita");
+    for (const pl of places) for (const c of [undefined, "satilik", "kiralik"]) {
+      const base = Object.assign({}, pl, c ? { category: c } : {});
+      check(base);
+      for (const k of D.kinds) check(Object.assign({}, base, { kind: k.kind, kindLabel: k.label }));
+      for (const sg of ["vasita", "diger"]) check(Object.assign({}, base, { segment: sg }));
+      if (c === "satilik" || (c && !pl.district)) for (const b of D.brands) check(Object.assign({}, base, { brand: b, segment: "vasita" }));
+    }
+    // marka + tür birlikte: adları çakışan ilçelerle (Çan, Bahçe, Merkez) ve yersiz
+    for (const pl of [{}, { city: "Antalya" }, { city: "Antalya", district: "Manavgat" }, { city: "Sivas", district: "Merkez" }, { city: "Çanakkale", district: "Çan" }, { city: "Osmaniye", district: "Bahçe" }]) {
+      for (const c of ["satilik", "kiralik"]) for (const b of D.brands) for (const k of vasita) check(Object.assign({}, pl, { category: c, brand: b, segment: "vasita", kind: k.kind, kindLabel: k.label }));
+    }
+    assert.ok(n > 150000, "denenen birleşim az: " + n);
+    assert.deepStrictEqual(bad.slice(0, 5), [], bad.length + " adres geri okunamadı");
+    // eski hatalı örnekler ve kurallar
+    assert.deepStrictEqual(S.parseSeoSlug("bahce-satilik-bag-bahce"), { city: "Osmaniye", district: "Bahçe", kind: "bagbahce", kindLabel: "Bağ & Bahçe", category: "satilik" });
+    assert.strictEqual(S.parseSeoSlug("satilik-can-am").brand, "Can-Am");
+    assert.strictEqual(S.seoSlugOf(S.parseSeoSlug("satilik-villa-manavgat")), "manavgat-satilik-villa");      // sıra önemsiz → kanoniğe 301
+    assert.strictEqual(S.seoSlugOf({ city: "Sivas", district: "Merkez", category: "satilik", kind: "daire" }), "sivas-merkez-satilik-daire");
+    assert.strictEqual(S.seoSlugOf({ category: "satilik", kind: "mustakil" }), "satilik-mustakil-ev", "tür etiketi verilmese de adres tablodan gelir");
+    for (const bos of ["golbasi-satilik-villa", "merkez", "antalya-kadikoy", "volkswagen", "satilik-daire-volkswagen", "satilik-daire-arac", "ilanlar", "x", "", "satilik-satilik", "antalya-antalya-daire"]) assert.strictEqual(S.parseSeoSlug(bos), null, bos);
+    assert.strictEqual(S.placeName({ city: "Sivas", district: "Merkez" }), "Sivas Merkez"); assert.strictEqual(S.placeName({ city: "Antalya", district: "Manavgat" }), "Manavgat");
   });
 
   console.log(`\n${passed} geçti, ${failures.length} başarısız`);
