@@ -354,8 +354,13 @@
         const l = byId(btn.dataset.id);
         if (!l) return;
         if (btn.dataset.my === "remove") {
-          if (!(await UI.confirm("İlan kalıcı olarak silinecek. Emin misiniz?", { okText: "Sil", danger: true }))) return;
-          const r = await A.myAction(l.id, "remove");
+          const rm = C.removal;
+          let why;
+          if (l.status === "active" && rm && rm.reasons && rm.reasons.length) {       // yayındaki ilan: neden sorulur (yalnız toplam sayılır)
+            why = await UI.choose(rm.title, { text: rm.text, choices: rm.reasons, okText: "Sil", danger: true });
+            if (!why) return;
+          } else if (!(await UI.confirm("İlan kalıcı olarak silinecek. Emin misiniz?", { okText: "Sil", danger: true }))) return;
+          const r = await A.myAction(l.id, "remove", why);
           if (r && r.error) UI.notice(r.error, "error");
           refresh();
           return;

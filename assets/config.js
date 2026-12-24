@@ -170,6 +170,18 @@ EMLAK.config = {
   // ── ZİYARET KAYNAĞI SAYACI (buyume.js + app.js): çerezsiz, kişisel veri yok; yalnız günlük toplamlar ──
   // `?k=<kod>` paylaşım bağlantılarının kaynak kodudur (wa, kopya, paylas, qr). Hosts SIRASI önemlidir (ilk eşleşen kazanır):
   // yapay zekâ ve YouTube, Google'dan önce gelir (gemini.google.com, com.google.android.youtube).
+  // İlanını silen üyeye sorulan neden (yalnız YAYINDAKİ ilanda). Yalnız günlük toplam sayılır (kaynak.json "kaldirma:<id>");
+  // ilana, üyeye ya da başka bir yere yazılmaz. Etiket değişecekse burası; kimlikler (id) yayınlandı, değiştirme.
+  removal: {
+    title: "İlanı sil",
+    text: "İlan kalıcı olarak silinecek. Neden kaldırıyorsunuz?",
+    reasons: [
+      { id: "burada", label: "İlan AI üzerinden sattım / kiraladım" },
+      { id: "baska", label: "Başka bir yoldan sattım / kiraladım" },
+      { id: "vazgecti", label: "Satmaktan / kiralamaktan vazgeçtim" },
+    ],
+  },
+
   sources: {
     codeRe: /^[a-z0-9-]{1,24}$/,
     codes: { whatsapp: "wa", facebook: "fb", instagram: "ig", x: "x", telegram: "tg", copy: "kopya", native: "paylas", qr: "qr" },

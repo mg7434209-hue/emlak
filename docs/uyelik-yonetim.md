@@ -283,3 +283,11 @@ Ne yapmaz: çerez, analitik kimliği, dış betik/yazı tipi, IP/UA saklama, ki�
 - MESAJ FORMU METNİ sözü olmayan vaat içermez: "Mesajınız ilan sahibine iletilir; site yöneticisi de görebilir. Yanıt verip vermemek ilan sahibine bağlıdır."
 - SUNUCU BAŞLIĞI KORUNUR: sunucu sayfayı bastıysa (`hasServerLd` / `hasServerContent`) istemci `<title>`, açıklama ve og etiketlerine DOKUNMAZ (ilan başlığından fiyat düşüyor, kapalı
   "AI değerleme" sözü ekleniyordu).
+
+## 24 Ara 2026 — ilan silme nedeni ve arsa birim fiyatı
+- İLAN SİLME NEDENİ (`config.removal`): üye YAYINDAKİ ilanını silerken tek soru sorulur (bu sitede sattım / başka yoldan sattım / vazgeçtim; `EMLAK.ui.choose`). Yayında olmayan ilanda eski onay
+  penceresi açılır. Sunucu (`/api/my/action remove`, `value` = neden kimliği) yalnız günlük toplamı artırır: `buyume.js removal()` → `kaynak.json` `kaldirma:<id>`; neden ilana, üyeye ya da günlüğe
+  YAZILMAZ, tanımsız değer sayılmaz. Okuma: Yönetim › Kaynaklar (üçüncü tablo) ve `GUNLUK-OZET` `ilanKaldirma`. Amaç: "İlan AI üzerinden satıldı" sayısını GERÇEK veriden bilmek; bu sayı sitede
+  ancak gerçek toplam olarak ve kaynağı söylenerek kullanılabilir (uydurma yok). Neden kimlikleri yayınlandı, değiştirme.
+- ARSA BİRİM FİYATI: satılık arsa / tarla / bağ-bahçe ilanında kartta ve öne çıkan bilgilerde "m² fiyatı" = ilanın kendi fiyatı ÷ yüz ölçümü (`app.js unitPrice` = `server.js unitPrice`).
+  Piyasa verisi DEĞİLDİR (`config.marketData` kapalı kalır); konutta, kiralıkta ve araçta gösterilmez.

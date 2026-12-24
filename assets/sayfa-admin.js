@@ -346,6 +346,7 @@
       "yapay-zeka": "Yapay zekâ asistanları", diger: "Diğer siteler", direkt: "Doğrudan / bilinmiyor", bilinmiyor: "Kaynak bilinmiyor", "diger-kod": "Diğer paylaşım kodları" };
     const SRC_CODE = { wa: "WhatsApp ile paylaşılan bağlantı", fb: "Facebook paylaşımı", ig: "Instagram paylaşımı", x: "X paylaşımı", tg: "Telegram paylaşımı", kopya: "Kopyalanan bağlantı", paylas: "Sistem paylaşımı", qr: "QR kod" };
     const srcName = (k) => (k.indexOf("k:") === 0 ? (SRC_CODE[k.slice(2)] || "Paylaşım kodu: " + k.slice(2)) : (SRC_LABEL[k] || k));
+    const rmName = (id) => { const r = (((EMLAK.config || {}).removal || {}).reasons || []).find((x) => x.id === id); return r ? r.label : id; };
     async function loadSources() {
       const box = $("#sourcesAdmin");
       const r = await apiS("api/admin/kaynak", { method: "GET" });
@@ -355,7 +356,8 @@
         : `<p class="muted">${empty}</p>`;
       const card = (title, d) => `<div class="detail-card"><h3>${esc(title)}</h3>
         <p class="muted" style="margin:6px 0">Dış kaynaktan gelen sayfa açılışları</p>${tbl(d.ziyaret, "Henüz kayıt yok.")}
-        <p class="muted" style="margin:12px 0 6px">Üyelikler (kayıt olunan kaynağa göre)</p>${tbl(d.kayit, "Henüz üyelik yok.")}</div>`;
+        <p class="muted" style="margin:12px 0 6px">Üyelikler (kayıt olunan kaynağa göre)</p>${tbl(d.kayit, "Henüz üyelik yok.")}
+        <p class="muted" style="margin:12px 0 6px">Sahibinin sildiği yayındaki ilanlar (belirttiği nedene göre)</p>${tbl((d.kaldirma || []).map((x) => ({ kaynak: rmName(x.kaynak), n: x.n })), "Henüz silinen ilan yok.")}</div>`;
       const ix = r.indexnow || {}, last = ix.last;
       const when = (v) => { const d = new Date(v); return v && !isNaN(d) ? d.toLocaleString("tr-TR") : "—"; };
       box.innerHTML = `<div class="src-cols">${card("Son 7 gün", r.son7)}${card("Son 30 gün", r.son30)}</div>

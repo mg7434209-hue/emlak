@@ -191,6 +191,22 @@ async function ready(port) {
     await yayinla(mk2.j.id, hM);
     stub.code = 200;
   });
+  await t("ilan silme nedeni: yalnız yayındaki ilanda ve tanımlı nedenle günlük toplama eklenir; ilana/üyeye yazılmaz", async () => {
+    const sayi = async (id) => (((await report()).bugun.kaldirma || []).find((x) => x.kaynak === id) || { n: 0 }).n;
+    const once = await sayi("burada");
+    const a = await post("api/listings", daire("9900445566", "Silinecek Daire"), hM); assert.strictEqual(a.s, 200, JSON.stringify(a.j));
+    await yayinla(a.j.id, hM);
+    assert.strictEqual((await post("api/my/action", { id: a.j.id, action: "remove", value: "burada" }, hM)).s, 200);
+    assert.strictEqual(await sayi("burada"), once + 1);
+    // tanımsız neden ve yayında olmayan ilan sayılmaz
+    const b2 = await post("api/listings", daire("9900778899", "Nedensiz Daire"), hM); await yayinla(b2.j.id, hM);
+    assert.strictEqual((await post("api/my/action", { id: b2.j.id, action: "remove", value: "<b>uydurma</b>" }, hM)).s, 200);
+    const tum = (await report()).bugun.kaldirma || [];
+    assert.ok(tum.every((x) => ["burada", "baska", "vazgecti"].indexOf(x.kaynak) >= 0), "tanımsız neden sayıldı: " + JSON.stringify(tum));
+    assert.strictEqual(await sayi("burada"), once + 1);
+    const u = JSON.parse(fs.readFileSync(path.join(A.data, "users.json"), "utf8"));
+    assert.ok(!/kaldirma|"burada"/.test(JSON.stringify(u)), "neden üyeye yazıldı");
+  });
   await t("IndexNow: varsayılan KAPALI (env yok) ve INDEXNOW=0 kapatır; saplamaya istek gitmez", async () => {
     await sleep(900);                 // ana sunucunun bekleyen bildirimi (önceki test) önce gelsin
     stub.hits.length = 0;
@@ -240,7 +256,7 @@ async function ready(port) {
     const raw = fs.readFileSync(f, "utf8"), j = JSON.parse(raw);
     const days = Object.keys(j);
     assert.ok(days.length >= 1 && days.every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)));
-    days.forEach((d) => Object.keys(j[d]).forEach((k) => { assert.ok(/^(kayit:)?(k:[a-z0-9-]{1,24}|[a-z-]{1,24})$/.test(k), "beklenmeyen anahtar " + k); assert.ok(Number.isInteger(j[d][k]) && j[d][k] > 0); }));
+    days.forEach((d) => Object.keys(j[d]).forEach((k) => { assert.ok(/^(kayit:|kaldirma:)?(k:[a-z0-9-]{1,24}|[a-z-]{1,24})$/.test(k), "beklenmeyen anahtar " + k); assert.ok(Number.isInteger(j[d][k]) && j[d][k] > 0); }));
     assert.ok(!/Mozilla|Chrome|127\.0\.0\.1|::1|localhost|google\.com|@|Gizli/i.test(raw), "dosyada kişisel/ayırt edici veri: " + raw.slice(0, 200));
     assert.ok(Object.keys(j[days[0]]).filter((k) => k.indexOf("k:") === 0).length <= 30);
   });

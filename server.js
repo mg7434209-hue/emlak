@@ -1827,6 +1827,7 @@ async function handleApi(req, res, urlPath) {
     if (i < 0) return sendJson(res, 404, { error: "İlan bulunamadı." });
     const l = LISTINGS[i];
     if (b.action === "remove") {
+      if (l.status === "active") GROWTH.removal(b.value);   // yalnız günlük toplam: neden ilana ya da üyeye yazılmaz
       EIDS.cancel(l.id);                              // bekleyen sorgu kuyruğunda vergi no kalmasın
       dropPhotos(l.photos);
       LISTINGS.splice(i, 1);
@@ -2439,6 +2440,11 @@ function setHead(html, { title, desc, url, image, type }) {
   return socialImageMeta(html);
 }
 
+// Satılık arsa/arazide ilanın KENDİ birim fiyatı (fiyat ÷ yüz ölçümü); piyasa verisi değildir. İstemcide app.js unitPrice() AYNI kural.
+function unitPrice(l) {
+  return l && (l.segment || "emlak") === "emlak" && l.category === "satilik" && ["arsa", "tarla", "bagbahce"].indexOf(l.kind) >= 0 && l.price > 0 && l.m2 > 0 ? Math.round(l.price / l.m2) : 0;
+}
+
 // Öne çıkan bilgiler (en çok 4 madde, yalnız ilanın kendi alanları): istemcideki sayfa-ilan.js keyFacts() ile AYNI sıra ve kural
 function keyFacts(l) {
   const has = (v) => v != null && v !== "" && v !== false;
@@ -2453,7 +2459,7 @@ function keyFacts(l) {
       const d = l.details || {};
       const extra = EDATA.fieldsOfKind(l.kind).filter((x) => x.key !== "tasinmazNo" && x.key !== "plaka" && has(d[x.key]))
         .map((x) => [x.label, d[x.key] === true ? "Var" : d[x.key]]);
-      f = [["Alan", m2], ["Tür", l.kindLabel]].concat(extra);
+      f = [["Alan", m2], ["m² fiyatı", unitPrice(l) ? trNum(unitPrice(l)) + " ₺" : null], ["Tür", l.kindLabel]].concat(extra);
     }
   }
   return f.filter((x) => has(x[1])).slice(0, 4);

@@ -933,6 +933,10 @@ input.invalid, select.invalid, textarea.invalid { border-color: var(--over); out
 .modal-card.modal-sm .modal-head { margin-bottom: 0; }
 .cf-text { line-height: 1.5; overflow-wrap: anywhere; }
 .cf-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.ui-choices { display: grid; gap: 2px; margin: 4px 0 12px; }
+.ui-choices label { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 8px; border-radius: 8px; cursor: pointer; font-weight: 500; }
+.ui-choices label:hover { background: var(--info-bg); }
+.ui-choices input { width: 18px; height: 18px; flex: none; margin: 0; }
 .eids-status { margin-bottom: 14px; display: grid; gap: 12px; min-width: 0; }
 .eids-status h3 { display: flex; align-items: center; gap: 7px; font-size: 1rem; }
 .eids-status .muted { color: var(--muted); font-size: .88rem; }

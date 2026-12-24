@@ -8,7 +8,7 @@
   const {
     C, D, AI, A, $, $$, fmt, priceSuffix, fmtPrice, MD, favs, toggleFav, adminToken, pushRecent, bumpViews, safePhoto,
     thumbHTML, esc, UI, EIDS_BADGE_TEXT, LAND, renderCards, jsonLdStr, hasServerLd, hasServerContent, setMetaProp, observeReveals,
-    sparkline
+    sparkline, unitPrice
   } = EMLAK.app;
 
   // ÖNE ÇIKAN BİLGİLER (telefonda fiyatın altındaki şerit; en çok 4 madde). Yalnız ilanın KENDİ alanları:
@@ -27,7 +27,7 @@
         const d = l.details || {};
         const extra = D.fieldsOfKind(l.kind).filter((x) => x.key !== "tasinmazNo" && x.key !== "plaka" && has(d[x.key]))
           .map((x) => [x.label, d[x.key] === true ? "Var" : d[x.key]]);
-        f = [["Alan", m2], ["Tür", l.kindLabel]].concat(extra);
+        f = [["Alan", m2], ["m² fiyatı", unitPrice(l) ? fmt(unitPrice(l)) + " ₺" : null], ["Tür", l.kindLabel]].concat(extra);
       }
     }
     return f.filter((x) => has(x[1])).slice(0, 4);

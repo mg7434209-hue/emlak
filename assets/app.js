@@ -106,6 +106,7 @@
 
   // ── Site içi iletişim kutuları (tarayıcının alert/confirm/prompt kutuları yerine) ─────────
   // EMLAK.ui.notice(metin, tür) bildirim balonu · EMLAK.ui.confirm(metin, {okText, danger}) → Promise<bool>
+  // EMLAK.ui.choose(başlık, {text, choices:[{id,label}], okText, danger}) → Promise<id|null> (tek seçim).
   // EMLAK.ui.prompt(başlık, {label, type, minLength, value}) → Promise<string|null>. Metinler esc() ile kaçırılır.
   const UI = (() => {
     function notice(text, kind) {
@@ -124,6 +125,7 @@
         host.innerHTML = `<div class="modal-card modal-sm" role="dialog" aria-modal="true" aria-label="${esc(o.title || "Onay")}">
           ${o.title ? `<div class="modal-head"><b>${esc(o.title)}</b></div>` : ""}
           ${o.text ? `<p class="cf-text">${esc(o.text)}</p>` : ""}
+          ${o.choices ? `<div class="ui-choices" role="radiogroup">${o.choices.map((c, i) => `<label><input type="radio" name="uiCh" value="${esc(c.id)}"${i ? "" : ""}> <span>${esc(c.label)}</span></label>`).join("")}</div>` : ""}
           ${o.input ? `<label for="uiIn">${esc(o.input.label || "")}</label><input id="uiIn" type="${o.input.type === "password" ? "password" : "text"}" autocomplete="off" value="${esc(o.input.value || "")}">` : ""}
           <p class="eids-err" id="uiErr" hidden></p>
           <div class="cf-actions">
@@ -139,6 +141,11 @@
             if (o.input.minLength && v.length < o.input.minLength) { const e = $("#uiErr", host); e.hidden = false; e.textContent = "En az " + o.input.minLength + " karakter girin."; inp.focus(); return; }
             return done(v.trim() ? v : null);
           }
+          if (o.choices) {
+            const c = host.querySelector('input[name="uiCh"]:checked');
+            if (!c) { const e = $("#uiErr", host); e.hidden = false; e.textContent = "Bir seçenek işaretleyin."; return; }
+            return done(c.value);
+          }
           done(true);
         };
         const onKey = (e) => { if (e.key === "Escape") done(inp ? null : false); else if (e.key === "Enter" && inp && document.activeElement === inp) ok(); };
@@ -152,6 +159,7 @@
     return {
       notice,
       confirm: (text, o) => dialog(Object.assign({ text, okText: "Evet" }, o || {})),
+      choose: (title, o) => dialog(Object.assign({ title, okText: "Tamam" }, o || {})).then((v) => (typeof v === "string" ? v : null)),
       prompt: (title, o) => dialog(Object.assign({ title, okText: "Kaydet", input: o || {} }, o && o.text ? { text: o.text } : {})),
     };
   })();
@@ -1160,6 +1168,11 @@
     });
   }
 
+  // Satılık arsa/arazide ilanın KENDİ birim fiyatı (fiyat ÷ yüz ölçümü). Piyasa verisi değildir; sunucuda aynı kural: unitPrice().
+  function unitPrice(l) {
+    return l && l.segment === "emlak" && l.category === "satilik" && LAND.indexOf(l.kind) >= 0 && l.price > 0 && l.m2 > 0 ? Math.round(l.price / l.m2) : 0;
+  }
+
   // ── İlan kartı ──────────────────────────────────────────────────────────
   function cardHTML(l) {
     const b = AI.priceBadge(l);
@@ -1173,6 +1186,7 @@
       } else {
         if (l.rooms) meta.push(l.rooms);
         if (l.m2) meta.push(fmt(l.m2) + " m²");
+        if (unitPrice(l)) meta.push(fmt(unitPrice(l)) + " ₺/m²");
         if (l.age != null && LAND.indexOf(l.kind) < 0) meta.push(l.age === 0 ? "Sıfır" : l.age + " yaş");
       }
     }
@@ -1511,7 +1525,7 @@
   // kendini EMLAK.app.pages[<body data-page>] olarak kaydeder. Birden çok sayfanın kullandığı kod
   // çekirdekte kalır; bir sayfa dosyası yeni bir çekirdek yardımcısına ihtiyaç duyarsa buraya ekle.
   EMLAK.app = {
-    clearFieldErrors, showFieldError, rangeError, promoBoxHTML, vitrinPayUrl, vitrinPaid,
+    clearFieldErrors, showFieldError, rangeError, promoBoxHTML, vitrinPayUrl, vitrinPaid, unitPrice,
     C, D, AI, A, $, $$, fmt, priceSuffix, fmtPrice, MD, favs, toggleFav, adminTokKey, adminLogoutKey, adminToken,
     recentIds, pushRecent, bumpViews, safePhoto, thumbHTML, esc, UI, safeJson, userPost, EIDS_BADGE_TEXT, fmtDay,
     eidsStateInfo, eidsStateHTML, eidsStart, siteStatus, listingState, stateChipHTML, journeySteps, journeyHTML, journeySummary,

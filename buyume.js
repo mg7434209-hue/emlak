@@ -99,6 +99,15 @@ module.exports = function createGrowth(ctx) {
       return key;
     } catch (e) { return null; }
   }
+  /** Yayındaki ilanını silen üyenin belirttiği neden: yalnız günlük toplam (ilana/üyeye yazılmaz). Tanımsız değer sayılmaz. */
+  function removal(reason) {
+    try {
+      const ids = ((ctx.CONF && ctx.CONF.removal && ctx.CONF.removal.reasons) || []).map((x) => x.id);
+      if (typeof reason !== "string" || ids.indexOf(reason) < 0) return null;
+      bump("kaldirma:" + reason);
+      return reason;
+    } catch (e) { return null; }
+  }
   function sumDays(n) {
     const out = {};
     for (let i = 0; i < n; i++) {
@@ -108,10 +117,11 @@ module.exports = function createGrowth(ctx) {
     return out;
   }
   const split = (m) => {
-    const ziyaret = [], kayit = [];
-    Object.keys(m).forEach((k) => (k.indexOf("kayit:") === 0 ? kayit.push({ kaynak: k.slice(6), n: m[k] }) : ziyaret.push({ kaynak: k, n: m[k] })));
+    const ziyaret = [], kayit = [], kaldirma = [];
+    Object.keys(m).forEach((k) => (k.indexOf("kayit:") === 0 ? kayit.push({ kaynak: k.slice(6), n: m[k] })
+      : k.indexOf("kaldirma:") === 0 ? kaldirma.push({ kaynak: k.slice(9), n: m[k] }) : ziyaret.push({ kaynak: k, n: m[k] })));
     const by = (a, b) => b.n - a.n || (a.kaynak < b.kaynak ? -1 : 1);
-    return { ziyaret: ziyaret.sort(by), kayit: kayit.sort(by) };
+    return { ziyaret: ziyaret.sort(by), kayit: kayit.sort(by), kaldirma: kaldirma.sort(by) };
   };
   function report() {
     return { son7: split(sumDays(7)), son30: split(sumDays(30)), bugun: split(DAYS[istanbulDay()] || {}), indexnow: IN.status() };
@@ -198,6 +208,7 @@ module.exports = function createGrowth(ctx) {
       mesajSon24sa: ctx.messages().filter((m) => within(m.date)).length,
       acilis: { bugun: flat(bugun), dun: flat(dun) },
       kayitKaynak: { bugun: flatK(bugun), dun: flatK(dun) },
+      ilanKaldirma: { bugun: bugun.kaldirma.reduce((o, x) => { o[x.kaynak] = x.n; return o; }, {}), dun: dun.kaldirma.reduce((o, x) => { o[x.kaynak] = x.n; return o; }, {}) },
       fotoMB: Math.round((ctx.usageBytes() / 1048576) * 10) / 10,
     };
   }
@@ -208,5 +219,5 @@ module.exports = function createGrowth(ctx) {
     const iv = setInterval(run, +process.env.OZET_ARALIK_MS || 3600000); if (iv.unref) iv.unref();
   }
 
-  return { view, registration, report, flush, summary, summaryLine, startSummary, indexnow: IN };
+  return { view, registration, removal, report, flush, summary, summaryLine, startSummary, indexnow: IN };
 };
