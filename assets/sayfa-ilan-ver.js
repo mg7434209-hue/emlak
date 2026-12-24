@@ -10,7 +10,7 @@
     floorPosOf, renderKindFields, collectKindFields, fillKindSelect, UPC, UP_MAX, UP_TYPES, UP_LABEL, UP_MAX_MB,
     photoAccept, photoRuleText, addPhotoFiles, fillCitySelect, fillDistrictSelect, siteStatus, listingState, stateChipHTML,
     journeySteps, journeyHTML, journeySummary, createOtp, openOwnerNote, ilanDraft
-  , clearFieldErrors, showFieldError, rangeError } = EMLAK.app;
+  , clearFieldErrors, showFieldError, rangeError, renderParts, collectParts } = EMLAK.app;
   const EJ = C.eids || {};
 
   // ── İlan ver ────────────────────────────────────────────────────────────
@@ -95,6 +95,7 @@
       const defs = renderKindFields($("#kindFields"), kind, null, (f) => f.section !== "tapu");
       const tapuDefs = renderKindFields($("#tapuFields"), kind, null, (f) => f.section === "tapu");
       wrap.style.display = defs.length ? "" : "none";
+      renderParts($("#partsWrap"), kind, null, "pp_");
       $("#tapuWrap").style.display = tapuDefs.length ? "" : "none";
       $("#tapuTitle").textContent = $("#pSeg").value === "emlak" ? "Tapu ve belgeler" : "Diğer bilgiler";
       const seg0 = $("#pSeg").value;
@@ -241,6 +242,7 @@
         DRAFT_IDS.forEach((id) => { const v = $("#" + id).value; if (v) form[id] = String(v).slice(0, 4000); });
         form.kf = {};
         $$("#kindFields [data-kf], #tapuFields [data-kf]").forEach((el) => { if (el.value) form.kf[el.dataset.kf] = String(el.value).slice(0, 200); });
+        form.parts = collectParts($("#partsWrap"));
         form.feats = $$("#featBoxes input:checked").map((i) => i.value);
         form.photoN = photos.length;           // yalnız sayı: dönüşte "yeniden ekleyin" demek için
       }
@@ -289,6 +291,7 @@
       });
       renderKindFields($("#kindFields"), sel.kind, vals, (x) => x.section !== "tapu");
       renderKindFields($("#tapuFields"), sel.kind, vals, (x) => x.section === "tapu");
+      renderParts($("#partsWrap"), sel.kind, f.parts && typeof f.parts === "object" ? f.parts : null, "pp_");
       const feats = Array.isArray(f.feats) ? f.feats : [];
       $$("#featBoxes input").forEach((i) => { i.checked = feats.indexOf(i.value) >= 0; });
       syncLicense();
@@ -514,6 +517,7 @@
       const base = {
         // Türe özel alanlar (config.fieldDefs) — boş bırakılanlar yazılmaz
         details: collectDetails(),
+        parts: collectParts($("#partsWrap")),
         segment: seg,
         category: $("#pCat").value,
         city: $("#pCity").value, district: $("#pDistrict").value,
@@ -1293,6 +1297,7 @@
       D.fieldsOfKind($("#pKind").value).forEach((f) => { if (f.default !== undefined && det[f.key] === undefined) det[f.key] = f.default; });
       renderKindFields($("#kindFields"), $("#pKind").value, det, (f) => f.section !== "tapu");
       renderKindFields($("#tapuFields"), $("#pKind").value, det, (f) => f.section === "tapu");
+      renderParts($("#partsWrap"), $("#pKind").value, null, "pp_");
       if (l.phone && !$("#pPhone").value.trim()) $("#pPhone").value = l.phone;
       $("#pTitle").value = l.title || "";
       $("#pDesc").value = l.desc || "";

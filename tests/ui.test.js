@@ -671,6 +671,13 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
         await pg.selectOption("#pBrand", "Opel"); assert.ok((await pg.locator("#pModelList option").evaluateAll((o) => o.map((x) => x.value))).includes("Astra")); assert.ok(!(await pg.isVisible("#pBrandOther")));
         await pg.selectOption("#pBrand", "Diğer (listede yok)"); assert.ok(await pg.isVisible("#pBrandOther"));
         await pg.fill("#pBrandOther", "Örnek Marka"); await pg.fill("#pModel", "9-3"); await pg.fill("#pYear", "1998");
+        // Boya / değişen parça: otomobilde kapalı bir blok olarak gelir (13 parça), yalnız işaretlenen parça toplanır
+        assert.ok(await pg.isVisible("#partsWrap .parts-box > summary"), "parça bloğu yok (" + w + ")");
+        assert.strictEqual(await pg.locator("#partsWrap .parts-box").evaluate((d) => d.open), false, "parça bloğu açık geldi");
+        await pg.click("#partsWrap .parts-box > summary");
+        assert.strictEqual(await pg.locator("#partsWrap select").count(), 13);
+        await pg.selectOption('#partsWrap [data-part="kaput"]', "boyali");
+        assert.deepStrictEqual(await pg.evaluate(() => EMLAK.app.collectParts(document.querySelector("#partsWrap"))), { kaput: "boyali" });
         const over = await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); assert.ok(over <= 1, "taşma " + over);
         if (process.env.UI_SHOT) await pg.locator("#ilanVerForm").screenshot({ path: `${process.env.UI_SHOT}/arac-${w}.png` });
         assert.deepStrictEqual(pg.__errs, []); await ctx.close();

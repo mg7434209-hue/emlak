@@ -201,3 +201,14 @@ dosyayı sildirebiliyordu (test: smoke "BAŞKASININ FOTOĞRAF YOLU"). Fotoğraf 
   ERR-400 (vergi no) satırında eylem Hesap Bilgileri'ne gider (`accountCodes` / `accountAction`).
 - ARAMA: `ai.js parseQuery(metin, ipucu)` sayfanın seçili bölümünü ipucu alır (araç sekmesindeki "2015 model üstü dizel" artık araç sorgusudur); hiçbir şey anlaşılmadıysa "anladı" notu çıkmaz.
   `ilanlar.html` süzgeçleri ve sayfa numarası adreste tutulur (geri / yenile durumu korur).
+
+## 24 Ara 2026 — araçta boya / değişen parça ve ilan karşılaştırma
+- BOYA / DEĞİŞEN PARÇA (`config.vehicleParts`: tür listesi `kinds`, durumlar, 13 parça): isteğe bağlı SATICI BEYANI. İlanda `parts: {<parça id>: <durum id>}`; `data.js normalizeParts` GÜVEN SINIRIDIR
+  (tanımsız parça/durum ve uygun olmayan tür atılır; test `tests/guvenlik.test.js`). Form: `#partsWrap` içinde kapalı açılan blok (`app.js renderParts` / `collectParts`; düzenleme penceresinde `#eParts`);
+  düzenlemede `parts` gönderilmezse beyan kalır, boş nesne kaldırır. İlan sayfası: `partsHTML(l)` ("Satıcı beyanı" çipiyle, ağırdan hafife gruplu) ve sunucu gövdesinde aynı liste; işaretlenmeyen parça için
+  HİÇBİR ŞEY yazılmaz ("orijinal" varsayılmaz). `details`/`fieldDefs` içinde DEĞİLDİR: AI stüdyosu ve fotoğraf analizi bu alanı DOLDURMAZ (uydurma hasar bilgisi olmasın), künye tablosuna da girmez.
+  Renk anlam taşımaz (kırmızı kuralı): durum adı yazıyla verilir. Yeni tür = `kinds`'e ekle; parça/durum kimlikleri kayıtlıdır, değiştirme.
+- KARŞILAŞTIRMA (`favoriler.html#karsilastir`, `assets/sayfa-favoriler.js`): aynı bölümden (Emlak / Araç / Ürün) en çok 4 favori yan yana; iki bölümde de ikişer favori varsa bölüm düğmeleri çıkar.
+  Satırlar yalnız ilanın kendi alanlarıdır (türe özel alanların birleşimi, araçta parça özeti `D.partsSummary`; taşınmaz no ve plaka YOK); hiçbir ilanda dolu olmayan satır çizilmez, farklı satır "≠" ile
+  işaretlenir, "Yalnız farkları göster" süzer, "Çıkar" yalnız tablodan çıkarır (favori kalır). İlan sayfasındaki "Karşılaştır" (`#cmpTop`) ilanı favorilere ekler ve tabloya götürür; yeni depolama anahtarı YOK.
+  Telefonda tablo sabit yerleşimlidir (`--cmp-n`), iki ilan ekrana sığar, kalanı kutunun içinde yana kayar. Yeni satır eklerken `config.marketData` kapalıyken piyasa verisi gösterme.

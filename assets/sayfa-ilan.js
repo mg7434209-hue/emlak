@@ -8,7 +8,7 @@
   const {
     C, D, AI, A, $, $$, fmt, priceSuffix, fmtPrice, MD, favs, toggleFav, adminToken, pushRecent, bumpViews, safePhoto,
     thumbHTML, esc, UI, EIDS_BADGE_TEXT, LAND, renderCards, jsonLdStr, hasServerLd, hasServerContent, setMetaProp, observeReveals,
-    sparkline, unitPrice
+    sparkline, unitPrice, partsHTML
   } = EMLAK.app;
 
   // ÖNE ÇIKAN BİLGİLER (telefonda fiyatın altındaki şerit; en çok 4 madde). Yalnız ilanın KENDİ alanları:
@@ -220,6 +220,7 @@
             <table class="spec-table">${specs.map(([k, v]) => `<tr><td>${esc(k)}</td><td><b>${esc(v)}</b></td></tr>`).join("")}</table>
             ${(l.features || []).length ? `<div class="tags" style="margin-top:14px">${l.features.map((f) => `<span class="chip">✓ ${esc(f)}</span>`).join("")}</div>` : ""}
           </div>
+          ${partsHTML(l)}
           ${(l.priceHistory || []).length ? `<div class="detail-card">
             <h2>Bu ilanın fiyat geçmişi</h2>
             <div id="priceHistChart"></div>
@@ -279,7 +280,8 @@
           ${facts.length ? `<dl class="key-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
           ${priceDrop ? `<div class="price-drop">↓ Fiyat düştü — eski fiyat <s>${fmt(priceDrop.old)} ₺</s> (%${priceDrop.pct} indirim)</div>` : ""}
           <div class="stat-line" id="statLine">${statHTML()}</div>
-          ${shareOk ? `<button class="btn ghost sm share-top" id="shareTop" type="button">${EMLAK.icon("share")} Paylaş</button>` : ""}
+          ${shareOk ? `<div class="top-acts"><button class="btn ghost sm share-top" id="shareTop" type="button">${EMLAK.icon("share")} Paylaş</button>
+            <a class="btn ghost sm" id="cmpTop" href="favoriler.html#karsilastir">${EMLAK.icon("compare")} Karşılaştır</a></div>` : ""}
           ${l.featured ? `<span class="chip" style="border-color:var(--accent);color:var(--accent);font-weight:700">${C.featured.label} İlan</span>` : ""}
           ${b ? `<span class="chip" style="border-color:currentColor;color:${b.key === "firsat" ? "var(--deal)" : b.key === "ustu" ? "var(--over)" : "var(--fair)"}">${b.label}${b.pct ? " — piyasadan %" + b.pct + (b.key === "firsat" ? " ucuz" : " pahalı") : ""}</span>` : ""}
           ${est ? `<div class="est-box">
@@ -441,6 +443,8 @@
       const so = { url: canon.href, title: l.title, no: l.id, summary: shareSummary, photo: safePhoto((l.photos || [])[0]) };
       EMLAK.share.wire(root, so);
       const st = $("#shareTop"); if (st) st.addEventListener("click", () => EMLAK.share.openShare(so));
+      // Karşılaştır: ilan favorilere eklenir (yoksa) ve Favoriler sayfasındaki karşılaştırma tablosu açılır
+      const ct = $("#cmpTop"); if (ct) ct.addEventListener("click", () => { if (!favs().includes(l.id)) toggleFav(l.id); });
     }
     $("#printBtn", root).addEventListener("click", () => window.print());
     // Telefonu göster: numara ilk dokunuşta açılır (toplu numara kazımaya karşı)

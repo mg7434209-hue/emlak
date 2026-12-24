@@ -709,6 +709,40 @@
     }).join("");
     return defs;
   }
+  // ARAÇTA BOYA / DEĞİŞEN PARÇA (config.vehicleParts; satıcı beyanı, isteğe bağlı). Form bloğu kapalı açılır; beyan varsa açık.
+  // renderParts(kapsayıcı, tür, değerler, kimlik öneki) tür uygun değilse kapsayıcıyı gizler. collectParts yalnız işaretlenenleri döner.
+  function renderParts(wrap, kind, values, idp) {
+    if (!wrap) return false;
+    const VP = C.vehicleParts;
+    const ok = !!VP && D.hasParts(kind);
+    wrap.hidden = !ok;
+    if (!ok) { wrap.innerHTML = ""; return false; }
+    const v = values || {};
+    wrap.innerHTML = `<details class="parts-box"${Object.keys(v).length ? " open" : ""}>
+      <summary>${esc(VP.title)} <small>(isteğe bağlı)</small></summary>
+      <p class="kf-hint">${esc(VP.formNote)}</p>
+      <div class="parts-grid">${VP.parts.map((p) => `<div><label for="${idp}${p.id}">${esc(p.label)}</label>
+        <select id="${idp}${p.id}" data-part="${esc(p.id)}"><option value="">Belirtilmedi</option>${VP.states.map((s) =>
+          `<option value="${esc(s.id)}"${v[p.id] === s.id ? " selected" : ""}>${esc(s.label)}</option>`).join("")}</select></div>`).join("")}</div>
+    </details>`;
+    return true;
+  }
+  function collectParts(wrap) {
+    const out = {};
+    if (wrap) $$("[data-part]", wrap).forEach((el) => { if (el.value) out[el.dataset.part] = el.value; });
+    return out;
+  }
+  // İlan sayfasındaki blok: yalnız satıcının işaretlediği parçalar, durumlara göre. Beyan yoksa "" (hiçbir şey yazılmaz).
+  function partsHTML(l) {
+    const g = D.partsOf(l);
+    if (!g.length) return "";
+    return `<div class="detail-card parts-card">
+      <h2>${esc(C.vehicleParts.title)} ${EMLAK.chip("beyan")}</h2>
+      <ul class="parts-list">${g.map((x) => `<li class="pt-${esc(x.id)}"><b>${esc(x.label)}</b> <span>${esc(x.parts.join(", "))}</span></li>`).join("")}</ul>
+      <p class="kf-hint">${esc(C.vehicleParts.note)}</p>
+    </div>`;
+  }
+
   // Çizilen alanları toplar: boş bırakılanlar YAZILMAZ.
   function collectKindFields(wrap) {
     const out = {};
@@ -1005,6 +1039,7 @@
               <label style="margin-bottom:8px">İlan Detayları</label>
               <div class="form-grid" id="eKindFields"></div>
             </div>
+            <div class="full" id="eParts" hidden></div>
           `}
           <div><label for="eSellerName">İlan Sahibi</label><input id="eSellerName" type="text" maxlength="80" value="${esc((l.seller || {}).name || "")}"></div>
           <div><label for="eSellerType">Satıcı Tipi</label><select id="eSellerType">
@@ -1076,6 +1111,7 @@
       const kind = kindEl ? kindEl.value : l.kind;
       const defs = renderKindFields($("#eKindFields"), kind, kind === l.kind ? (l.details || {}) : {});
       wrap.style.display = defs.length ? "" : "none";
+      renderParts($("#eParts"), kind, kind === l.kind ? l.parts : null, "ep_");
       applyEidsLock();
     }
     // EİDS'den doğrulanan alanlar (l.eidsLock) değiştirilemez: alan pasifleşir, altına not düşer.
@@ -1147,6 +1183,7 @@
           year: numv("eYear"), km: numv("eKm"),
           fuel: $("#eFuel").value, gear: $("#eGear").value,
           details: collectKindFields($("#eKindFields")),
+          parts: collectParts($("#eParts")),            // boş nesne = beyan kaldırıldı
         });
       }
       const btn = $("#eSave");
@@ -1525,7 +1562,7 @@
   // kendini EMLAK.app.pages[<body data-page>] olarak kaydeder. Birden çok sayfanın kullandığı kod
   // çekirdekte kalır; bir sayfa dosyası yeni bir çekirdek yardımcısına ihtiyaç duyarsa buraya ekle.
   EMLAK.app = {
-    clearFieldErrors, showFieldError, rangeError, promoBoxHTML, vitrinPayUrl, vitrinPaid, unitPrice,
+    clearFieldErrors, showFieldError, rangeError, promoBoxHTML, vitrinPayUrl, vitrinPaid, unitPrice, renderParts, collectParts, partsHTML,
     C, D, AI, A, $, $$, fmt, priceSuffix, fmtPrice, MD, favs, toggleFav, adminTokKey, adminLogoutKey, adminToken,
     recentIds, pushRecent, bumpViews, safePhoto, thumbHTML, esc, UI, safeJson, userPost, EIDS_BADGE_TEXT, fmtDay,
     eidsStateInfo, eidsStateHTML, eidsStart, siteStatus, listingState, stateChipHTML, journeySteps, journeyHTML, journeySummary,

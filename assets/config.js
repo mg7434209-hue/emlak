@@ -7,6 +7,7 @@ window.EMLAK = window.EMLAK || {};
 // ── Çizgi ikonlar (emoji YOK): EMLAK.icon("ad", "ek-sınıf") → satır içi SVG.
 // Renk currentColor'dan gelir; boyut CSS'te .ic (1.1em). Yeni ikon = yalnız buraya satır.
 EMLAK.ICONS = {
+  compare: '<rect x="3.500" y="5" width="7" height="14" rx="1.500"/><rect x="13.500" y="5" width="7" height="14" rx="1.500"/><path d="M5.500 9h3M5.500 12h3M15.500 9h3M15.500 12h3"/>',
   share: '<circle cx="6" cy="12" r="2.500"/><circle cx="17.500" cy="6" r="2.500"/><circle cx="17.500" cy="18" r="2.500"/><path d="m8.200 10.800 7.200-3.600M8.200 13.200l7.200 3.600"/>',
   facebook: '<path d="M14.500 8H17V4.500h-2.500A3.500 3.500 0 0 0 11 8v2.500H8.500V14H11v6.500h3.500V14H17l.500-3.500h-3V8z"/>',
   instagram: '<rect x="4" y="4" width="16" height="16" rx="4.500"/><circle cx="12" cy="12" r="3.700"/><path d="M16.700 7.300h.010"/>',
@@ -170,6 +171,37 @@ EMLAK.config = {
   // ── ZİYARET KAYNAĞI SAYACI (buyume.js + app.js): çerezsiz, kişisel veri yok; yalnız günlük toplamlar ──
   // `?k=<kod>` paylaşım bağlantılarının kaynak kodudur (wa, kopya, paylas, qr). Hosts SIRASI önemlidir (ilk eşleşen kazanır):
   // yapay zekâ ve YouTube, Google'dan önce gelir (gemini.google.com, com.google.android.youtube).
+  // ARAÇTA BOYA / DEĞİŞEN PARÇA (isteğe bağlı, SATICI BEYANI). İlanda `parts: {<parça id>: <durum id>}` olarak saklanır;
+  // yalnız satıcının işaretlediği parça yazılır, işaretlenmeyen parça için hiçbir şey söylenmez. Kimlikler (id) kayıtlıdır, değiştirme.
+  // `kinds`: bölümün sorulduğu araç türleri. Sıra: `states` hafiften ağıra, `parts` önden arkaya.
+  vehicleParts: {
+    title: "Boya ve değişen parça",
+    formNote: "İsteğe bağlıdır. Bildiğiniz parçaları işaretleyin; işaretlemediğiniz parça ilanda yazmaz.",
+    note: "Satıcının beyanıdır; ekspertiz raporu değildir. Burada yazmayan parçalar için satıcıya sorun.",
+    kinds: ["otomobil", "suv", "elektrikli", "klasik"],
+    states: [
+      { id: "orijinal", label: "Orijinal" },
+      { id: "lokal", label: "Lokal boyalı" },
+      { id: "boyali", label: "Boyalı" },
+      { id: "degisen", label: "Değişen" },
+    ],
+    parts: [
+      { id: "onTampon", label: "Ön tampon" },
+      { id: "kaput", label: "Motor kaputu" },
+      { id: "tavan", label: "Tavan" },
+      { id: "sagOnCamurluk", label: "Sağ ön çamurluk" },
+      { id: "sagOnKapi", label: "Sağ ön kapı" },
+      { id: "sagArkaKapi", label: "Sağ arka kapı" },
+      { id: "sagArkaCamurluk", label: "Sağ arka çamurluk" },
+      { id: "solOnCamurluk", label: "Sol ön çamurluk" },
+      { id: "solOnKapi", label: "Sol ön kapı" },
+      { id: "solArkaKapi", label: "Sol arka kapı" },
+      { id: "solArkaCamurluk", label: "Sol arka çamurluk" },
+      { id: "bagaj", label: "Bagaj kapağı" },
+      { id: "arkaTampon", label: "Arka tampon" },
+    ],
+  },
+
   // İlanını silen üyeye sorulan neden (yalnız YAYINDAKİ ilanda). Yalnız günlük toplam sayılır (kaynak.json "kaldirma:<id>");
   // ilana, üyeye ya da başka bir yere yazılmaz. Etiket değişecekse burası; kimlikler (id) yayınlandı, değiştirme.
   removal: {

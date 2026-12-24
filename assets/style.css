@@ -372,7 +372,6 @@ button.chip { cursor: pointer; font: inherit; font-size: 0.8rem; }
 .spec-table td:first-child { color: var(--muted); width: 45%; }
 @media (max-width: 600px) { .spec-table td:first-child { width: auto; } }
 /* Karşılaştırma tablosu: dar ekranda sıkışmak yerine yatay kaydırır */
-#compareTable { min-width: 640px; }
 #compareTable td:first-child { width: auto; white-space: nowrap; }
 .side-card {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
@@ -747,7 +746,7 @@ button.chip { cursor: pointer; font: inherit; font-size: 0.8rem; }
 .convo-acts .btn { flex: 1 1 auto; justify-content: center; }
 .convo-cta { color: var(--primary); font-weight: 700; font-size: .85rem; }
 .convo-back { display: none; justify-self: start; }
-#convo { scroll-margin-top: 76px; }
+#convo, #karsilastir { scroll-margin-top: 76px; }
 .convo-empty { color: var(--muted); padding: 18px; }
 .convo-thread .notice { margin: 12px; }
 @media (max-width: 760px) {
@@ -933,6 +932,15 @@ input.invalid, select.invalid, textarea.invalid { border-color: var(--over); out
 .modal-card.modal-sm .modal-head { margin-bottom: 0; }
 .cf-text { line-height: 1.5; overflow-wrap: anywhere; }
 .cf-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+/* Araçta boya / değişen parça: form bloğu (kapalı açılır) ve ilan sayfasındaki beyan listesi */
+.parts-box { border: 1px solid var(--border); border-radius: 12px; padding: 4px 14px; margin-top: 14px; background: var(--card); }
+.parts-box > summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; gap: 8px; }
+.parts-box > summary small { font-weight: 500; color: var(--muted); }
+.parts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; padding: 6px 0 14px; }
+.parts-list { list-style: none; margin: 8px 0 10px; padding: 0; display: grid; gap: 8px; }
+.parts-list li { display: grid; grid-template-columns: 9.5em 1fr; gap: 10px; align-items: baseline; }
+.parts-list li b { font-weight: 700; }
+.parts-card h2 .src-chip { margin-left: 6px; vertical-align: middle; }
 .ui-choices { display: grid; gap: 2px; margin: 4px 0 12px; }
 .ui-choices label { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 8px; border-radius: 8px; cursor: pointer; font-weight: 500; }
 .ui-choices label:hover { background: var(--info-bg); }
@@ -1240,6 +1248,21 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
 .share-row .btn { justify-content: center; }
 .share-row [data-share="kopya"], .share-row [data-share="paylas"] { grid-column: 1 / -1; }
 .share-top { margin: 10px 0 0; }
+.top-acts { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; }
+.top-acts .btn { flex: 1 1 0; margin: 0; justify-content: center; white-space: nowrap; }
+/* Favoriler › karşılaştırma tablosu: ilk sütun yapışır, tablo kendi kutusunda yana kayar */
+.cmp-tools { display: flex; gap: 8px 14px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; }
+.cmp-tools .cmp-diff { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; font-weight: 500; cursor: pointer; margin-left: auto; }
+.cmp-tools .cmp-diff input { width: 18px; height: 18px; margin: 0; }
+.cmp-scroll { overflow-x: auto; margin-top: 0; }
+.cmp-table { min-width: 100%; border-collapse: collapse; }
+.cmp-table th, .cmp-table td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--border); min-width: 150px; }
+.cmp-table th[scope="row"] { position: sticky; left: 0; background: var(--card); min-width: 110px; max-width: 130px; font-weight: 600; color: var(--muted); z-index: 1; }
+.cmp-table thead th { font-weight: 700; }
+.cmp-table thead img { display: block; width: 100%; max-width: 180px; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px; margin-bottom: 8px; }
+.cmp-table thead .btn { margin-top: 8px; }
+.cmp-table tr.cmp-differs td { font-weight: 700; }
+.cmp-table tr.cmp-differs th[scope="row"]::after { content: " ≠"; color: var(--primary); }
 .share-ttl { font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
 .share-ttl small { font-weight: 400; color: var(--muted); }
 /* QR her temada siyah-beyaz kalır (okuyucu için şart; renk değişkeni kullanılmaz) */
@@ -1383,4 +1406,16 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   .sc-promo { order: 8; background: none; border: 0; border-radius: 0; padding: 0; }   /* telefonda mesaj formundan sonra (DOM sırası: #msgCard önce) */
   .promo-box, .promo-text, .my-pay { font-size: 0.875rem; }
   .promo-by { font-size: 0.75rem; }
+}
+
+/* TELEFON — karşılaştırma tablosu: ekrana iki ilan sığsın, kalanı yana kaydırılır */
+@media screen and (max-width: 760px) {
+  .cmp-scroll { padding: 10px 8px; }
+  /* sabit yerleşim: sütun genişliği içerikten bağımsız (uzun bir değer sütunu şişirmesin); --cmp-n = ilan sayısı (sayfa-favoriler.js yazar) */
+  .cmp-table { table-layout: fixed; min-width: 0; width: calc(84px + var(--cmp-n, 2) * 124px); }
+  .cmp-table th, .cmp-table td { min-width: 0; padding: 9px 8px; font-size: 14px; overflow-wrap: anywhere; }
+  .cmp-table thead td { width: 84px; }
+  .cmp-table th[scope="row"] { min-width: 0; max-width: none; font-size: 13px; }
+  .cmp-table thead img { width: 100%; max-width: 108px; }
+  .cmp-tools .cmp-diff { margin-left: 0; }
 }

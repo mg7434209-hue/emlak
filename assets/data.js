@@ -80,6 +80,26 @@
     return Object.keys(out).length ? out : undefined;
   }
 
+  // Araçta boya / değişen parça (config.vehicleParts): yalnız tanımlı parça + tanımlı durum kalır; tür uygun değilse hiçbiri.
+  const VP = C.vehicleParts || { kinds: [], states: [], parts: [] };
+  function normalizeParts(kind, raw) {
+    if (!raw || typeof raw !== "object" || VP.kinds.indexOf(kind) < 0) return undefined;
+    const out = {};
+    VP.parts.forEach((p) => { const v = raw[p.id]; if (typeof v === "string" && VP.states.some((s) => s.id === v)) out[p.id] = v; });
+    return Object.keys(out).length ? out : undefined;
+  }
+  // İlanın beyan edilen parçaları, durumlara göre gruplu (ağırdan hafife): [{id, label, parts: ["Bagaj kapağı", …]}]. Beyan yoksa [].
+  function partsOf(l) {
+    const p = l && normalizeParts(l.kind, l.parts);
+    if (!p) return [];
+    return VP.states.slice().reverse().map((s) => ({ id: s.id, label: s.label, parts: VP.parts.filter((x) => p[x.id] === s.id).map((x) => x.label) }))
+      .filter((g) => g.parts.length);
+  }
+  // Tek satırlık özet: "1 değişen · 2 boyalı · 1 lokal boyalı · 9 orijinal"
+  function partsSummary(l) {
+    return partsOf(l).map((g) => g.parts.length + " " + g.label.toLocaleLowerCase("tr")).join(" · ");
+  }
+
   const cityNames = Object.keys(C.market.cities);
   // ── Araç marka/model listesi (config.vehicles.catalog): alfabetik; türe göre süzülür ──
   const VCAT = C.vehicles.catalog || {}, trSort = (a) => a.sort((x, y) => x.localeCompare(y, "tr", { numeric: true }));
@@ -161,6 +181,7 @@
       kitchen: str(l.kitchen, 60) || undefined,
       // Türe özel alanlar (ada/parsel/imar, kat/ısıtma/aidat, renk/kasa…)
       details: normalizeDetails(KINDS.some((k) => k.kind === l.kind) ? l.kind : "daire", l.details),
+      parts: normalizeParts(l.kind, l.parts),          // araçta boya / değişen parça (satıcı beyanı)
       status: ["active", "pending", "rejected"].includes(l.status) ? l.status : undefined,
       // İlan sahibi hesabın kimliği (sunucu atar; istemci gönderemez)
       ownerId: str(l.ownerId, 40) || undefined,
@@ -390,6 +411,8 @@
     segmentOf: (kind) => SEG_OF[kind] || "emlak",
     fieldsOf: (segment) => (SEGMENTS.find((s) => s.segment === segment) || {}).fields || "sade",
     canValue: (kind) => (KINDS.find((k) => k.kind === kind) || { valuation: true }).valuation !== false,
+    hasParts: (kind) => VP.kinds.indexOf(kind) >= 0,
+    partsOf, partsSummary,
     // Türe özel alan tanımları: [{key, label, type, options, max}]
     fieldsOfKind: (kind) => (FIELDS_OF[kind] || []).map((key) => Object.assign({ key }, FIELD_DEFS[key])),
     // Bu türde ZORUNLU alanlar (ör. emlakta taşınmaz numarası) — istemci ve sunucu aynı kuralı okur

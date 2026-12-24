@@ -28,16 +28,17 @@
   <main>
     <div class="container page-head">
       <h1>Favorilerim</h1>
-      <p>Beğendiğiniz ilanlar bu cihazda saklanır. İki ve üzeri favoride otomatik karşılaştırma tablosu açılır.</p>
+      <p>Beğendiğiniz ilanlar bu cihazda saklanır. Aynı bölümden iki ve üzeri favoride karşılaştırma tablosu açılır.</p>
     </div>
 
     <div class="container section" style="padding-top:18px">
       <div class="grid" id="favGrid"></div>
 
       <div id="compareWrap" style="display:none;margin-top:34px">
-        <div class="section-head"><div><h2>Karşılaştırma</h2><p>İlk 4 favoriniz yan yana</p></div></div>
-        <div class="detail-card" style="overflow-x:auto;margin-top:0">
-          <table class="spec-table" id="compareTable"></table>
+        <div class="section-head" id="karsilastir"><div><h2>Karşılaştırma</h2><p id="compareSub">Favorileriniz yan yana</p></div></div>
+        <div class="cmp-tools" id="compareTools"></div>
+        <div class="detail-card cmp-scroll" tabindex="0" role="region" aria-label="Karşılaştırma tablosu">
+          <table class="cmp-table" id="compareTable"></table>
         </div>
       </div>
     </div>

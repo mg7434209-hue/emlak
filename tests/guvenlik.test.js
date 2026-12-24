@@ -209,6 +209,27 @@ const daire = (over) => Object.assign({
     assert.strictEqual((await A.post("api/listings", Object.assign({}, tekne, { details: { plaka: "07 TKN 123" } }), M.h)).s, 200);
   });
 
+  await t("BOYA / DEĞİŞEN PARÇA: yalnız tanımlı parça + tanımlı durum saklanır; uygun olmayan türde hiç saklanmaz; boş nesne beyanı kaldırır", async () => {
+    const M = await mkOn(A, "parcaci");
+    const mine = async (id) => ((await A.call("api/my/listings", {}, M.h)).j.listings || []).find((x) => x.id === id);
+    const car = { segment: "vasita", category: "satilik", kind: "otomobil", kindLabel: "Otomobil", city: "Antalya", district: "Manavgat", price: 900000, brand: "Fiat", model: "Egea",
+      year: 2018, km: 90000, fuel: "Benzin", gear: "Manuel", title: "Parça beyanlı araç", photos: [], details: { plaka: "07 PRC 456" },
+      parts: { kaput: "boyali", bagaj: "degisen", tavan: "orijinal", solOnKapi: "<b>uydurma</b>", olmayanParca: "boyali", sagOnKapi: 5 } };
+    const mk = await A.post("api/listings", car, M.h); assert.strictEqual(mk.s, 200, mk.text);
+    assert.deepStrictEqual((await mine(mk.j.id)).parts, { kaput: "boyali", tavan: "orijinal", bagaj: "degisen" });
+    // düzenleme: parça gönderilmezse beyan kalır, boş nesne kaldırır
+    assert.strictEqual((await A.post("api/my/action", { id: mk.j.id, action: "edit", value: { price: 890000 } }, M.h)).s, 200);
+    assert.deepStrictEqual((await mine(mk.j.id)).parts, { kaput: "boyali", tavan: "orijinal", bagaj: "degisen" });
+    assert.strictEqual((await A.post("api/my/action", { id: mk.j.id, action: "edit", value: { parts: {} } }, M.h)).s, 200);
+    assert.strictEqual((await mine(mk.j.id)).parts, undefined);
+    // taşınmazda ve parça sorulmayan araç türünde saklanmaz
+    const ev = await A.post("api/listings", daire({ details: { tasinmazNo: tno() }, parts: { kaput: "boyali" } }), M.h); assert.strictEqual(ev.s, 200, ev.text);
+    assert.strictEqual((await mine(ev.j.id)).parts, undefined);
+    const moto = await A.post("api/listings", Object.assign({}, car, { kind: "motosiklet", kindLabel: "Motosiklet", title: "Motosiklet", details: { plaka: "07 MTR 789" } }), M.h);
+    assert.strictEqual(moto.s, 200, moto.text);
+    assert.strictEqual((await mine(moto.j.id)).parts, undefined);
+  });
+
   await t("TAŞINMAZ NO DEĞİŞİKLİĞİ üye başına günlük sınırlıdır (her biri Bakanlığa yeni sorgu açar)", async () => {
     const M = await mkOn(A, "degistiren"); await kimlik(A, M.h);
     const id = await yayinda(A, M);

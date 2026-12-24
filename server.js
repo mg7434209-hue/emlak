@@ -2535,6 +2535,9 @@ function renderListingHtml(html, l) {
             <table class="spec-table">${specs.map(([k, v]) => `<tr><td>${htmlEsc(k)}</td><td><b>${htmlEsc(v)}</b></td></tr>`).join("")}</table>
             ${(l.features || []).length ? `<p>Öne çıkan özellikler: ${htmlEsc(l.features.join(", "))}.</p>` : ""}
           </div>
+          ${(() => { const g = EDATA.partsOf(l); return g.length ? `<div class="detail-card parts-card"><h2>${htmlEsc(CONF.vehicleParts.title)} (satıcı beyanı)</h2>
+            <ul class="parts-list">${g.map((x) => `<li><b>${htmlEsc(x.label)}</b> <span>${htmlEsc(x.parts.join(", "))}</span></li>`).join("")}</ul>
+            <p class="kf-hint">${htmlEsc(CONF.vehicleParts.note)}</p></div>` : ""; })()}
           ${l.ownerId ? `<p><a href="magaza.html?u=${encodeURIComponent(l.ownerId)}">Satıcının tüm ilanları</a></p>` : ""}
           ${near.items.length ? `<div class="detail-card"><h2>${near.similar ? "Benzer ilanlar" : "Son eklenen ilanlar"}</h2><ul>${near.items.map((x) => `<li><a href="ilan.html?id=${encodeURIComponent(x.id)}">${htmlEsc(titleOf(x))}</a> — ${trNum(x.price)} ₺${priceUnit(x)}, ${htmlEsc([x.district, x.city].filter(Boolean).join(" / "))}</li>`).join("")}</ul></div>` : ""}
         </div>
