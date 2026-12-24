@@ -441,7 +441,7 @@
     if (!cons.length) cons.push("Belirgin bir olumsuzluk saptanmadı — yerinde görme yine de şart");
     const summary = `${l.city} ${l.district} bölgesindeki bu ${l.category === "satilik" ? "satılık" : "kiralık"} ` +
       `${(l.kindLabel || "ilan").toLocaleLowerCase("tr-TR")} için AI tahmini ${fmtNum(est.low)} – ${fmtNum(est.high)} ₺ bandında; ` +
-      `ilan fiyatı ${fmtNum(l.price)} ₺${l.category === "kiralik" ? (l.segment === "vasita" ? "/gün" : "/ay") : ""}.`;
+      `ilan fiyatı ${fmtNum(l.price)} ₺${l.category === "kiralik" && (l.segment || "emlak") === "emlak" ? "/ay" : ""}.`;
     return { summary, pros, cons, notes, est, badge: b };
   }
 

@@ -166,7 +166,7 @@ Yukarıdaki eski bölümlerle çelişen yerde BU bölüm esastır.
   Ortanca gerçek ortancadır (çift sayıda ortadaki iki fiyatın ortalaması). ₺/m² ve ortalama büyüklük yalnız TEK TÜR taşınmaz sayfasında ve en az 3 ölçülü ilanla.
   Türü/segmenti olmayan sayfanın adı "… İlanlar"dır ("Taşınmaz" denmez: sayfada araç da olabilir).
 - **Kiralık fiyat birimi:** sunucu çıktılarında yalnız kiralık TAŞINMAZDA "/ay" (`priceUnit`); kiralık araçta birim yazılmaz, veri akışında `periyot: null`
-  (ilan formu dönemi sormuyor). İstemci (`app.js priceSuffix`, `home.js`, `ai.js`) ve arama bildirimi e-postası hâlâ "/gün" yazar: formda dönem sorulana kadar oradan da kalkmalı.
+  (ilan formu dönemi sormuyor). İstemci (`app.js priceSuffix`, `home.js`, `ai.js`) ve arama bildirimi e-postası da aynı kuralı uygular.
 - **Çakışan ilçe adı:** başlık, H1, içerik yolu, SSS, bağlantı etiketi ve mağaza açıklamasında `placeName()` → "Sivas Merkez" (yalın "Merkez" yok).
 - **`ilan.html?id=` durum kodu:** yayındaki ilan 200; bilinmeyen ya da hiç yayınlanmamış ilan 404; bir kez yayınlanıp (`eidsVerifiedAt`) kalkan ilan 410.
   Gövde aynı kabuktur (sahip/yönetici önizlemesi istemcide jetonla çizilir) ve `noindex` kalır. Kimliksiz `ilan.html` 200.

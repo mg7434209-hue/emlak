@@ -9,7 +9,8 @@
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const fmt = AI.fmtNum;
-  const priceSuffix = (l) => (l.category === "kiralik" ? (l.segment === "vasita" ? "/gün" : "/ay") : "");
+  // Kiralık TAŞINMAZDA "/ay"; kiralık araçta birim yazılmaz (ilan formu dönemi sormuyor). Sunucudaki priceUnit ile AYNI kural.
+  const priceSuffix = (l) => (l.category === "kiralik" && (l.segment || "emlak") === "emlak" ? "/ay" : "");
   const fmtPrice = (l) => fmt(l.price) + " ₺" + priceSuffix(l);
 
   // ── Tema ────────────────────────────────────────────────────────────────

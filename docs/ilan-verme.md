@@ -188,3 +188,16 @@ sırasız bırakır (en çok `config.studio.maxInputPhotos`):
 `persistPhotos()` istekte gelen `u/…` yolunu YALNIZ o ilanın mevcut fotoğrafıysa korur (`opts.keep`; yedekten yükleme `"all"`).
 Yeni ilanda `u/…` yolu kabul edilmez. Eskiden başka ilanın fotoğraf yolunu yazan üye onu kendi ilanına bağlayıp ilanı silerek
 dosyayı sildirebiliyordu (test: smoke "BAŞKASININ FOTOĞRAF YOLU"). Fotoğraf adedi `data.js` içinde de `config.upload.maxPhotos`'tan gelir.
+
+## 24 Ara 2026 — arayüz denetimi düzeltmeleri (tests/ui.test.js · tests/studio.test.js)
+- BÖLÜM ADLARI her yerde aynı: **Emlak · Araç · Ürün ve diğer** (`config.segments[].label`; ana sayfa sekmesinde kısa ad `short`). İç anahtarlar (`emlak`, `vasita`, `diger`) ve adresler DEĞİŞMEDİ.
+- FORM HATASI ilgili alanın hemen ALTINDA da yazılır (`showError`; alan değişince kalkar). Sayı sınırları `config.limits.ranges`'ten okunur (sunucu aynı tabloyu zorlar);
+  boş km `null` gider (0 yazılmaz). Araçta zorunlu alan döngüsü de çalışır: plaka `EMLAK.studio.normalizePlaka` ile denetlenir (stüdyoyla tek kural).
+- AÇIKLAMA UYDURULMAZ: `ai.js describe()` yalnız satıcının girdiği alanlardan düz bir özet kurar (sıfat, iddia, "hemen arayın" yok); hiçbir şey girilmediyse "" döner.
+  Stüdyoda "Ürün ve diğer": fiyata bakıp kiralık tahmini yapılmaz, başlık satıcının ilk cümlesinden gelir, emlak/araç kalıp cümlesi eklenmez.
+- İŞLETME HESABI: emlak işletmesi / galeri üyesi yeni ilanda "İlanı Veren" = Emlak Ofisi olarak açılır (Yetki Belgesi No sorulsun). Kayıt formundaki "yayın başlayınca haber ver" kutusu
+  KALDIRILDI (yayın açık, böyle bir ileti de gönderilmiyor); eski kayıtlardaki `launchNotify` alanı durur.
+- GÖNDERİLDİ / İLANLARIM: telefonu doğrulanmamış üyede çip, neden ve eylem aynı adımı söyler (`config.eids.states.TELEFON_GEREKLI`; sunucu durumu değildir, `listingState` üretir).
+  ERR-400 (vergi no) satırında eylem Hesap Bilgileri'ne gider (`accountCodes` / `accountAction`).
+- ARAMA: `ai.js parseQuery(metin, ipucu)` sayfanın seçili bölümünü ipucu alır (araç sekmesindeki "2015 model üstü dizel" artık araç sorgusudur); hiçbir şey anlaşılmadıysa "anladı" notu çıkmaz.
+  `ilanlar.html` süzgeçleri ve sayfa numarası adreste tutulur (geri / yenile durumu korur).

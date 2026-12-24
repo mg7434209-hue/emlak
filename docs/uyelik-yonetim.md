@@ -273,3 +273,13 @@ Ne yapmaz: çerez, analitik kimliği, dış betik/yazı tipi, IP/UA saklama, ki�
   satır sonları tek boşluğa iner. Üye düzenlemesi saatlik `editsPerHour` ile sınırlıdır. Tavan değerleri tahmindir, `config.limits`'ten değişir.
 - ZİYARETÇİ SAYACI (`visitor-server.js`): uydurma 1000 tabanı kaldırıldı (tek seferlik düzeltme `base0`); "Bugün" Türkiye gününe göre sıfırlanır.
 - İHALE: ilanı yayından çıkan ihale teklif almaz (409, `listingLive:false`); kiralık ilan ihaleye çıkarılamaz.
+
+## 24 Ara 2026 — Hesabım ve ilan sayfası arayüzü
+- İLANLARIM satırında görünen eylemler: TEK birincil eylem + Gör/Önizle + Düzenle; kalanlar (Paylaş, QR kod, Vitrine çıkar, İhaleye çıkar / ihaleyi yönet, Sil) "Diğer" altındadır.
+  Açık ihalesi olan ilanda "İhaleye çıkar" yerine ihaleye giden bağlantı çıkar. Mağaza bağlantısı / QR düğmeleri yalnız yayında ilanı olan üyede; hepsi sıfır olan sayaç kutusu gizlenir.
+- ARAMALARIM telefonda kart olarak dizilir (tablo yana taşıyordu). Okunmamış mesaj rozeti konuşma okununca menüde de güncellenir.
+- İLAN SAYFASI (telefon): mesaj formuna odaklanınca sabit iletişim çubuğu gizlenir, gönderim sonucu görünür alana kaydırılır; satıcı kartındaki yinelenen ara/WhatsApp/mesaj düğmeleri,
+  yan paylaş grubu ve Yazdır gizlenir (aynı işlevler çubukta ve "Paylaş" penceresindedir). Üye olmayanın telefonu gönderilmeden önce denetlenir.
+- MESAJ FORMU METNİ sözü olmayan vaat içermez: "Mesajınız ilan sahibine iletilir; site yöneticisi de görebilir. Yanıt verip vermemek ilan sahibine bağlıdır."
+- SUNUCU BAŞLIĞI KORUNUR: sunucu sayfayı bastıysa (`hasServerLd` / `hasServerContent`) istemci `<title>`, açıklama ve og etiketlerine DOKUNMAZ (ilan başlığından fiyat düşüyor, kapalı
+  "AI değerleme" sözü ekleniyordu).

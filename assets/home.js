@@ -126,7 +126,7 @@
 
   function priceText(l) {
     if (!l.price) return "Fiyat için iletişim";
-    const suffix = l.category === "kiralik" ? (l.segment === "vasita" ? " /gün" : " /ay") : "";
+    const suffix = l.category === "kiralik" && (l.segment || "emlak") === "emlak" ? " /ay" : "";
     return fmt(l.price) + " ₺" + suffix;
   }
 
