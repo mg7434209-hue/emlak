@@ -957,7 +957,7 @@ function runSearchAlerts() {
     groups.forEach((g) => {
       total += g.hits.length;
       blocks.push({ p: "“" + str(g.x.name, 80) + "” aramanıza uyan " + g.hits.length + " yeni ilan:" });
-      if (g.shown.length) blocks.push({ list: g.shown.map(pub).map((l) => ({ title: l.title, sub: trNum(l.price) + " ₺" + priceSuffix(l) + " · " + [l.city, l.district].filter(Boolean).join(" / "), url: listingUrl(l) })) });
+      if (g.shown.length) blocks.push({ list: g.shown.map(pub).map((l) => ({ title: l.title, sub: trNum(l.price) + " ₺" + priceUnit(l) + " · " + [l.city, l.district].filter(Boolean).join(" / "), url: listingUrl(l) })) });
       if (g.hits.length > g.shown.length) blocks.push({ p: "Bu aramada " + (g.hits.length - g.shown.length) + " ilan daha var." });
       blocks.push({ link: { label: "Bu aramanın tüm sonuçları", url: SITE + "/ilanlar.html?" + new URLSearchParams(g.x.qs).toString() } });
       blocks.push({ link: { label: "Bu aramanın e-postalarını kapat", url: unsubUrl(g.x) } });
@@ -2257,7 +2257,6 @@ const htmlEsc = (v) => String(v == null ? "" : v)
   .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 const trNum = (n) => new Intl.NumberFormat("tr-TR").format(Math.round(n || 0));
 const SITE = (CONF.seo.siteUrl || "").replace(/\/$/, "");
-const priceSuffix = (l) => (l.category === "kiralik" ? (l.segment === "vasita" ? "/gün" : "/ay") : "");
 // Sunucunun bastığı sayfalarda, llms metinlerinde ve veri akışında fiyat birimi: yalnız kiralık TAŞINMAZDA "/ay".
 // İlan formu kiralık araçta fiyatın günlük mü aylık mı olduğunu SORMUYOR; veri söylemediği için birim yazılmaz.
 const priceUnit = (l) => (l.category === "kiralik" && (l.segment || "emlak") === "emlak" ? "/ay" : "");
@@ -3360,7 +3359,7 @@ function eidsCallbackPage(ok) {
   return '<!DOCTYPE html>\n<html lang="tr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">' +
     "<title>" + title + " | " + htmlEsc(CONF.brand.name) + '</title><meta name="robots" content="noindex, nofollow">' +
     '<link rel="stylesheet" href="/assets/style.css"></head><body data-page="eids-callback"><main class="container section" style="max-width:560px;padding-top:60px;text-align:center">' +
-    '<h1 style="font-size:1.5rem">' + (ok ? "✓ " : "⚠ ") + title + "</h1><p style=\"color:var(--muted);margin:14px 0 24px\">" + text + "</p>" +
+    '<h1 style="font-size:1.5rem">' + title + "</h1><p style=\"color:var(--muted);margin:14px 0 24px\">" + text + "</p>" +
     '<a class="btn" href="/hesap.html">Hesabıma dön</a> <a class="btn ghost" href="/">Ana sayfa</a></main></body></html>';
 }
 function handleEidsCallback(req, res) {
@@ -3625,7 +3624,10 @@ const server = http.createServer((req, res) => {
           // Yayında olmayan ilan: sayfa gövdesi AYNI kalır (sahip/yönetici önizlemesini istemci jetonla çizer), yalnız durum kodu değişir.
           // Hiç yayınlanmamış ya da bilinmeyen ilan 404; bir kez yayınlanıp (EİDS onayı almış) kalkan ilan 410 (arama motoru dizinden hızlı düşürür).
           const old = id ? LISTINGS.find((x) => x.id === id) : null;
-          if (id) sendStatus(req, res, old && old.eidsVerifiedAt ? 410 : 404);
+          // Geçici olarak yayından çıkan (yeniden sorgulanan, şikayet incelemesindeki, sahibi askıdaki) ilan `pending` + eski onayıyla durur:
+          // kısa süre sonra geri gelebileceği için durum kodu DEĞİŞMEZ (200 + noindex); 410 yalnız kalıcı kaldırılan (`rejected`) ilanda.
+          const temp = old && old.status === "pending" && old.eidsVerifiedAt;
+          if (id && !temp) sendStatus(req, res, old && old.eidsVerifiedAt ? 410 : 404);
           out = noindexHtml(out);
         }
       } else {
