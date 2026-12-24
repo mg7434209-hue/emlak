@@ -381,6 +381,9 @@ button.chip { cursor: pointer; font: inherit; font-size: 0.8rem; }
 /* Yan kart grupları (fiyat · satıcı/iletişim · güvenlik · kredi): masaüstünde görünmez sarmalayıcılar (aynı 12 px aralık);
    telefonda her grup sayfa akışında kendi sırasına yerleşir (dosya sonundaki "Telefon" bölümü). */
 .sc-group { display: grid; gap: 12px; }
+.sc-rest { display: contents; }                  /* satıcı · güvenlik · reklam · kredi: yalnız üç sütunlu masaüstünde kendi kartı olur */
+.sc-loc { color: var(--muted); font-size: 0.95rem; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sc-loc a { font-weight: 600; }
 .key-facts { display: none; }   /* öne çıkan bilgiler şeridi yalnız telefonda (masaüstünde aynı bilgiler künye tablosunda) */
 .seller-shop { font-size: 0.85rem; }
 .stat-line { color: var(--muted); font-size: 0.85rem; }
@@ -1162,8 +1165,9 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   .detail-main, .side-card { display: contents; }
   .detail-main > * { order: 5; }
   .detail-main > .detail-title { order: 1; margin-bottom: 10px; }
-  .detail-main > .gallery { order: 2; }
-  .detail-main > .photo-strip { order: 3; }
+  .dm-media { display: contents; }               /* masaüstü sütun sarmalayıcısı: telefonda görünmez */
+  .detail-main .gallery { order: 2; }
+  .detail-main .photo-strip { order: 3; }
   .sc-head { order: 4; }
   .sc-seller { order: 6; }
   .sc-safety, .sc-credit { order: 7; }
@@ -1418,4 +1422,34 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   .cmp-table th[scope="row"] { min-width: 0; max-width: none; font-size: 13px; }
   .cmp-table thead img { width: 100%; max-width: 108px; }
   .cmp-tools .cmp-diff { margin-left: 0; }
+}
+
+/* MASAÜSTÜ (≥ 1100 px) — İLAN SAYFASI ÜÇ SÜTUN: fotoğraflar · fiyat + ilan bilgileri · satıcı (ilk ekranda hepsi).
+   Yalnız sayfa-ilan.js'in çizdiği düzen (`.dl3`) içindir; sunucunun bastığı sade gövde eski düzende kalır.
+   `.detail-main` ve `.side-card` görünmez sarmalayıcı olur, çocukları ızgaraya yerleşir. 3. satır esnektir (1fr): fotoğraf ya da
+   satıcı sütunu uzunsa artan yükseklik oraya gider, fiyat ile tablo arasında boşluk açılmaz. Altındaki kartlar tam genişliktir. */
+@media screen and (min-width: 1100px) {
+  .detail-layout.dl3 { grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr) 300px; grid-template-rows: auto auto 1fr; gap: 0 22px; padding-top: 14px; }
+  .dl3 > .detail-main, .dl3 > .side-card { display: contents; }
+  .dl3 > .detail-main > * { grid-column: 1 / -1; }
+  .dl3 > .detail-main > .detail-title { grid-row: 1; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 2px solid var(--primary); }
+  .dl3 > .detail-main > .dm-media { grid-column: 1; grid-row: 2 / span 2; align-self: start; }
+  .dl3 > .detail-main > .spec-card { grid-column: 2; grid-row: 3; align-self: start; margin-top: 12px; padding: 12px 16px 14px; }
+  .dl3 .sc-head { grid-column: 2; grid-row: 2; align-self: start; gap: 8px; }
+  .dl3 .sc-rest { grid-column: 3; grid-row: 2 / span 2; align-self: start; display: grid; gap: 12px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  .dl3 .gallery img, .dl3 .gallery svg { height: clamp(280px, 42vh, 400px); }
+  .dl3 .photo-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; overflow: visible; }
+  .dl3 .photo-strip img { width: 100%; height: auto; aspect-ratio: 4 / 3; }
+  .dl3 .spec-card h2 { font-size: 0.8rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  .dl3 .spec-card .spec-table { font-size: 0.875rem; }
+  .dl3 .spec-card .spec-table td { padding: 4px 4px; line-height: 1.35; }
+  .dl3 .spec-card .tags { margin-top: 10px !important; }
+  .dl3 .sc-rest .btn { padding-top: 10px; padding-bottom: 10px; }
+  .dl3 .sc-rest .safety-box { font-size: 0.875rem; }
+  .dl3 .desc-card .desc-text { max-width: 96ch; }
+}
+/* Tablet (761–950 px): fiyat ve satıcı kartı sayfanın sonuna düşmesin, sağda kalsın */
+@media screen and (min-width: 761px) and (max-width: 950px) {
+  .detail-layout.dl3 { grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; }
 }

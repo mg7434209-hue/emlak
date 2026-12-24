@@ -206,16 +206,18 @@
         ${srvCrumb || `<a href="index.html">Ana Sayfa</a> › <a href="ilanlar.html">İlanlar</a> ›
         <a href="ilanlar.html?city=${encodeURIComponent(l.city)}">${esc(l.city)}</a><span class="bc-last"> › ${esc(l.title)}</span>`}
       </div>
-      <div class="detail-layout container">
+      <div class="detail-layout dl3 container">
         <div class="detail-main">
           <h1 class="detail-title">${esc(l.title)}</h1>
+          <div class="dm-media">
           <div class="gallery" id="galleryMain">${thumbHTML(l, true)}</div>
           ${(l.photos || []).length > 1 ? `<div class="photo-strip">${l.photos.map((p, i) => `<img src="${EMLAK.thumbOf(safePhoto(p))}" data-photo="${i}" alt="Fotoğraf ${i + 1}" class="${i === 0 ? "sel" : ""}">`).join("")}</div>` : ""}
-          <div class="detail-card">
+          </div>
+          <div class="detail-card desc-card">
             <h2>Açıklama</h2>
             <p class="desc-text">${esc(desc)}</p>
           </div>
-          <div class="detail-card">
+          <div class="detail-card spec-card">
             <h2>İlan Bilgileri</h2>
             <table class="spec-table">${specs.map(([k, v]) => `<tr><td>${esc(k)}</td><td><b>${esc(v)}</b></td></tr>`).join("")}</table>
             ${(l.features || []).length ? `<div class="tags" style="margin-top:14px">${l.features.map((f) => `<span class="chip">✓ ${esc(f)}</span>`).join("")}</div>` : ""}
@@ -276,6 +278,7 @@
         <aside class="side-card">
           <div class="sc-group sc-head">
           <div class="price">${fmtPrice(l)}</div>
+          <div class="sc-loc">${EMLAK.icon("pin")} <a href="ilanlar.html?city=${encodeURIComponent(l.city)}">${esc(l.city)}</a>${l.district ? " / " + esc(l.district) : ""}${l.locality ? " / " + esc(l.locality) : ""}</div>
           <div class="eids-badge" id="eidsVerifiedBadge"${l.eidsVerified === true ? "" : " hidden"}>${EMLAK.icon("shield")} ${esc(EIDS_BADGE_TEXT)}</div>
           ${facts.length ? `<dl class="key-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
           ${priceDrop ? `<div class="price-drop">↓ Fiyat düştü — eski fiyat <s>${fmt(priceDrop.old)} ₺</s> (%${priceDrop.pct} indirim)</div>` : ""}
@@ -292,6 +295,7 @@
               <small style="color:var(--muted)">← ucuz | piyasa | pahalı →</small>
             </div>` : ""}
           </div>
+          <div class="sc-rest">
           <div class="sc-group sc-seller">
           <div class="seller">
             <div class="avatar">${l.seller.avatar ? `<img src="${esc(l.seller.avatar)}" alt="" width="40" height="40">` : esc(l.seller.name[0])}</div>
@@ -334,6 +338,7 @@
             <small>%${cr.defaultRate} aylık faiz, %${cr.maxLtv * 100} kredi ile:</small>
             <ul class="factor-list">${cr.terms.map((t) => { const m = AI.mortgage(l.price * cr.maxLtv, cr.defaultRate, t); return `<li><span>${t >= 12 && t % 12 === 0 ? t / 12 + " yıl" : t + " ay"} vade</span><b>${fmt(Math.round(m.monthly))} ₺/ay</b></li>`; }).join("")}</ul>
           </div></div>`; })() : ""}
+          </div>
         </aside>
       </div>
       ${showBar ? `<div class="actbar" id="actBar" role="group" aria-label="Satıcıya ulaş">

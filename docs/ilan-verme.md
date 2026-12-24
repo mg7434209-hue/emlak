@@ -212,3 +212,12 @@ dosyayı sildirebiliyordu (test: smoke "BAŞKASININ FOTOĞRAF YOLU"). Fotoğraf 
   Satırlar yalnız ilanın kendi alanlarıdır (türe özel alanların birleşimi, araçta parça özeti `D.partsSummary`; taşınmaz no ve plaka YOK); hiçbir ilanda dolu olmayan satır çizilmez, farklı satır "≠" ile
   işaretlenir, "Yalnız farkları göster" süzer, "Çıkar" yalnız tablodan çıkarır (favori kalır). İlan sayfasındaki "Karşılaştır" (`#cmpTop`) ilanı favorilere ekler ve tabloya götürür; yeni depolama anahtarı YOK.
   Telefonda tablo sabit yerleşimlidir (`--cmp-n`), iki ilan ekrana sığar, kalanı kutunun içinde yana kayar. Yeni satır eklerken `config.marketData` kapalıyken piyasa verisi gösterme.
+
+## 24 Ara 2026 — ilan sayfası masaüstünde üç sütun (işletme isteği: sahibinden alışkanlığı, her şey ilk ekranda)
+- ≥ 1100 px: `.detail-layout.dl3` üç sütundur: **fotoğraflar** (`.dm-media`: ana görsel + 5'li küçük görsel ızgarası) · **fiyat + konum + EİDS rozeti + İlan Bilgileri tablosu** (`.sc-head` + `.spec-card`) ·
+  **satıcı kartı** (`.sc-rest`: satıcı, telefon, WhatsApp, mesaj, favori, güvenlik, reklam, kredi). Başlık üstte tam genişlikte; Açıklama ve diğer kartlar altta tam genişlikte.
+  CSS ızgarasıdır: `.detail-main` ve `.side-card` `display: contents` olur, 3. satır `1fr` (uzun sütunun fazlası oraya gider; fiyat ile tablo arasında boşluk açılmaz). Kurallar `style.css` sonundaki "MASAÜSTÜ" bloğunda.
+- `dl3` sınıfını YALNIZ `sayfa-ilan.js` yazar; sunucunun bastığı sade gövde (botlar, veri alınamayan durum) eski tek sütun düzeninde kalır. 951–1099 px iki sütun (içerik + yan kart), 761–950 px de iki sütun
+  (eskiden yan kart sayfanın sonuna düşüyordu), ≤ 760 px telefon düzeni DEĞİŞMEDİ (`.dm-media` ve `.sc-rest` orada `display: contents`; sıra CLAUDE.md "Telefon görünümü").
+- Fiyatın altında konum satırı (`.sc-loc`: İl / İlçe / Mahalle) her genişlikte görünür.
+  Yan karta yeni öğe eklersen `.sc-rest` içindeki bir `.sc-group`'a koy; fiyat bloğuna ait olan `.sc-head`'e.
