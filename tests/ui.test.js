@@ -1164,6 +1164,7 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
         assert.deepStrictEqual(r.now, r.srv, u + ": istemci sunucunun başlık/açıklamasını değiştirdi");
         assert.ok(!/AI değerleme/.test(r.now.desc || ""), "açıklamada 'AI değerleme' sözü");
         if (/^ilan/.test(u)) assert.ok(/₺/.test(r.now.title), "ilan başlığında fiyat yok: " + r.now.title);
+        if (/^ilan/.test(u)) { const lb = await pg.evaluate(() => [...document.querySelectorAll(".spec-table td:first-child")].map((x) => x.textContent)); assert.strictEqual(new Set(lb).size, lb.length, "künyede aynı etiket iki kez: " + lb); }
       }
       assert.deepStrictEqual(pg.__errs, []); await ctx.close();
     });

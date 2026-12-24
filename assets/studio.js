@@ -155,7 +155,7 @@
       .split(/\n+|(?<=[^\d\s][.!?])\s+|\s+[-•*–]\s+|^[-•*–]\s*/m)
       .forEach((raw) => {
         let s = raw.replace(/[!]{1,}/g, ".").replace(/[?]{2,}/g, "?").replace(/\.{2,}/g, ".")
-          .replace(/[#*_~|>]+/g, " ").replace(/\s+/g, " ").replace(/^[\s.,:;-]+|[\s,:;-]+$/g, "").trim();
+          .replace(/[#*_~|>]+/g, " ").replace(/\s+/g, " ").replace(/\s+([.,;:?])/g, "$1").replace(/^[\s.,:;-]+|[\s,:;-]+$/g, "").trim();   // fiyat silinince kalan " ." toplanır
         if (!s) return;
         const letters = s.replace(/[^A-Za-zÇĞİÖŞÜçğıöşü]/g, "");
         if (letters.length > 6 && letters === letters.toLocaleUpperCase("tr-TR")) s = lower(s);

@@ -131,8 +131,7 @@
     const b = AI.priceBadge(l);
     const desc = l.desc || AI.describe(l);
     const catLabel = l.category === "satilik" ? "Satılık" : "Kiralık";
-    const coreLabels = new Set();
-    const specs = (l.segment === "diger" ? [
+    const coreRows = (l.segment === "diger" ? [
       ["İlan No", l.id], ["Kategori", catLabel],
       ["Tür", l.kindLabel], ["Konum", l.city + " / " + l.district],
       l.locality && ["Mahalle / Semt", l.locality],
@@ -161,7 +160,9 @@
       l.creditOk != null && ["Krediye Uygun", l.creditOk ? "Evet" : "Hayır"],
       l.swap != null && ["Takas", l.swap ? "Evet" : "Hayır"],
       ["İlan Tarihi", new Date(l.date).toLocaleDateString("tr-TR")],
-    ])
+    ]).filter(Boolean);
+    const coreLabels = new Set(coreRows.map((x) => x[0]));   // künyede aynı etiket iki kez yazılmaz (ör. "Isıtma")
+    const specs = coreRows
       // Türe özel alanlar (ada/parsel/imar, kat/ısıtma, renk/kasa…) künyeye eklenir
       .concat(Object.keys(l.details || {}).map((k) => {
         const v = l.details[k];
@@ -171,7 +172,6 @@
         return [D.fieldLabel(k), v === true ? "Var" : String(v)];
       }))
       .filter(Boolean);
-    specs.forEach((x) => coreLabels.add(x[0]));
 
     const dotPos = est ? Math.max(4, Math.min(96, 50 + ((l.price / est.mid - 1) / 0.25) * 50)) : 50;
     const contact = l.phone || C.company.phone || null; // ilana özel telefon; yoksa site telefonu; o da yoksa yalnız mesaj

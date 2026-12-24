@@ -110,6 +110,7 @@ const answer = (o) => Object.assign({ kind: "daire", category: "satilik", city: 
       assert.ok(!/kiral|randevu|konumunda|ilan ilanı|Manavgat/i.test(a.title + a.desc), a.title + " | " + a.desc);
       const b = urun("Az kullanılmış buzdolabı, garantisi sürüyor, Antalya Manavgat'tan elden teslim. Fiyat 15.000 TL. Tel 0532 111 22 33");
       assert.ok(b.title.length <= 70 && /^Az kullanılmış buzdolabı/.test(b.title) && !/15\.000|0532/.test(b.title + b.desc) && !/randevu/.test(b.desc), b.title + " | " + b.desc);
+      assert.strictEqual(urun("Bosch çamaşır makinesi 12.500 TL. Az kullanıldı, elden teslim.").desc, "Bosch çamaşır makinesi. Az kullanıldı, elden teslim.");
       const c = urun("Kiralık jeneratör, günlük 2.000 TL");
       assert.strictEqual(c.r.category, "kiralik"); assert.ok(/^Kiralık jeneratör/.test(c.title), c.title);
       // kategori sonradan değişirse (kiralık → satılık) aynı işlevler yeni metni verir

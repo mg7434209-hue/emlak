@@ -1308,7 +1308,7 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
 .edit-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .edit-actions .notice { flex: 1; }
 /* Hesabım › İlanlarım: tek birincil eylem + Gör/Düzenle görünür; kalanlar "Diğer" altında */
-.my-more { min-width: 0; }
+.my-more { min-width: 0; width: 100%; }
 .my-more > summary { list-style: none; cursor: pointer; width: 100%; }
 .my-more > summary::-webkit-details-marker { display: none; }
 .my-more > summary::after { content: "▾"; margin-left: 6px; }
@@ -1333,6 +1333,8 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   #hesapWrap > #myStats { order: 8; margin-top: 18px; }
   #hesapWrap > #notifBox { order: 9; }
   #hesapWrap > #myTabs { margin-top: 0 !important; }
+  .my-more-list { grid-template-columns: 1fr 1fr; }
+  .my-more-list .btn-del { grid-column: 1 / -1; }
   /* Aramalarım: her arama bir kart (ad, ölçüt tarihi, yeni sayısı, e-posta anahtarı, İlanları gör, Sil) */
   #mySearchesTab > .detail-card { padding: 0; border: 0; background: transparent; box-shadow: none; }
   #mySearchTable { min-width: 0; display: block; }
@@ -1354,6 +1356,8 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   #editModal .edit-actions { position: sticky; bottom: 0; z-index: 2; background: var(--surface); margin-top: 6px;
     padding: 10px 0 calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--border); }
   #editModal .edit-actions .btn { flex: 1 1 0; }
+  #editModal .edit-actions #eSave { flex: 2 1 0; }
+  #editBack { padding-bottom: 0; }   /* yapışkan satır ekranın en altına otursun (altından içerik görünmesin) */
   #editModal .edit-actions .notice { flex: 1 1 100%; }
   /* eids.html: sıra numaraları dar ekranda kesilmesin (liste iç payı sıfırlanmıştı) */
   .art:not(.ag-art) ol, .art:not(.ag-art) ul { padding-left: 24px; }   /* .ag-art kendi payını verir */
