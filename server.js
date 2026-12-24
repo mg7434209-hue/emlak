@@ -2554,7 +2554,7 @@ function sendHtml(req, res, html) {
 // motorları için ayrı bir giriş kapısıdır (kategori omurgası).
 // Adres ⇄ süzgeç çevirisi seo-rota.js'tedir (saf işlevler; test her il × ilçe × kategori × tür × marka birleşimini dener).
 const SEO_ROTA = require("./seo-rota.js").create({ CONF, EDATA });
-const { slugify, parseSeoSlug, seoSlugOf, districtAmbiguous, placeName } = SEO_ROTA;
+const { parseSeoSlug, seoSlugOf, placeName } = SEO_ROTA;
 
 const seoMatches = (f) => LISTINGS.filter((l) => l.status === "active" &&
   (!f.city || l.city === f.city) && (!f.district || l.district === f.district) &&
