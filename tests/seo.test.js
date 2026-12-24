@@ -373,6 +373,45 @@ const robotsMeta = (html) => { const m = html.match(/<meta name="robots" content
     assert.ok(/get\("tip"\)/.test(fs.readFileSync(path.join(ROOT, "assets/sayfa-giris.js"), "utf8")));
   });
 
+  await t("rehber.html: SSS şeması görünen metinle AYNI (build üretir); çerez, yayın kuralı ve 'Konuşarak yaz' metinleri doğru; eski yanlış cümleler yok", async () => {
+    const r = await get("/rehber.html"); assert.strictEqual(r.s, 200);
+    const dec = (x) => x.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
+    const vis = [...r.text.matchAll(/<details class="faq-item"><summary>([^<]*)<\/summary>\s*<p>([\s\S]*?)<\/p>\s*<\/details>/g)].map((m) => [dec(m[1]), dec(m[2])]);
+    assert.ok(vis.length >= 14, "SSS adedi " + vis.length);
+    const ld = [...r.text.matchAll(/<script type="application\/ld\+json">([^<]*)<\/script>/g)].map((m) => JSON.parse(m[1]));
+    const faq = ld.filter((x) => x["@type"] === "FAQPage"); assert.strictEqual(faq.length, 1, "tek FAQPage olmalı");
+    assert.deepStrictEqual(faq[0].mainEntity.map((q) => [q.name, q.acceptedAnswer.text]), vis, "şema metni görünen metinden farklı");
+    assert.ok(ld.some((x) => x["@type"] === "BreadcrumbList"));
+    const main = dec(r.text.split("<main>")[1].split("</main>")[0]), all = main + " " + JSON.stringify(faq[0]);
+    // site tek bir zorunlu çerez kullanır (e-Devlet dönüşü): "çerez kullanmaz" yanlıştı
+    assert.ok(/yalnızca bir zorunlu çerez kullanır/.test(main) && /eids_state/.test(main) && /10 dakikalığına/.test(main));
+    assert.ok(/Max-Age=600; HttpOnly/.test(fs.readFileSync(path.join(ROOT, "server.js"), "utf8")), "çerez süresi sunucuda değişmiş: rehber metnini de değiştirin");
+    assert.ok(!/çerez kullanmaz|şu an kapalıdır|hiçbir ilan yayına alınmaz|tamamlanana kadar kapalı|sesle cevap|Açılış için bir tarih/.test(all), "eski yanlış cümle: " + (all.match(/çerez kullanmaz|şu an kapalıdır|hiçbir ilan yayına alınmaz|tamamlanana kadar kapalı|sesle cevap|Açılış için bir tarih/) || [])[0]);
+    assert.ok(/EİDS yetki doğrulaması olumlu sonuçlanınca yayına girer/.test(main) && /“Konuşarak yaz”/.test(main));
+    assert.ok(fs.readFileSync(path.join(ROOT, "ilan-ver.html"), "utf8").includes("Konuşarak yaz"), "düğme adı İlan Ver sayfasında değişmiş");
+    assert.ok(r.text.includes('<a href="eids.html">EİDS rehberinde</a>') && !/eids\.html sayfasında|Hesabım › Profil|İlanlarım tablosunda/.test(all));
+  });
+  await t("alt bilgi cümlesi, favoriler açıklaması ve yazım: kapalı özelliklere (AI analizi, AI karşılaştırma) söz yok; 'şikayet' tek yazım", async () => {
+    const NEW = "İlan bilgileri ilan sahibinin beyanıdır; yapay zekâ yalnızca ilan metnini ve fotoğrafları hazırlamaya yardım eder.";
+    let n = 0;
+    for (const f of rootHtml) {
+      const raw = fs.readFileSync(path.join(ROOT, f), "utf8");
+      assert.ok(!/AI analizleri|yatırım tavsiyesi değildir/.test(raw), f + ": eski alt bilgi cümlesi");
+      const c = (raw.match(/<div class="copyright">([^<]*)<\/div>/) || [])[1];
+      if (c && c.includes(" — ") && !/Yönetim Paneli/.test(c)) { assert.strictEqual(c, "© 2026 İlan AI — " + NEW, f); n++; }
+    }
+    assert.ok(n >= 18, "alt bilgi cümlesi taşıyan sayfa az: " + n);
+    const b = fs.readFileSync(path.join(ROOT, "build-seo.js"), "utf8");
+    assert.ok(b.includes(NEW) && !/class="copyright">[^\n]*(piyasa ortalamalarıdır|yatırım tavsiyesi)/.test(b), "build-seo iskeleti");
+    const fav = fs.readFileSync(path.join(ROOT, "favoriler.html"), "utf8").match(/<meta name="description" content="([^"]*)"/)[1];
+    assert.ok(!/AI/.test(fav) && /karşılaştırma/.test(fav) && fav.length >= 70 && fav.length <= 160, fav);
+    for (const f of ["rehber.html", "eids.html", "emlak-ofisleri.html", "404.html", "favoriler.html"]) {
+      const raw = fs.readFileSync(path.join(ROOT, f), "utf8");
+      assert.ok(!/şikâyet/i.test(raw), f + ": 'şikâyet' (kod ve config 'şikayet' yazar)");
+      assert.ok(!/[İi]lan numaras|İlan no\b|ilan no\b/.test(raw), f + ": 'İlan No' yazımı");
+    }
+    assert.ok(/Hesabım › İlanlarım<\/a> listesinde/.test(fs.readFileSync(path.join(ROOT, "eids.html"), "utf8")));
+  });
   // (Sona konur: ~6 sn işlemciyi tutar; ardından ağ isteği yapan test olursa açık bağlantı zaman aşımına düşer.)
   // Kategori / bölge adresleri: seoSlugOf'un üretebildiği HER adres parseSeoSlug ile AYNI süzgece geri okunur (site haritasında 404 çıkmasın).
   // Eski çözümleyici parçaları sabit sırayla tüketiyordu: "bag-bahce" (tür) içindeki "bahce" Bahçe ilçesi, "can-am" (marka) içindeki "can" Çan ilçesi sanılıyordu.

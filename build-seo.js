@@ -70,7 +70,7 @@ function chrome(body, { title, desc, canonical, jsonld }) {
         <a data-c-mail href="#">—</a>
       </div>
       <div class="footer-legal"><a href="kvkk.html">KVKK Aydınlatma Metni</a><a href="kullanim-kosullari.html">Kullanım Koşulları</a><a href="cerez-politikasi.html">Çerez ve Cihaz Depolama</a></div>
-      <div class="copyright">© 2026 ${esc(C.brand.name)} — Veriler ${C.seo.dataDate} dönemi piyasa ortalamalarıdır; bilgi amaçlıdır, yatırım tavsiyesi değildir.</div>
+      <div class="copyright">© 2026 ${esc(C.brand.name)} — İlan bilgileri ilan sahibinin beyanıdır; yapay zekâ yalnızca ilan metnini ve fotoğrafları hazırlamaya yardım eder.</div>
     </div>
   </footer>
   <script src="assets/config.js"></script>
@@ -230,7 +230,7 @@ const hydrateSocial = (html, f, pageUrl) => {
 };
 
 // Emlak ofisleri sayfası (emlak-ofisleri.html): sayılar ve adımlar config'ten, SSS şeması görünen sorulardan üretilir (metin TEK yerde: sayfa).
-const decodeEnt = (t) => t.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+const decodeEnt = (t) => t.replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 const hydrateAgency = (html) => {
   const q = (C.upload || {}).quota || {}, lim = C.limits || {}, V = C.vitrin || {};
   const mb = (n) => String(n) + " MB";
@@ -298,6 +298,7 @@ fs.readdirSync(__dirname)
     const before = html;
     const pageUrl = URL0 + (f === "index.html" ? "/" : "/" + f);
     if (f === "emlak-ofisleri.html") html = hydrateAgency(html);
+    if (f === "rehber.html") html = faqLd(html, "Yardım ve İletişim", f);   // SSS şeması görünen sorulardan (metin TEK yerde: sayfa)
     if (GUIDE_PAGES[f]) html = hydrateGuide(html, f);
     html = hydrateSocial(hydrateCompany(stripStamps(html)), f, pageUrl)
       .replace(/(<link rel="canonical" href=")[^"]*(")/g, `$1${pageUrl}$2`)
