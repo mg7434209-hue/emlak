@@ -55,7 +55,8 @@
       root.innerHTML = '<div class="empty"><p class="empty-ic">' + EMLAK.icon("info") + '</p><p>İlan bulunamadı ya da yayından kaldırılmış.</p><p style="margin-top:14px"><a class="btn" href="ilanlar.html">Tüm İlanlara Dön</a></p></div>';
       return;
     }
-    document.title = l.title + " — " + C.brand.name;
+    const served = hasServerContent("ilan");   // sunucu bu ilanı bastı: <title>, description, canonical ve og:* onun yazdığı gibi kalır
+    if (!served) document.title = l.title + " — " + C.brand.name;
     if (!preview) pushRecent(l.id);
     if (preview) { // önizleme herkese açık değil: arama motorlarına kapat
       const nx = document.createElement("meta");
@@ -65,18 +66,20 @@
     // Dinamik SEO: description, canonical, OG kartları ve ilan JSON-LD'si
     const metaDesc = document.querySelector('meta[name="description"]');
     const descText = l.segment === "vasita"
-      ? `${l.title} — ${fmt(l.price)} ₺${priceSuffix(l)}, ${l.year} model, ${fmt(l.km)} km, ${l.fuel}, ${l.gear}, ${l.city}/${l.district}. AI değerleme ve fiyat analiziyle.`
-      : `${l.title} — ${fmt(l.price)} ₺${priceSuffix(l)}${l.m2 ? ", " + fmt(l.m2) + " m²" : ""}${l.rooms ? ", " + l.rooms : ""}, ${l.city}/${l.district}. AI değerleme ve fiyat analiziyle.`;
-    if (metaDesc) metaDesc.setAttribute("content", descText);
+      ? `${l.title} — ${fmt(l.price)} ₺${priceSuffix(l)}, ${l.year} model, ${fmt(l.km)} km, ${l.fuel}, ${l.gear}, ${l.city}/${l.district}.`
+      : `${l.title} — ${fmt(l.price)} ₺${priceSuffix(l)}${l.m2 ? ", " + fmt(l.m2) + " m²" : ""}${l.rooms ? ", " + l.rooms : ""}, ${l.city}/${l.district}.`;
+    if (metaDesc && !served) metaDesc.setAttribute("content", descText);
     let canon = document.querySelector('link[rel="canonical"]');
     if (!canon) { canon = document.createElement("link"); canon.rel = "canonical"; document.head.appendChild(canon); }
-    canon.href = C.seo.siteUrl + "/ilan.html?id=" + encodeURIComponent(l.id);
+    if (!served || !canon.href) canon.href = C.seo.siteUrl + "/ilan.html?id=" + encodeURIComponent(l.id);
     // Paylaşım kartları (OG) — statik jenerik değerlerin üzerine yazılır
     const webPhotos = (l.photos || []).filter((p) => safePhoto(p) && !p.startsWith("data:")).map((p) => C.seo.siteUrl + "/" + p);
-    setMetaProp("og:title", document.title);
-    setMetaProp("og:description", descText);
-    setMetaProp("og:url", canon.href);
-    if (webPhotos.length) setMetaProp("og:image", webPhotos[0]);
+    if (!served) {
+      setMetaProp("og:title", document.title);
+      setMetaProp("og:description", descText);
+      setMetaProp("og:url", canon.href);
+      if (webPhotos.length) setMetaProp("og:image", webPhotos[0]);
+    }
     // JSON-LD: araç → Car (Product alt tipi, offers geçerli); taşınmaz →
     // Product + RealEstateListing çoklu tip (offers) ve about: Accommodation
     const offer = {
@@ -128,7 +131,7 @@
     const b = AI.priceBadge(l);
     const desc = l.desc || AI.describe(l);
     const catLabel = l.category === "satilik" ? "Satılık" : "Kiralık";
-    const specs = (l.segment === "diger" ? [
+    const coreRows = (l.segment === "diger" ? [
       ["İlan No", l.id], ["Kategori", catLabel],
       ["Tür", l.kindLabel], ["Konum", l.city + " / " + l.district],
       l.locality && ["Mahalle / Semt", l.locality],
@@ -157,10 +160,13 @@
       l.creditOk != null && ["Krediye Uygun", l.creditOk ? "Evet" : "Hayır"],
       l.swap != null && ["Takas", l.swap ? "Evet" : "Hayır"],
       ["İlan Tarihi", new Date(l.date).toLocaleDateString("tr-TR")],
-    ])
+    ]).filter(Boolean);
+    const coreLabels = new Set(coreRows.map((x) => x[0]));   // künyede aynı etiket iki kez yazılmaz (ör. "Isıtma")
+    const specs = coreRows
       // Türe özel alanlar (ada/parsel/imar, kat/ısıtma, renk/kasa…) künyeye eklenir
       .concat(Object.keys(l.details || {}).map((k) => {
         const v = l.details[k];
+        if (coreLabels.has(D.fieldLabel(k))) return null;   // çekirdek alan zaten gösteriyor
         // Taşınmaz numarası tam gösterilmez (sahte ilan için kopyalanmasın): "Beyan edildi (•••••719)"
         if (k === "tasinmazNo") return [D.fieldLabel(k), `Beyan edildi (${D.maskTapuNo(v) || v})`];
         return [D.fieldLabel(k), v === true ? "Var" : String(v)];
@@ -243,7 +249,7 @@
           })()}
           <div class="detail-card" id="msgCard" style="display:none">
             <h2>Satıcıya Mesaj Gönder</h2>
-            <p class="notice" style="margin-bottom:12px">Bilgileriniz yalnızca bu ilan için ilan sahibine iletilir; en kısa sürede size dönüş yapılır.</p>
+            <p class="notice" style="margin-bottom:12px">Mesajınız ilan sahibine iletilir; site yöneticisi de görebilir. Yanıt verip vermemek ilan sahibine bağlıdır.</p>
             <div class="form-grid">
               <div><label for="mName">Adınız Soyadınız</label><input id="mName" type="text" maxlength="80" autocomplete="name"></div>
               <div><label for="mPhone">Telefonunuz</label><input id="mPhone" type="tel" maxlength="25" autocomplete="tel" placeholder="örn. 05XX XXX XX XX"></div>
@@ -292,9 +298,9 @@
               ${l.ownerId ? `<br><a href="magaza.html?u=${encodeURIComponent(l.ownerId)}" class="seller-shop">Mağazasındaki tüm ilanlar →</a>` : ""}</div>
           </div>
           ${contact ? `<a class="btn" id="callBtn" href="#" data-tel="${esc(contact.intl)}" data-tel-label="${esc(contact.display)}">${EMLAK.icon("phone")} Telefonu Göster</a>` : ""}
-          ${wa ? `<a class="btn ghost" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp ile Sor</a>` : ""}
+          ${wa ? `<a class="btn ghost sc-dup" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp ile Sor</a>` : ""}
           ${l.contact && l.contact.email ? `<a class="btn ghost" href="mailto:${esc(l.contact.email)}?subject=${encodeURIComponent(l.id + " numaralı ilan")}">${EMLAK.icon("mail")} E-posta gönder</a>` : ""}
-          ${D.hasServer() ? '<a class="btn' + (contact ? " ghost" : "") + '" href="#msgCard">' + EMLAK.icon("mail") + ' Satıcıya mesaj gönder</a>' : ""}
+          ${D.hasServer() ? '<a class="btn sc-dup' + (contact ? " ghost" : "") + '" href="#msgCard">' + EMLAK.icon("mail") + ' Satıcıya mesaj gönder</a>' : ""}
           ${l.contact && l.contact.phone === false ? '<small style="color:var(--muted)">Satıcı telefonunu paylaşmıyor; site içi mesajla ulaşabilirsiniz.</small>' : ""}
           <button class="btn ghost" data-fav="${esc(l.id)}">${EMLAK.icon("heart", favs().includes(l.id) ? "on" : "")} ${favs().includes(l.id) ? "Favorilerde" : "Favorilere Ekle"}</button>
           ${shareOk ? EMLAK.share.groupHTML(canon.href, l.title, shareSummary) : ""}
@@ -318,6 +324,7 @@
             <div class="notice" id="reportOut"></div>
           </div>
           </div>
+          ${preview ? "" : (() => { const h = EMLAK.app.promoBoxHTML(l); return h ? `<div class="sc-group sc-promo">${h}</div>` : ""; })()}
           ${MD && l.category === "satilik" && l.segment !== "diger" ? (() => {
             const cr = l.segment === "vasita" ? C.credit.vehicle : C.credit;
             return `<div class="sc-group sc-credit"><div class="est-box">
@@ -354,9 +361,9 @@
       else if (meU) {
         // Üye: ad/telefon hesaptan gelir; satıcının yanıtı Hesabım › Mesajlarım'a düşer
         ["#mName", "#mPhone", "#mMail"].forEach((sel) => { const el = $(sel, root); if (el) el.parentElement.style.display = "none"; });
-        $(".notice", msgCard).textContent = `${meU.name || "Hesabınız"} adına gönderilir. Satıcının yanıtını Hesabım › Mesajlarım'da görür, oradan yazışmaya devam edersiniz.`;
+        $(".notice", msgCard).textContent = `${meU.name || "Hesabınız"} adına gönderilir. Adınızı ya da telefonunuzu Hesap Bilgileri'nde gizlediyseniz satıcı görmez. Satıcı yanıt verirse Hesabım › Mesajlarım'da görürsünüz; site yöneticisi de mesajı görebilir.`;
       } else {
-        $(".notice", msgCard).innerHTML = `Bilgileriniz yalnızca ilan sahibine iletilir. <a href="giris.html?next=${encodeURIComponent("ilan.html?id=" + l.id)}">Giriş yaparsanız</a> yanıtı site içinde alırsınız.`;
+        $(".notice", msgCard).innerHTML = `Mesajınız ilan sahibine iletilir; site yöneticisi de görebilir. Yanıt verip vermemek ilan sahibine bağlıdır. <a href="giris.html?next=${encodeURIComponent("ilan.html?id=" + l.id)}">Giriş yaparsanız</a> yanıtı site içinde alırsınız.`;
       }
       $("#msgSend", root).addEventListener("click", async () => {
         const out = $("#msgOut", root), btn = $("#msgSend", root);
@@ -367,6 +374,14 @@
         };
         if (!payload.message || (!A.user() && (!payload.name || !payload.phone))) {
           out.innerHTML = '<span style="color:var(--over)">Ad, telefon ve mesaj alanlarını doldurun.</span>';
+          out.scrollIntoView({ block: "center" });
+          return;
+        }
+        if (!A.user() && !EMLAK.app.normPhone(payload.phone)) {
+          const bad = "Telefon numarası geçersiz görünüyor (örn. 05XX XXX XX XX).";
+          out.innerHTML = `<span style="color:var(--over)">${bad}</span>`;
+          const ph = $("#mPhone", root);
+          if (ph) { EMLAK.app.showFieldError(ph, bad); ph.scrollIntoView({ block: "center" }); try { ph.focus({ preventScroll: true }); } catch (e) { /* odak yok */ } }
           return;
         }
         btn.disabled = true; btn.textContent = "Gönderiliyor…";
@@ -375,8 +390,9 @@
           if (r && r.ok) {
             out.innerHTML = r.threaded
               ? '<b style="color:var(--deal)">Mesajınız iletildi ✓</b> Yanıtı <a href="hesap.html#mesajlar">Hesabım › Mesajlarım</a>\'da göreceksiniz.'
-              : '<b style="color:var(--deal)">Mesajınız iletildi ✓</b> İlan sahibi en kısa sürede size dönecek.';
+              : '<b style="color:var(--deal)">Mesajınız iletildi ✓</b> İlan sahibi yanıt verirse yazdığınız telefondan ulaşır.';
             btn.textContent = "Gönderildi ✓";
+            out.scrollIntoView({ block: "center" });   // telefonda sonuç alt çubukların arkasında kalmasın
             return;
           }
           out.innerHTML = `<span style="color:var(--over)">${esc((r && r.error) || "Mesaj gönderilemedi.")}</span>`;

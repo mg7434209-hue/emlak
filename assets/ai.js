@@ -39,9 +39,12 @@
   // ── Doğal dil arama ─────────────────────────────────────────────────────
   // ör: "antalya manavgat'ta deniz manzaralı 3+1 satılık daire 5 milyon altı"
   // ör: "2020 üstü dizel otomatik toyota corolla 100 bin km altı"
-  function parseQuery(text) {
+  // `hint` (isteğe bağlı): sayfada seçili bölüm ("vasita" ya da { segment: "vasita" }). Ana sayfada Araç sekmesinde yazılan
+  // "2015 model üstü dizel otomatik" sorgusunda "araç" sözcüğü geçmez; ipucu olmadan araç ölçütleri hiç okunmuyordu.
+  function parseQuery(text, hint) {
     const q = deThousand(strip(text));
     const f = { text };
+    const hintSeg = typeof hint === "string" ? hint : (hint && hint.segment) || "";
 
     if (/kiralik|kiraya|kira\b/.test(q)) f.category = "kiralik";
     if (/satilik|satin|almak/.test(q)) f.category = "satilik";
@@ -75,6 +78,7 @@
 
     // Araç segmenti: genel kelimeler + marka/model adları
     if (/\barac\b|araba|otomobil|vasita|oto\b|rent a car/.test(q)) f.segment = "vasita";
+    else if (hintSeg === "vasita" && !f.segment) f.segment = "vasita";   // tür yazılmışsa (daire, villa…) o esastır
     // SÖZCÜK SINIRIYLA aranır: "208 m2 villa" Peugeot 208, "orman manzaralı" MAN sanılmasın. Taşınmaz türü yazılmışsa marka aranmaz.
     if (!(f.kind && f.segment === "emlak")) {
       const D = EMLAK.data, V = C.vehicles, amb = new Set(V.ambiguous || []);
@@ -441,75 +445,47 @@
     return { summary, pros, cons, notes, est, badge: b };
   }
 
+  // Açıklaması boş ilan için ÖZET: yalnız satıcının girdiği alanlardan kurulur (tür, konum, m², oda, yaş, kat, ısıtma,
+  // özellikler; araçta marka/model/yıl/km/yakıt/vites). Sıfat, iddia ("merkezi konumda", "bakımlıdır", "yatırım değeri
+  // yüksek"), piyasa yorumu ve "hemen iletişime geçin" çağrısı YAZILMAZ: ilan sayfasında satıcı adına uydurma söz olurdu.
+  // Girilmemiş alan atlanır; hiçbir alan yoksa boş dize döner (çağıran yer hiçbir şey göstermez).
   function describe(l) {
+    if (!l) return "";
+    const low = (x) => String(x || "").toLocaleLowerCase("tr-TR");
+    const cat = l.category === "kiralik" ? "kiralık" : l.category === "satilik" ? "satılık" : "";
+    const loc = [l.locality, l.district, l.city].filter(Boolean).join(", ");
+    const lead = (what) => { const t = [loc ? loc + " konumunda" : "", cat, what].filter(Boolean).join(" "); return t ? t.charAt(0).toLocaleUpperCase("tr-TR") + t.slice(1) + "." : ""; };
     const s = [];
-    const catLabel = l.category === "satilik" ? "satılık" : "kiralık";
     if (l.segment === "vasita") {
-      s.push(`${l.year} model ${l.brand} ${l.model}, ${l.city} / ${l.district} konumunda ${catLabel}.`);
-      s.push(`${fmtNum(l.km)} km'de, ${(l.fuel || "").toLocaleLowerCase("tr-TR")} yakıtlı ve ${(l.gear || "").toLocaleLowerCase("tr-TR")} vitestir.`);
-      const est = estimate(l);
-      if (est && l.price > 0) {
-        const b = priceBadge(l);
-        if (b && b.key === "firsat") s.push(`Yapay zekâ analizine göre fiyat, piyasa değerinin yaklaşık %${b.pct} altındadır.`);
-        else if (b && b.key === "uygun") s.push("Yapay zekâ analizine göre fiyat, piyasa değeriyle uyumludur.");
-      }
-      s.push(l.category === "kiralik"
-        ? "Günlük kiralama koşulları ve müsaitlik için iletişime geçin."
-        : "Ekspertiz ve yerinde görme randevusu için iletişime geçin.");
-      return s.join(" ");
+      const car = [l.year, l.brand, l.model].filter(Boolean).join(" ");
+      s.push(lead(car || low(l.kindLabel)));
+      const p = [];
+      if (Number(l.km) > 0) p.push(`${fmtNum(l.km)} km`);
+      if (l.fuel) p.push(`yakıt: ${low(l.fuel)}`);
+      if (l.gear) p.push(`vites: ${low(l.gear)}`);
+      if (p.length) s.push(p.join(", ").replace(/^./, (c) => c.toLocaleUpperCase("tr-TR")) + ".");
+      return s.filter(Boolean).join(" ");
     }
-    // "Diğer" segmenti: gayrimenkul cümleleri (m², oda, ısıtma) UYMAZ —
-    // sade ve dürüst bir metin üretilir, uydurma özellik yazılmaz.
-    if (l.segment === "diger") {
-      const tur = (l.kindLabel || "İlan").toLocaleLowerCase("tr-TR");
-      const d = [`${l.city} / ${l.district} konumunda ${catLabel} ${tur} ilanı.`];
-      if (l.price) d.push(`Fiyat ${fmtNum(l.price)} ₺${l.category === "kiralik" ? "/ay" : ""}.`);
-      d.push("Ürün/hizmet hakkındaki ayrıntılar ve görüşme için ilan sahibiyle iletişime geçebilirsiniz.");
-      return d.join(" ");
+    if (l.segment === "diger") return lead(l.kindLabel && l.kindLabel !== "İlan" ? low(l.kindLabel) : "");
+    s.push(lead(low(l.kindLabel)));
+    const p = [];
+    if (l.m2) p.push(isLand(l.kind) ? `${fmtNum(l.m2)} m² yüz ölçümü` : `${fmtNum(l.m2)} m²${l.m2Net ? ` (net ${fmtNum(l.m2Net)} m²)` : ""}`);
+    if (!isLand(l.kind)) {
+      if (l.rooms) p.push(l.rooms);
+      if (l.bath) p.push(`${l.bath} banyo`);
+      if (l.floorLabel) p.push(low(l.floorLabel));
+      if (l.age != null && l.age !== "") p.push(Number(l.age) === 0 ? "sıfır bina" : `bina yaşı ${l.age}`);
+      if (l.heating) p.push(`ısıtma: ${low(l.heating)}`);
     }
-    const openers = [
-      `${l.city} ${l.district} bölgesinde, konum avantajıyla öne çıkan ${catLabel} ${l.kindLabel.toLocaleLowerCase("tr-TR")}.`,
-      `${l.district}'${suffix(l.district)} merkezi konumda, yatırım değeri yüksek ${catLabel} ${l.kindLabel.toLocaleLowerCase("tr-TR")}.`,
-      `Ulaşım, okul ve alışveriş olanaklarına yakın konumdaki bu ${catLabel} ${l.kindLabel.toLocaleLowerCase("tr-TR")} ${l.district}'${suffix(l.district)} yer alıyor.`,
-    ];
-    s.push(openers[hash(l.id) % openers.length]);
-
-    if (isLand(l.kind)) {
-      s.push(`${fmtNum(l.m2)} m² yüz ölçümüne sahip parsel; projelendirmeye ve yatırıma uygundur.`);
-    } else {
-      const parts = [`${fmtNum(l.m2)} m² kullanım alanı`];
-      if (l.rooms) parts.push(`${l.rooms} oda düzeni`);
-      if (l.bath) parts.push(`${l.bath} banyo`);
-      if (l.floorLabel) parts.push(l.floorLabel.toLocaleLowerCase("tr-TR") + " konumu");
-      s.push(parts.join(", ") + " ile konforlu bir yaşam sunar.");
-      if (l.age != null) s.push(l.age <= 2 ? "Bina sıfır/yeni yapıdır." : `Bina ${l.age} yaşındadır ve bakımlıdır.`);
-      if (l.heating) s.push(`Isıtma: ${l.heating}.`);
-    }
-    if ((l.features || []).length) {
-      s.push("Öne çıkan özellikler: " + l.features.join(", ") + ".");
-    }
-    if (l.deed) s.push(`Tapu durumu: ${l.deed}.`);
-    if (l.creditOk) s.push("Konut kredisi kullanımına uygundur.");
-    if (l.dues) s.push(`Aylık aidat ${fmtNum(l.dues)} ₺'dir.`);
-    if (l.swap) s.push("Uygun tekliflerde takas değerlendirilebilir.");
-    const est = estimate(l);
-    if (est && l.price > 0) {
-      const b = priceBadge(l);
-      if (b && b.key === "firsat") s.push(`Yapay zekâ analizine göre fiyat, bölge ortalamasının yaklaşık %${b.pct} altındadır — değerlendirilmesi gereken bir fırsattır.`);
-      else if (b && b.key === "uygun") s.push("Yapay zekâ analizine göre fiyat, bölge piyasasıyla uyumludur.");
-      // Yatırım cümlesi: kira getirisi ve amortisman (yalnız satılık konut)
-      if (l.category === "satilik" && !isLand(l.kind) && est.rentMonthly) {
-        s.push(`Yatırım açısından: bölge verilerine göre tahmini kira ${fmtNum(est.rentMonthly)} ₺/ay, ` +
-          `brüt kira getirisi yaklaşık %${est.yieldPct}` +
-          (est.paybackYears ? `, kendini amorti etme süresi yaklaşık ${est.paybackYears} yıldır.` : "."));
-      }
-    }
-    const city = MARKET_ON ? C.market.cities[l.city] : null;
-    if (city && l.segment !== "vasita") {
-      s.push(`${l.city} genelinde konut değerlerinde yıllık yaklaşık %${city.yieldTrend} reel artış eğilimi gözlenmektedir.`);
-    }
-    s.push("Detaylı bilgi ve yerinde görme randevusu için hemen iletişime geçin.");
-    return s.join(" ");
+    if (p.length) s.push(p.join(", ").replace(/^./, (c) => c.toLocaleUpperCase("tr-TR")) + ".");
+    if ((l.features || []).length) s.push("Özellikler: " + l.features.join(", ") + ".");
+    const e = [];
+    if (l.deed) e.push(`tapu durumu: ${low(l.deed)}`);
+    if (l.dues) e.push(`aidat ${fmtNum(l.dues)} ₺/ay`);
+    if (l.creditOk) e.push("krediye uygun");
+    if (l.swap) e.push("takas olur");
+    if (e.length) s.push(e.join(", ").replace(/^./, (c) => c.toLocaleUpperCase("tr-TR")) + ".");
+    return s.filter(Boolean).join(" ");
   }
   // Türkçe bulunma eki: ünlü uyumu + ünsüz sertleşmesi (fıstıkçı şahap)
   function suffix(name) {

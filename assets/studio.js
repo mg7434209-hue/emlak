@@ -155,7 +155,7 @@
       .split(/\n+|(?<=[^\d\s][.!?])\s+|\s+[-•*–]\s+|^[-•*–]\s*/m)
       .forEach((raw) => {
         let s = raw.replace(/[!]{1,}/g, ".").replace(/[?]{2,}/g, "?").replace(/\.{2,}/g, ".")
-          .replace(/[#*_~|>]+/g, " ").replace(/\s+/g, " ").replace(/^[\s.,:;-]+|[\s,:;-]+$/g, "").trim();
+          .replace(/[#*_~|>]+/g, " ").replace(/\s+/g, " ").replace(/\s+([.,;:?])/g, "$1").replace(/^[\s.,:;-]+|[\s,:;-]+$/g, "").trim();   // fiyat silinince kalan " ." toplanır
         if (!s) return;
         const letters = s.replace(/[^A-Za-zÇĞİÖŞÜçğıöşü]/g, "");
         if (letters.length > 6 && letters === letters.toLocaleUpperCase("tr-TR")) s = lower(s);
@@ -190,12 +190,36 @@
     return { ada: tek("ada"), parsel: tek("parsel") };
   }
 
-  function analyzeText(text) {
+  // Plaka kalıbı TEK yerde: metinden çıkarma (analyzeText) ve form denetimi (normalizePlaka) aynı kuralı kullanır.
+  const PLAKA_SRC = "(0[1-9]|[1-7]\\d|8[01])\\s?([A-Za-zÇĞİÖŞÜçğıöşü]{1,3})\\s?(\\d{2,5})";
+  function normalizePlaka(raw) {
+    const m = new RegExp("^\\s*" + PLAKA_SRC + "\\s*$").exec(String(raw || ""));
+    return m ? m[1] + " " + m[2].toLocaleUpperCase("tr-TR") + " " + m[3] : "";
+  }
+  // "Ürün ve diğer" ilanında başlık: satıcının kendi ilk cümlesi (fiyat, telefon, bağlantı ayıklanır; en çok 70 karakter)
+  function subjectOf(raw) {
+    const first = String(raw || "").replace(URL_RE, " ").replace(PHONE_RE, " ").replace(EMOJI_RE, " ")
+      .split(/\n+|(?<=[^\d\s][.!?])\s+/).map((x) => x.trim()).filter(Boolean)[0] || "";
+    let t = first.replace(/(?:fiyat[ıi]?|bedeli?)\s*[:=]?\s*(?=\d)/gi, " ")
+      .replace(/\d{1,3}(?:\.\d{3})+(?:,\d+)?\s*(?:tl|₺|try|lira)?|\d+(?:[.,]\d+)?\s*(?:milyon|bin)\s*(?:tl|₺|lira)?|\d+\s*(?:tl|₺|lira)(?![a-zçğıöşü])/gi, " ")
+      .replace(/[!?.]+\s*$/g, "").replace(/\s+/g, " ").replace(/^[\s.,:;-]+|[\s,:;-]+$/g, "").trim();
+    const letters = t.replace(/[^A-Za-zÇĞİÖŞÜçğıöşü]/g, "");
+    if (letters.length > 6 && letters === letters.toLocaleUpperCase("tr-TR")) t = lower(t);
+    if (t.length > 70) {
+      const cut = t.slice(0, 70), c = cut.lastIndexOf(","), sp = cut.lastIndexOf(" ");
+      t = cut.slice(0, c > 20 ? c : sp > 20 ? sp : 70).replace(/[\s,;:-]+$/, "");
+    }
+    return capFirst(t);
+  }
+
+  // `hint` (isteğe bağlı): { segment } — İlan Ver'de seçilen bölüm. "Ürün ve diğer"de kategori fiyattan TAHMİN EDİLMEZ.
+  function analyzeText(text, hint) {
+    const hintSeg = (hint && hint.segment) || "";
     // Yazıyla/konuşmayla gelen sayılar önce rakama çevrilir:
     // "4 milyon 750 bin" → 4750000, "üç artı bir" → 3+1
     const raw = normalizeSpeech(String(text || ""));
     const q = deThousand(strip(raw));
-    const f = AI.parseQuery(raw);                       // tür, oda, özellik, araç…
+    const f = AI.parseQuery(raw, hintSeg);              // tür, oda, özellik, araç…
     const loc = findLocation(q);                         // konum: sözcük sınırıyla
     const r = { segment: f.segment || "", kind: f.kind || "", category: f.category || "",
       city: loc.city || "", district: loc.district || "", details: {}, features: (f.features || []).slice() };
@@ -235,9 +259,9 @@
       const km = q.match(/(\d+(?:[.,]\d+)?)\s*(bin)?\s*km\b/);
       if (km) r.km = Math.round(parseFloat(km[1].replace(",", ".")) * (km[2] ? 1000 : 1));
       ["brand", "model", "fuel", "gear"].forEach((k) => { if (f[k]) r[k] = f[k]; });
-      const pl = raw.match(/(?<![\d.,])(0[1-9]|[1-7]\d|8[01])\s?([A-Za-zÇĞİÖŞÜçğıöşü]{1,3})\s?(\d{2,5})(?![\d.,]*\d)/g) || [];
+      const pl = raw.match(new RegExp("(?<![\\d.,])" + PLAKA_SRC + "(?![\\d.,]*\\d)", "g")) || [];
       const plk = pl.find((x) => !/\d\s?(?:km|tl|hp|bg|cc|m2|bin|ay|yil|yıl)\s?\d/i.test(x));
-      if (plk) r.details.plaka = plk.toLocaleUpperCase("tr-TR").replace(/\s+/g, "").replace(/^(\d{2})(\D+)(\d+)$/, "$1 $2 $3");
+      if (plk) r.details.plaka = normalizePlaka(plk);
       const renk = (C.fieldDefs.renk || {}).options || [];
       const rn = renk.find((c) => c !== "Diğer" && new RegExp("\\b" + strip(c) + "\\b").test(q));
       if (rn) r.details.renk = rn;
@@ -255,8 +279,14 @@
       // m²: brüt / net ayrımı; dönüm/dekar → m²
       // "brüt 140 m2 net 120 m2" ve "140 m2 brüt / 120 m2 net" — önce anahtar
       // sözcüğün ARDINDAKİ sayı denenir (yoksa "140 m2 net" yanlış eşleşir)
-      const brut = q.match(/brut\s*[:]?\s*(\d{2,6})/) || q.match(/(\d{2,6})\s*(?:m2|m²|metrekare)\s*brut/);
-      const net = q.match(/\bnet\s*[:]?\s*(\d{2,6})/) || q.match(/(\d{2,6})\s*(?:m2|m²|metrekare)\s*net/);
+      // Yazım sırası ilk anahtar sözcükten anlaşılır: hemen önünde sayı varsa ("145 m2 brüt 130 net") sayılar sözcükten ÖNCEDİR.
+      const M2U = "(?:\\s*(?:m2|m²|metrekare))?";
+      const numBefore = (k) => q.match(new RegExp("(\\d{2,6})" + M2U + "\\s*" + k + "\\b"));
+      const numAfter = (k) => q.match(new RegExp("\\b" + k + "\\s*[:]?\\s*(\\d{2,6})"));
+      const kwAt = q.search(/\bbrut\b|\bnet\b/);
+      const numFirst = kwAt >= 0 && new RegExp("\\d{2,6}" + M2U + "\\s*$").test(q.slice(0, kwAt));
+      const brut = numFirst ? (numBefore("brut") || numAfter("brut")) : (numAfter("brut") || numBefore("brut"));
+      const net = numFirst ? (numBefore("net") || numAfter("net")) : (numAfter("net") || numBefore("net"));
       const any = q.match(/(\d{2,7})\s*(?:m2|m²|metrekare|mt2)\b/);
       const don = q.match(/(\d+(?:[.,]\d+)?)\s*(?:donum|dekar)\b/);
       if (brut) r.m2 = +brut[1];
@@ -339,7 +369,10 @@
     const extra = new Set(strip([r.city, r.district, r.locality, r.brand, r.model, kindLabel(r.kind),
       r.details.siteAdi].join(" ")).split(/[^a-z0-9]+/).filter(Boolean));
     // Kategori sözcüğü yoksa fiyattan makul tahmin (kira aylık, satış toplu tutar)
+    // "Ürün ve diğer"de fiyattan kiralık çıkarılmaz (12.500 TL'lik çamaşır makinesi kiralık değildir): metin "kiralık" demiyorsa satılık.
+    if (!r.category && (r.segment || hintSeg) === "diger") { r.category = "satilik"; r.categoryGuessed = true; }
     if (!r.category && r.price) { r.category = r.price >= (SC.saleMinPrice || 250000) ? "satilik" : "kiralik"; r.categoryGuessed = true; }
+    r.subject = subjectOf(raw);
     // Plaka herkese açık metne GİRMEZ (ilanda maskeli gösterilir)
     const pn = (r.details.plaka || "").split(" ");
     const noPlate = pn.length === 3 ? raw.replace(new RegExp("(?:plaka(?:sı|si)?\\s*(?:no)?\\s*[:.]?\\s*)?" + pn[0] + "\\s?" + pn[1].replace(/[IİÇĞÖŞÜ]/g, ".") + "\\s?" + pn[2] + "(?:\\s*plakalı)?", "gi"), " ") : raw;
@@ -619,7 +652,12 @@
       const parts = [l.year, l.brand, l.model, l.km ? fmt(l.km) + " km" : "", (l.details || {}).hasarKaydi === "Yok" ? "Hasar Kayıtsız" : "", cat];
       return parts.filter(Boolean).join(" ").slice(0, 90);
     }
-    if (l.segment === "diger") return [l.district, l.kindLabel, cat].filter(Boolean).join(" ").slice(0, 90);
+    if (l.segment === "diger") {
+      // Satıcının kendi cümlesi; "Kiralık" yalnız ilan kiralıksa ve cümlede geçmiyorsa eklenir. Cümle yoksa tür adı.
+      const own = l.subject || "";
+      if (own) return (l.category === "kiralik" && !/kiral/i.test(strip(own)) ? "Kiralık " + own : own).slice(0, 90);
+      return [l.kindLabel && l.kindLabel !== "İlan" ? l.kindLabel : "", cat].filter(Boolean).join(" ").slice(0, 90);
+    }
     const hl = HIGHLIGHT.filter(([f]) => (l.features || []).indexOf(f) >= 0).map((x) => x[1]).slice(0, 2);
     if (l.age === 0) hl.unshift("Sıfır");
     const parts = [
@@ -632,6 +670,12 @@
   }
 
   function description(l, notes) {
+    // "Ürün ve diğer": yalnız satıcının kendi cümleleri (temizlenmiş). Taşınmaz/araç kalıbı ("yerinde görme randevusu"…) yazılmaz.
+    if (l.segment === "diger") {
+      const own = (notes || []).slice();
+      if (!own.length && l.subject) own.push(/[.?]$/.test(l.subject) ? l.subject : l.subject + ".");
+      return own.join("\n").trim();
+    }
     const cat = l.category === "kiralik" ? "kiralık" : "satılık";
     const kl = lower(l.kindLabel || "ilan");
     const det = l.details || {};
@@ -639,8 +683,6 @@
     const loc = [l.locality, l.district, l.city].filter(Boolean).join(", ");
     if (l.segment === "vasita") {
       out.push(`${loc} konumunda ${cat} ${[l.year, l.brand, l.model].filter(Boolean).join(" ")}.`);
-    } else if (l.segment === "diger") {
-      out.push(`${loc} konumunda ${cat} ${kl} ilanı.`);
     } else {
       const lead = [l.rooms, l.m2 ? `${fmt(l.m2)} m²${l.m2Net ? ` (net ${fmt(l.m2Net)} m²)` : ""}` : ""].filter(Boolean).join(", ");
       out.push(`${loc} konumunda${lead ? ` ${lead}` : ""} ${cat} ${kl}.`);
@@ -697,7 +739,7 @@
     if (l.segment === "emlak" && D.requiredFields(l.kind).some((f) => f.key === "tasinmazNo")) {
       add(l.details && l.details.tasinmazNo, 10, "Taşınmaz numarası (zorunlu)", "Tapudaki taşınmaz numarasını ekleyin; olmadan ilan gönderilemez.");
     }
-    add(l.price > 0, 15, "Fiyat", "Fiyat girin ya da AI fiyat önerisini kullanın.");
+    add(l.price > 0, 15, "Fiyat", "Fiyat girin.");
     if (l.segment === "emlak") {
       add(l.m2 >= 10, 10, land ? "Yüz ölçümü (m²)" : "Alan (m²)", "m² bilgisini ekleyin.");
       if (!land) add(l.rooms, 5, "Oda sayısı", "Oda sayısını seçin.");
@@ -832,6 +874,6 @@
   EMLAK.studio = {
     normalizeSpeech, priceHint,
     analyzeText, analyzePhoto, enhancePhoto, thumbForAi, preview, pickPhotos,
-    title, description, readiness, mergeAi, kindLabel, fieldsOfKind, normPhone,
+    title, description, readiness, mergeAi, kindLabel, fieldsOfKind, normPhone, normalizePlaka,
   };
 })();

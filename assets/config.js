@@ -374,7 +374,7 @@ EMLAK.config = {
       ],
     },
     {
-      segment: "vasita", label: "Vasıta", short: "Araç", fields: "vasita",
+      segment: "vasita", label: "Araç", short: "Araç", fields: "vasita",
       groups: [
         { label: "Otomobil & Arazi",
           fields: ["plaka", "renk", "kasaTipi", "motorHacmi", "motorGucu", "cekis", "hasarKaydi", "garanti", "takas"],
@@ -410,7 +410,7 @@ EMLAK.config = {
     {
       // Emlak ve vasıta dışındaki her şey: AI değerleme uygulanmaz, form
       // sade tutulur (başlık, açıklama, fiyat, konum, fotoğraf).
-      segment: "diger", label: "Diğer", short: "Diğer", fields: "sade",
+      segment: "diger", label: "Ürün ve diğer", short: "Ürün", fields: "sade",
       groups: [
         { label: "Alışveriş",
           fields: ["urunDurumu", "garantiSuresi", "takas"],
@@ -1266,13 +1266,16 @@ EMLAK.config = {
       YAYINDA: { family: "tamam", label: "Yayında", action: null },
       EIDS_BEKLIYOR: { family: "sirada", label: "EİDS sorgusunda", action: null,
         hint: "Yetki sorgusu arka planda sürüyor; sizin yapacağınız bir şey yok. Sonuç burada ve bildirimlerinizde görünür." },
+      // Sunucu durumu değildir: sorgu bekleyen ilanda üyenin telefonu doğrulanmamışsa çip ve neden bu satırdan gelir (listingState)
+      TELEFON_GEREKLI: { family: "sizde", label: "Telefon doğrulaması gerekli", action: "telefon",
+        hint: "İlanınız kaydedildi. Yetki sorgusunun yapılabilmesi için önce telefonunuzu SMS koduyla doğrulayın; ardından e-Devlet doğrulaması gelir." },
       KULLANICI_KODU_GEREKLI: { family: "sizde", label: "e-Devlet doğrulaması gerekli", action: "kimlik",
         hint: "İlanınız kaydedildi. Yetki sorgusunun yapılabilmesi için e-Devlet (EİDS) kimlik doğrulamanızı tamamlayın." },
       DOGRULAMA_GEREKLI: { family: "sizde", label: "Yeniden doğrulama gerekli", action: "sorgu",
         hint: "Bu ilanın yeniden yayınlanabilmesi için EİDS yetki sorgusunun yapılması gerekiyor." },
       SORGU_GEREKLI: { family: "sizde", label: "Yetki sorgusu yapılmadı", action: "sorgu",
         hint: "Bu ilan için henüz EİDS yetki sorgusu yapılmadı." },
-      HATALI_ALAN: { family: "sizde", label: "Bilgiyi düzeltin", action: "duzelt",
+      HATALI_ALAN: { family: "sizde", label: "Bilgiyi düzeltin", action: "duzelt", accountCodes: ["ERR-400"], accountAction: "hesap",   // vergi no hesaptadır, ilanda değil
         hint: "İlandaki bir bilgi EİDS tarafından kabul edilmedi. Düzeltip kaydedin; sorgu yeniden yapılır." },
       SURESI_DOLDU: { family: "sizde", label: "Süresi doldu", action: "yenile",
         hint: "İlanın yayın süresi bitti. Yenilerseniz EİDS yetki sorgusu yeniden yapılır." },
@@ -1293,7 +1296,7 @@ EMLAK.config = {
     },
     actions: {             // eylem → düğme metni
       telefon: "Telefonu doğrula", kimlik: "e-Devlet ile doğrula", sorgu: "Yetki sorgusunu başlat", tekrar: "Yeniden sorgula", yenile: "İlanı yenile",
-      duzelt: "Bilgiyi düzelt", yardim: "Yardım ve İletişim",
+      duzelt: "Bilgiyi düzelt", hesap: "Vergi numarasını düzelt", yardim: "Yardım ve İletişim",
     },
     // İlan Ver'in başındaki HAZIRLIK listesi (üç madde). `auto` olan madde üyenin gerçek durumundan işaretlenir;
     // diğerleri kullanıcının kendi kontrolüdür (işaretlenmiş GÖSTERİLMEZ).

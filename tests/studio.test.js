@@ -98,6 +98,39 @@ const answer = (o) => Object.assign({ kind: "daire", category: "satilik", city: 
       assert.strictEqual(V(Object.assign({}, base, { details: [{ key: "plaka", value: "07 A?C 1" }] }), 1).details.plaka, undefined);
       assert.strictEqual(V(Object.assign({}, base, { kind: "daire", details: [{ key: "plaka", value: "07ABC123" }] }), 1).details.plaka, undefined);
     });
+    await t("ürün ve diğer: kiralık fiyattan tahmin edilmez, başlık satıcının cümlesi, açıklamada taşınmaz/araç kalıbı yok; brüt/net sırası; özet (describe) iddiasız; araç araması bölüm ipucuyla", async () => {
+      const g = { console, Intl }; g.window = g; g.location = { protocol: "http:", search: "", hostname: "x" };
+      g.localStorage = { getItem: () => null, setItem() {} }; g.document = { addEventListener() {} };
+      require("vm").createContext(g);
+      ["config", "data", "ai", "studio"].forEach((x) => require("vm").runInContext(fs.readFileSync(path.join(ROOT, "assets/" + x + ".js"), "utf8"), g));
+      const ST = g.EMLAK.studio, AI = g.EMLAK.ai;
+      const urun = (text) => { const r = ST.analyzeText(text, { segment: "diger" }); r.segment = "diger"; r.kindLabel = ST.kindLabel(r.kind) || "İlan"; return { r, title: ST.title(r), desc: ST.description(r, r.notes) }; };
+      const a = urun("Bosch çamaşır makinesi 12.500 TL");
+      assert.strictEqual(a.r.category, "satilik"); assert.strictEqual(a.title, "Bosch çamaşır makinesi"); assert.strictEqual(a.desc, "Bosch çamaşır makinesi.");
+      assert.ok(!/kiral|randevu|konumunda|ilan ilanı|Manavgat/i.test(a.title + a.desc), a.title + " | " + a.desc);
+      const b = urun("Az kullanılmış buzdolabı, garantisi sürüyor, Antalya Manavgat'tan elden teslim. Fiyat 15.000 TL. Tel 0532 111 22 33");
+      assert.ok(b.title.length <= 70 && /^Az kullanılmış buzdolabı/.test(b.title) && !/15\.000|0532/.test(b.title + b.desc) && !/randevu/.test(b.desc), b.title + " | " + b.desc);
+      assert.strictEqual(urun("Bosch çamaşır makinesi 12.500 TL. Az kullanıldı, elden teslim.").desc, "Bosch çamaşır makinesi. Az kullanıldı, elden teslim.");
+      const c = urun("Kiralık jeneratör, günlük 2.000 TL");
+      assert.strictEqual(c.r.category, "kiralik"); assert.ok(/^Kiralık jeneratör/.test(c.title), c.title);
+      // kategori sonradan değişirse (kiralık → satılık) aynı işlevler yeni metni verir
+      assert.ok(!/kiral/i.test(ST.title(Object.assign({}, a.r, { category: "satilik" }))));
+      // taşınmazda fiyattan tahmin sürer (davranış değişmedi)
+      assert.strictEqual(ST.analyzeText("Manavgat 2+1 daire 18.000 TL").category, "kiralik");
+      // brüt / net: sayı anahtar sözcükten önce de sonra da yazılabilir
+      const m2 = (x) => { const r = ST.analyzeText(x); return [r.m2, r.m2Net || 0].join("/"); };
+      assert.deepStrictEqual(["3+1 daire 145 m2 brüt 130 net", "daire brüt 140 m2 net 120 m2", "daire 140 m2 brüt / 120 m2 net", "Manavgat 3+1 daire, brüt 140 net 120 m2, 3. kat"].map(m2), ["145/130", "140/120", "140/120", "140/120"]);
+      assert.deepStrictEqual([ST.normalizePlaka("07abc123"), ST.normalizePlaka("abc"), ST.normalizePlaka("34 XY 99")], ["07 ABC 123", "", "34 XY 99"]);
+      // describe(): yalnız girilen alanlar; sıfat, iddia, çağrı yok
+      const d1 = AI.describe({ id: "EA1", segment: "emlak", kind: "daire", kindLabel: "Daire", category: "satilik", city: "Antalya", district: "Manavgat", m2: 140, rooms: "3+1", age: 4, heating: "Kombi (Doğalgaz)", features: ["Asansör"], price: 4750000 });
+      const d2 = AI.describe({ id: "EA2", segment: "vasita", kindLabel: "Otomobil", category: "satilik", city: "Antalya", district: "Manavgat", brand: "Volkswagen", model: "Golf", year: 2016, km: 120000, fuel: "Dizel", gear: "Otomatik", price: 900000 });
+      const d3 = AI.describe({ id: "EA3", segment: "emlak", kind: "arsa", kindLabel: "Arsa", category: "satilik", city: "Antalya", district: "Manavgat", m2: 500, price: 1 });
+      for (const d of [d1, d2, d3]) assert.ok(!/merkezi|yatırım|bakımlı|konfor|hemen|iletişime|ulaşım|okul|fırsat|piyasa|yapay zekâ|randevu|uygundur/i.test(d), d);
+      assert.ok(/140 m²/.test(d1) && /3\+1/.test(d1) && /bina yaşı 4/.test(d1) && /Asansör/.test(d1) && /2016 Volkswagen Golf/.test(d2) && /120\.000 km/.test(d2) && /dizel/.test(d2) && /500 m² yüz ölçümü/.test(d3), [d1, d2, d3].join(" | "));
+      assert.ok(!/ km/.test(AI.describe({ segment: "vasita", category: "satilik", city: "Antalya", district: "Manavgat", brand: "Fiat", model: "Egea", year: 2020, km: 0 })), "0 km (boş bırakılmış) iddia olarak yazıldı");
+      const q = AI.parseQuery("2015 model üstü dizel otomatik", "vasita");
+      assert.deepStrictEqual([q.segment, q.minYear, q.fuel, q.gear, AI.parseQuery("2015 model üstü dizel otomatik").segment, AI.parseQuery("3+1 daire", "vasita").segment], ["vasita", 2015, "Dizel", "Otomatik", undefined, "emlak"]);
+    });
     await t("KVKK metni kullanılan modelle uyumlu (saklama gerektiren modele geçilirse metin de değişmeli)", async () => {
       const src = fs.readFileSync(path.join(ROOT, "ai-studio.js"), "utf8") + fs.readFileSync(path.join(ROOT, "ai-denetim.js"), "utf8");
       if (/varsayılan olarak saklanmaz/.test(fs.readFileSync(path.join(ROOT, "kvkk.html"), "utf8"))) assert.ok(!/claude-(?:opus-5-6|fable|mythos)/.test(src));

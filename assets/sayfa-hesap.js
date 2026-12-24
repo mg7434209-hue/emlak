@@ -137,13 +137,16 @@
     });
 
     function renderStats(storage, quota) {
-      $("#myStats").innerHTML = [
+      const rows = [
         ["Yayında", listings.filter((l) => l.status === "active").length],
         ["Yayında değil", listings.filter((l) => l.status !== "active").length],
         ["Toplam Görüntülenme", listings.reduce((t, l) => t + (l.views || 0), 0)],
         ["Mesaj", messages.length + sent.length],
         ["Kayıtlı Arama", searches.length],
-      ].map(([k, v]) => `<div class="stat-box"><b>${fmt(v)}</b><span>${esc(k)}</span></div>`).join("")
+      ];
+      // Yeni üyede altı tane "0" kutusu gösterilmez: sayılacak bir şey olunca kutu kendiliğinden gelir
+      $("#myStats").hidden = rows.every((x) => !x[1]) && !(storage && storage.usedBytes > 0);
+      $("#myStats").innerHTML = rows.map(([k, v]) => `<div class="stat-box"><b>${fmt(v)}</b><span>${esc(k)}</span></div>`).join("")
         // Fotoğraf alanı: üye kotasını dolmadan görsün.
         + (storage ? (() => {
           const mb = (x) => (x / 1048576).toFixed(1);
@@ -153,6 +156,16 @@
         })() : "")
         // İlan adedi sınırı konduysa "N / sınır" (sınır yoksa kutu çıkmaz; rakam ve ücret yazılmaz)
         + (quota && quota.limit != null ? `<div class="stat-box"><b>${fmt(quota.count)} / ${fmt(quota.limit)}</b><span>İlan Hakkı</span></div>` : "");
+    }
+    // Üyenin açık (bitmemiş, iptal edilmemiş) ihaleleri: ilan satırı "İhaleye çıkar" yerine o ihaleye götürür (belge yükleme oradadır)
+    let myAuctions = {};
+    async function loadAuctions() {
+      myAuctions = {};
+      if (!listings.some((l) => l.status === "active")) return;
+      try {
+        const j = await (await fetch("api/my/auctions", { headers: { "X-User-Token": A.token() } })).json();
+        (j.owned || []).forEach((x) => { if (x.listingId && x.aid && x.state !== "ended" && x.state !== "cancelled") myAuctions[x.listingId] = x; });
+      } catch (e) { /* ihale ucu yoksa satır eskisi gibi kalır */ }
     }
     // Yalnız ilan listesi + sayaçlar (EİDS sorgusu sonucu beklenirken; hesap formuna DOKUNMAZ)
     async function refreshListings() {
@@ -190,6 +203,7 @@
       listings = a.listings || [];
       messages = (b && b.messages) || [];
       sent = (b && b.sent) || [];
+      await loadAuctions();
       const u = A.user() || {};
       $("#hesapWelcome").textContent = (u.name || "") + " · " + (u.email || "");
       renderStats(a.storage, a.quota);
@@ -250,6 +264,11 @@
     function renderListings() {
       const host = $("#myList");
       $("#myCount").textContent = listings.length + " ilan";
+      // Mağaza bağlantısı: yalnız yayında ilanı olan üyeye (mağaza sayfası yalnız yayındaki ilanları listeler)
+      { const me = A.user() || {}, hasLive = listings.some((x) => x.status === "active") && !!me.uid && !!EMLAK.share;
+        const sc = $("#shopCopy"), sq = $("#shopQr"); const shop = () => EMLAK.share.shopUrl(me.uid);
+        if (sc) { sc.hidden = !hasLive; sc.onclick = () => EMLAK.share.copy(shop(), EMLAK.config.sources.codes.copy); }
+        if (sq) { sq.hidden = !hasLive || !EMLAK.qr; sq.onclick = () => EMLAK.share.openQr({ url: shop(), title: me.name || "Mağaza", no: "", kind: "magaza" }); } }
       if (!listings.length) { host.innerHTML = '<p class="my-empty">Henüz ilanınız yok. <a href="ilan-ver.html">İlk ilanınızı verin →</a></p>'; return; }
       const u = A.user() || {};
       host.innerHTML = listings.map((l) => {
@@ -261,8 +280,10 @@
           .concat(l.favCount > 0 ? [`${EMLAK.icon("heart")} ${fmt(l.favCount)} favori`] : [])       // favori sayısı yalnız sunucuda varsa
           .concat([(l.photos || []).length ? `${EMLAK.icon("camera")} ${l.photos.length} fotoğraf` : "fotoğrafsız"])
           .concat(l.featured ? [EMLAK.icon("star") + " vitrinde"] : [])
-          .concat(l.vitrinReq && !l.featured ? [EMLAK.icon("star") + " vitrin talebi iletildi"] : []);
+          .concat(l.vitrinReq && !l.featured && !(Number(l.vitrinReq.amount) > 0) ? [EMLAK.icon("star") + " vitrin talebi iletildi"] : []);
         const steps = (l.segment || "emlak") === "diger" ? null : journeySteps({ user: u, listing: l, state: ls, publishEnabled: site.publishEnabled });
+        const auc = myAuctions[l.id];
+        const payUrl = l.vitrinReq && !l.featured ? EMLAK.app.vitrinPayUrl(l) : "";   // ücretli vitrin talebi: ödeme bu sitede alınmaz
         const act = ls.action === "yardim"
           ? `<a class="btn sm" href="rehber.html">${esc(ls.actionLabel)}</a>`
           : ls.action ? `<button class="btn sm" data-act="${esc(ls.action)}" data-id="${esc(l.id)}" type="button">${esc(ls.actionLabel)}</button>` : "";
@@ -276,23 +297,28 @@
           <div class="my-status">
             <p>${stateChipHTML(ls)}${ls.until ? ` <small>bitiş: ${esc(ls.until)}</small>` : ""}</p>
             ${ls.text ? `<p class="my-why">${esc(ls.text)}</p>` : ""}
+            ${payUrl ? `<p class="my-pay">${EMLAK.icon("star")} Vitrin ödemesi bekleniyor · <b>${fmt(Number(l.vitrinReq.amount))} ₺</b> <a class="btn ghost sm" href="${esc(payUrl)}" target="_blank" rel="noopener">Öde</a></p>` : ""}
             ${steps ? `<p class="my-line">${journeyHTML(steps, { compact: true })} <small>${esc(journeySummary(steps))}</small></p>` : ""}
           </div>
           <div class="my-acts">
             ${act}
-            ${ls.owner ? `<button class="btn ghost sm" data-owner="${esc(l.id)}" type="button">${EMLAK.icon("send")} Malike ileti gönder</button>` : ""}
-            ${live && (l.segment || "emlak") !== "diger" && site.publishEnabled !== false
-              ? `<a class="btn ghost sm" href="ihale-olustur.html?ilan=${encodeURIComponent(l.id)}">${EMLAK.icon("gavel")} İhaleye çıkar</a>` : ""}
-            ${live && C.vitrin ? `<button class="btn ghost sm" data-vitrin="${esc(l.id)}" type="button">${EMLAK.icon("star")} ${l.featured ? "Vitrini uzat" : "Vitrine çıkar"}</button>` : ""}
-            ${live && EMLAK.share ? `<div class="my-acts2">
-              <button class="btn ghost sm" data-share-my="${esc(l.id)}" type="button">${EMLAK.icon("share")} Paylaş</button>
-              <button class="btn ghost sm" data-qr-my="${esc(l.id)}" type="button">${EMLAK.icon("qr")} QR kod</button>
-            </div>` : ""}
             <div class="my-acts2">
               <a class="btn ghost sm" href="${href}">${live ? "Gör" : "Önizle"}</a>
               <button class="btn ghost sm" data-my="edit" data-id="${esc(l.id)}" type="button">Düzenle</button>
-              <button class="btn ghost sm btn-del" data-my="remove" data-id="${esc(l.id)}" type="button">Sil</button>
             </div>
+            <details class="my-more">
+              <summary class="btn ghost sm">Diğer</summary>
+              <div class="my-more-list">
+                ${ls.owner ? `<button class="btn ghost sm" data-owner="${esc(l.id)}" type="button">${EMLAK.icon("send")} Malike ileti gönder</button>` : ""}
+                ${live && EMLAK.share ? `<button class="btn ghost sm" data-share-my="${esc(l.id)}" type="button">${EMLAK.icon("share")} Paylaş</button>
+                <button class="btn ghost sm" data-qr-my="${esc(l.id)}" type="button">${EMLAK.icon("qr")} QR kod</button>` : ""}
+                ${live && C.vitrin ? `<button class="btn ghost sm" data-vitrin="${esc(l.id)}" type="button">${EMLAK.icon("star")} ${l.featured ? "Vitrini uzat" : "Vitrine çıkar"}</button>` : ""}
+                ${auc ? `<a class="btn ghost sm" href="ihale.html?id=${encodeURIComponent(auc.aid)}">${EMLAK.icon("gavel")} ${auc.state === "pending" ? "İhaleyi yönet / belgeleri yükle" : "İhaleyi gör"}</a>`
+                  : live && (l.segment || "emlak") !== "diger" && l.category !== "kiralik" && site.publishEnabled !== false
+                  ? `<a class="btn ghost sm" href="ihale-olustur.html?ilan=${encodeURIComponent(l.id)}">${EMLAK.icon("gavel")} İhaleye çıkar</a>` : ""}
+                <button class="btn ghost sm btn-del" data-my="remove" data-id="${esc(l.id)}" type="button">Sil</button>
+              </div>
+            </details>
           </div></article>`;
       }).join("");
       const byId = (id) => listings.find((x) => x.id === id);
@@ -302,6 +328,11 @@
         myNote("");
         if (a === "telefon") return goVerify();
         if (a === "kimlik") { const e = await eidsStart($("#myOut"), b); if (e) $("#myOut").scrollIntoView({ behavior: "smooth", block: "nearest" }); return; }
+        if (a === "hesap") {                   // vergi no gibi hesap bilgisi: Hesap Bilgileri › Doğrulamalar
+          const t = $('#myTabs [data-tab="profile"]'); if (t) t.click();
+          const f = $("#uVkn") || $("#uKind"); if (f) { f.scrollIntoView({ block: "center" }); try { f.focus({ preventScroll: true }); } catch (e) { /* odak yok */ } }
+          return;
+        }
         if (a === "duzelt") return editListing(l, true);
         return runQuery(l, b);                 // sorgu | tekrar | yenile
       }));
@@ -309,7 +340,7 @@
         const l = byId(b.dataset.vitrin); if (!l) return;
         openVitrin(l, { submit: async (value) => {
           const r = await A.myAction(l.id, "vitrin-request", value);
-          if (!r || !r.error) { UI.notice("Vitrin talebiniz iletildi. Başlatıldığında bildirim alacaksınız."); refresh(); }
+          if (!r || !r.error) { if (!(r && r.pay)) UI.notice("Vitrin talebiniz iletildi. Başlatıldığında bildirim alacaksınız."); refresh(); }
           return r;
         } });
       }));
@@ -318,11 +349,6 @@
         summary: l.title + "\n" + fmt(l.price) + " ₺" + priceSuffix(l) + " · " + l.city + " / " + l.district } : null; };
       $$("#myList [data-share-my]").forEach((b) => b.addEventListener("click", () => { const o = sharable(b.dataset.shareMy); if (o) EMLAK.share.openShare(o); }));
       $$("#myList [data-qr-my]").forEach((b) => b.addEventListener("click", () => { const o = sharable(b.dataset.qrMy); if (o) EMLAK.share.openQr(o); }));
-      // Mağaza bağlantısı: yayında ilanı olan üyeye (mağaza sayfası yalnız yayındaki ilanları listeler)
-      { const hasLive = listings.some((x) => x.status === "active") && !!u.uid && !!EMLAK.share;
-        const sc = $("#shopCopy"), sq = $("#shopQr"); const shop = () => EMLAK.share.shopUrl(u.uid);
-        if (sc) { sc.hidden = !hasLive; sc.onclick = () => EMLAK.share.copy(shop(), EMLAK.config.sources.codes.copy); }
-        if (sq) { sq.hidden = !hasLive || !EMLAK.qr; sq.onclick = () => EMLAK.share.openQr({ url: shop(), title: u.name || "Mağaza", no: "", kind: "magaza" }); } }
       $$("#myList [data-owner]").forEach((b) => b.addEventListener("click", () => { const l = byId(b.dataset.owner); if (l) openOwnerNote(l.seller && l.seller.license); }));
       $$("#myList [data-my]").forEach((btn) => btn.addEventListener("click", async () => {
         const l = byId(btn.dataset.id);
@@ -409,12 +435,21 @@
       const c = convos().find((x) => x.m.mid === mid);
       if (c && c.unread) {
         if (c.role === "seller") c.m.sellerRead = true; else c.m.buyerRead = true;
-        A.myMsgRead(mid);
         updateMsgBadge();
+        A.myMsgRead(mid).then(syncNavBadge, syncNavBadge);
       }
       renderMessages();
       $("#convo").scrollIntoView({ block: "start" });
       const tx = $("#convoText"); if (tx) { try { tx.focus({ preventScroll: true }); } catch (e) { /* odak yok */ } }
+    }
+    // Menüdeki, hesap menüsündeki ve alt sekme çubuğundaki okunmamış rozetleri: sayfa yenilenmeden güncel kalsın
+    function syncNavBadge() {
+      const n = convos().filter((x) => x.unread).length;
+      try { A.unread = n; } catch (e) { /* salt okunur */ }
+      $$("#mainNav .nav-badge, .user-menu .nav-badge, .tabbar .nav-badge").forEach((el) => {
+        if (!n) { el.hidden = true; return; }
+        el.textContent = n; if (el.hasAttribute("aria-label")) el.setAttribute("aria-label", n + " okunmamış mesaj");
+      });
     }
     function updateMsgBadge() {
       const n = convos().filter((x) => x.unread).length;
@@ -444,16 +479,16 @@
 
     // Kayıtlı aramalar tablosu
     function renderSearches() {
-      $("#mySearchTable").innerHTML = '<tr><th>Arama</th><th>Sonuç</th><th style="text-align:right">İşlem</th></tr>' +
-        (searches.length ? searches.map((x) => `<tr>
-          <td><b>${esc(x.name)}</b><br><small style="color:var(--muted)">${new Date(x.created).toLocaleDateString("tr-TR")} tarihinde kaydedildi</small>
-            <label class="auc-check" style="margin-top:8px;font-size:.88rem;max-width:250px"><input type="checkbox" data-alert="${esc(x.sid)}"${x.alert && x.alert.on ? " checked" : ""}${mailReady || (x.alert && x.alert.on) ? "" : " disabled"}> Bu aramaya uyan yeni ilanları e-postayla bildir</label></td>
-          <td>${fmt(x.total || 0)} ilan${x.newCount ? ` <span class="badge badge-deal" style="position:static;display:inline-block">${x.newCount} yeni</span>` : ""}</td>
-          <td style="text-align:right;white-space:nowrap">
-            <a class="btn sm" href="ilanlar.html?${esc(x.qs)}" data-seen="${esc(x.sid)}">Sonuçları Aç</a>
-            <button class="btn ghost sm" data-search="${esc(x.sid)}" style="color:var(--over);border-color:var(--over)">Sil</button>
+      $("#mySearchTable").innerHTML = '<tr class="ss-head"><th>Arama</th><th>Sonuç</th><th class="ss-acts">İşlem</th></tr>' +
+        (searches.length ? searches.map((x) => `<tr class="ss-row">
+          <td class="ss-name"><b>${esc(x.name)}</b><small>${new Date(x.created).toLocaleDateString("tr-TR")} tarihinde kaydedildi</small>
+            <label class="auc-check ss-alert"><input type="checkbox" data-alert="${esc(x.sid)}"${x.alert && x.alert.on ? " checked" : ""}${mailReady || (x.alert && x.alert.on) ? "" : " disabled"}> Bu aramaya uyan yeni ilanları e-postayla bildir</label></td>
+          <td class="ss-count">${fmt(x.total || 0)} ilan${x.newCount ? ` <span class="badge badge-deal ss-new">${x.newCount} yeni</span>` : ""}</td>
+          <td class="ss-acts">
+            <a class="btn sm" href="ilanlar.html?${esc(x.qs)}" data-seen="${esc(x.sid)}">İlanları gör</a>
+            <button class="btn ghost sm btn-del" data-search="${esc(x.sid)}" type="button">Sil</button>
           </td></tr>`).join("")
-          : '<tr><td colspan="3" style="text-align:center;color:var(--muted);padding:24px">Kayıtlı aramanız yok. <a href="ilanlar.html">İlanlar</a> sayfasında filtreleyip “Aramayı Kaydet” deyin.</td></tr>');
+          : '<tr class="ss-row ss-empty"><td colspan="3">Kayıtlı aramanız yok. <a href="ilanlar.html">İlanlar</a> sayfasında filtreleyip “Aramayı Kaydet” deyin.</td></tr>');
       const AM = C.mail || {};
       $("#mySearchAlertHint").textContent = mailReady
         ? "İsterseniz her arama için e-posta bildirimini ayrı ayrı açabilirsiniz (varsayılan kapalıdır)" + (AM.alertEveryHours && AM.alertItems ? "; en çok " + AM.alertEveryHours + " saatte bir, en çok " + AM.alertItems + " ilanlık tek bir özet e-postası gönderilir." : ".")

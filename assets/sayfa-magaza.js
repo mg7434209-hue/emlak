@@ -30,7 +30,8 @@
     const sel = j.seller;
     const list = (j.listings || []).map(D.normalize).filter(Boolean);
     const ofis = sel.type === "ofis";
-    document.title = `${sel.name} — ${ofis ? "Emlak Ofisi" : "Sahibinden"} | ${C.brand.name}`;
+    // Sunucu mağazayı bastıysa başlığı da o yazmıştır (ilan sayısıyla); istemci yalnız sunucusuz/boş durumda yazar
+    if (!hasServerContent("magaza")) document.title = `${sel.name} — ${ofis ? "Emlak Ofisi" : "Sahibinden"} | ${C.brand.name}`;
     $("#shopName").textContent = sel.name;
     if (sel.avatar && /^a\/[\w.-]+$/.test(sel.avatar)) $("#shopName").insertAdjacentHTML("beforebegin", `<img class="shop-avatar" src="${esc(sel.avatar)}" alt="" width="56" height="56">`);
     $("#shopMeta").innerHTML = `${ofis ? EMLAK.icon("office") + " <b>Emlak Ofisi</b>" : EMLAK.icon("user") + " <b>Bireysel Satıcı</b>"} · ` +

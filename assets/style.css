@@ -274,15 +274,17 @@ button.chip { cursor: pointer; font: inherit; font-size: 0.8rem; }
 /* ── İlanlar sayfası: filtre + liste ────────────────── */
 .listing-layout { display: grid; grid-template-columns: 280px 1fr; gap: 22px; align-items: start; padding: 26px 0 50px; }
 .filters-toggle { display: none; }
+.filters {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 18px; position: sticky; top: 80px; display: grid; gap: 12px;
+}
+/* Dar ekranda süzgeç kutusu akışta durur (yapışmaz). Bu blok .filters taban kuralından SONRA gelmeli: önce geldiğinde
+   position: sticky onu eziyor, açık kutu kartların üstüne yapışıp "Filtreler" düğmesini ve "Uygula"yı örtüyordu. */
 @media (max-width: 900px) {
   .listing-layout { grid-template-columns: 1fr; }
   .filters:not(.open) { display: none; }
   .filters { position: static; }
   .filters-toggle { display: inline-flex; }
-}
-.filters {
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 18px; position: sticky; top: 80px; display: grid; gap: 12px;
 }
 .filters h3 { font-size: 1rem; display: flex; justify-content: space-between; align-items: center; }
 .filters .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -465,6 +467,7 @@ button.chip { cursor: pointer; font: inherit; font-size: 0.8rem; }
 .reveal { opacity: 0; transform: translateY(16px); transition: opacity 0.5s, transform 0.5s; }
 .reveal.in { opacity: 1; transform: none; }
 .notice { background: var(--surface-2); border-radius: 10px; padding: 10px 14px; font-size: 0.85rem; color: var(--muted); }
+.notice:empty { display: none; }
 
 /* ── Ana sayfa portalı ──────────────────────────────── */
 .hero-portal {
@@ -706,7 +709,6 @@ button.chip { cursor: pointer; font: inherit; font-size: 0.8rem; }
   body[data-page="ilan-ver"] .fab { display: none; }
   .studio-card { padding: 16px; }
   .studio-head h2 { font-size: 1.02rem; margin: 8px 0 10px; }
-}
 }
 
 /* ── Güven & iletişim: sahibinden karşılığı özellikler ─────────────────── */
@@ -1292,4 +1294,89 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   .start-grid { grid-template-columns: 1fr; gap: 10px; }
   .start-card { grid-template-columns: 44px 1fr; justify-items: start; text-align: left; align-items: center; column-gap: 14px; row-gap: 2px; padding: 18px 16px; }
   .start-card .ic { grid-row: 1 / span 2; width: 36px; height: 36px; }
+}
+
+/* ══ ARAYÜZ DÜZELTMELERİ (23 Ara 2026) ══════════════════════════════════════════
+   Ortak kurallar önce, telefon kuralları en sonda (TELEFON bölümünün devamı, aynı koşul). */
+/* hidden özniteliği, display veren sınıfı (.btn, ızgara) taşıyan öğede de geçerli olsun: yeni üyede mağaza düğmeleri görünüyordu */
+.btn[hidden], .admin-stats[hidden], .nav-badge[hidden] { display: none; }
+/* Alan altı hata iletisi (app.js showFieldError) */
+.field-err { margin: 6px 0 0; font-size: 0.875rem; line-height: 1.4; font-weight: 600; color: var(--over); }
+/* Kaydırılan başlıklar yapışkan üst bandın altında kalmasın */
+#stResult, #ivSteps, #ivPreview, #ivDone, #count { scroll-margin-top: 84px; }
+/* İlan düzenleme penceresi: kaydet / vazgeç satırı */
+.edit-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.edit-actions .notice { flex: 1; }
+/* Hesabım › İlanlarım: tek birincil eylem + Gör/Düzenle görünür; kalanlar "Diğer" altında */
+.my-more { min-width: 0; width: 100%; }
+.my-more > summary { list-style: none; cursor: pointer; width: 100%; }
+.my-more > summary::-webkit-details-marker { display: none; }
+.my-more > summary::after { content: "▾"; margin-left: 6px; }
+.my-more[open] > summary::after { content: "▴"; }
+.my-more-list { display: grid; gap: 6px; margin-top: 6px; }
+/* Hesabım › Aramalarım (masaüstünde tablo; telefonda aynı satırlar kart olur) */
+.ss-name small { display: block; color: var(--muted); }
+.ss-alert { margin-top: 8px; font-size: .88rem; max-width: 250px; }
+.ss-new { position: static; display: inline-block; }
+.admin-table th.ss-acts, .ss-acts { text-align: right; white-space: nowrap; }
+.ss-empty td { text-align: center; color: var(--muted); padding: 24px; }
+/* İhale oluştur: açık ihalesi olan ilan */
+.auc-open { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+/* Hesap Bilgileri ve yönetim girişi kartları geniş ekranda ortada durur (solda kalıp sayfanın yarısı boş kalıyordu) */
+#loginWrap > .form-card, #myProfileTab > .form-card { margin-inline: auto; }
+
+@media screen and (max-width: 760px) {
+  /* Hesabım: önce sekmeler ve içerik; sayaçlar ile bildirimler sonra (sonradan araya girip sekmeleri aşağı itiyordu) */
+  #hesapWrap { display: flex; flex-direction: column; }
+  #hesapWrap > * { min-width: 0; }
+  #hesapWrap > #myStats { order: 8; margin-top: 18px; }
+  #hesapWrap > #notifBox { order: 9; }
+  #hesapWrap > #myTabs { margin-top: 0 !important; }
+  .my-more-list { grid-template-columns: 1fr 1fr; }
+  .my-more-list .btn-del { grid-column: 1 / -1; }
+  /* Aramalarım: her arama bir kart (ad, ölçüt tarihi, yeni sayısı, e-posta anahtarı, İlanları gör, Sil) */
+  #mySearchesTab > .detail-card { padding: 0; border: 0; background: transparent; box-shadow: none; }
+  #mySearchTable { min-width: 0; display: block; }
+  #mySearchTable tbody { display: grid; gap: 12px; }
+  #mySearchTable .ss-head { display: none; }
+  #mySearchTable .ss-row { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  #mySearchTable .ss-row td { display: block; width: auto; padding: 0; border: 0; text-align: left; white-space: normal; color: var(--text); }
+  #mySearchTable .ss-name small, #mySearchTable .ss-alert { font-size: 0.875rem; }
+  #mySearchTable .ss-alert { max-width: none; min-height: 44px; align-items: center; }
+  #mySearchTable .ss-acts { display: flex; gap: 8px; }
+  #mySearchTable .ss-acts .btn { flex: 1 1 0; margin: 0; justify-content: center; }
+  /* İlan detayı: mesaj formunda yazarken sabit iletişim çubuğu çekilir ("Mesajı Gönder" ve sonuç satırı arkasında kalıyordu) */
+  body:has(#msgCard:focus-within) .actbar { display: none; }
+  body.has-actbar:has(#msgCard:focus-within) { --actbar-h: 0px; }
+  /* İletişim çubuğu varken yan karttaki aynı düğmeler, paylaş grubu (fiyatın altındaki "Paylaş" aynı pencereyi açar) ve yazdır gizlenir */
+  body.has-actbar .sc-seller #callBtn, body.has-actbar .sc-seller .sc-dup,
+  body.has-actbar .sc-seller .share-group, body.has-actbar #printBtn { display: none; }
+  /* İlan düzenleme penceresi uzundur: kaydet / vazgeç pencerenin altına yapışır */
+  #editModal .edit-actions { position: sticky; bottom: 0; z-index: 2; background: var(--surface); margin-top: 6px;
+    padding: 10px 0 calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--border); }
+  #editModal .edit-actions .btn { flex: 1 1 0; }
+  #editModal .edit-actions #eSave { flex: 2 1 0; }
+  #editBack { padding-bottom: 0; }   /* yapışkan satır ekranın en altına otursun (altından içerik görünmesin) */
+  #editModal .edit-actions .notice { flex: 1 1 100%; }
+  /* eids.html: sıra numaraları dar ekranda kesilmesin (liste iç payı sıfırlanmıştı) */
+  .art:not(.ag-art) ol, .art:not(.ag-art) ul { padding-left: 24px; }   /* .ag-art kendi payını verir */
+}
+
+/* İşletmeci reklamı (config.promo.ges): düşük ağırlıklı kutu; ilk satır "Reklam · kimin" — yeşil/turuncu/mor kullanılmaz */
+.promo-box { display: grid; gap: 6px; justify-items: start; padding: 12px 14px; border: 1px dashed var(--border-strong); border-radius: 12px;
+  background: var(--surface-2); font-size: .86rem; text-align: left; }
+.promo-by { font-size: .78rem; color: var(--muted); }
+.promo-title { color: var(--text); font-size: .95rem; }
+.promo-text { color: var(--muted); line-height: 1.45; }
+.iv-done .promo-box { margin-top: 16px; }
+/* Vitrin: ücretli dönemde paket fiyatı ve toplam (üstü çizili fiyat YOK) */
+.vt-total { font-size: .95rem; color: var(--text); }
+.vt-total small { color: var(--muted); }
+.vt-opt.vt-off { opacity: .6; cursor: default; }
+.my-pay { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: .86rem; color: var(--text); }
+@media screen and (max-width: 760px) {
+  .sc-promo { order: 8; background: none; border: 0; border-radius: 0; padding: 0; }   /* telefonda mesaj formundan sonra (DOM sırası: #msgCard önce) */
+  .promo-box, .promo-text, .my-pay { font-size: 0.875rem; }
+  .promo-by { font-size: 0.75rem; }
 }
