@@ -143,3 +143,41 @@ Amaç: ilan veren herkesin karşılaştığı EİDS hata mesajlarını ve "nası
 - **Mağaza** adı `shopIdentity()`'den gelir (API ile aynı): adını gizleyen üyenin gerçek adı başlıkta ve şemada sızıyordu. İlanı olmayan mağaza noindex.
 - Başlık 60 karakteri aşınca marka eki düşer (fiyat görünsün). Araç kategorilerinin SSS'inde plaka sorusu vardır, taşınmaz numarası değil.
 - ÖLÇÜM (390 px, yavaş 4G + 4× CPU, 15 ilan; önce → sonra): liste LCP 2,2 → 1,1 sn · kategori 2,1 → 1,0 · ana sayfa 3,1 → 2,1 · mağaza kayması 0,20 → 0,04 · İlan Ver kayması 0,24 → 0 · sayfa başına ~80 KB daha az.
+
+## 24 Ara 2026 — görünürlük denetimi düzeltmeleri (tests/seo-ilan.test.js S1–S10 · tests/seo.test.js)
+Yukarıdaki eski bölümlerle çelişen yerde BU bölüm esastır.
+- **Metin yerleştirme (güvenlik):** üyeden ya da veriden gelen metin `String.replace`'e DEĞİŞTİRME METNİ olarak verilmez (`$'`, `$&`, `` $` ``, `$1` sayfa
+  parçalarını kopyalıyordu). `putIn(html, aranan, metin)` ya da işlevli `replace(re, () => metin)` kullan. Başlık, meta, llms.txt, llms-full.txt, veri akışı ve
+  site haritasına giden ilan başlığı `titleOf(l)` ile TEK SATIRA iner (`oneLine`); llms.txt'te köşeli ayraç yuvarlak ayraca çevrilir.
+- **Adres ⇄ süzgeç (`seo-rota.js`, yalnız sunucu; `/seo-rota.js` 404):** `parseSeoSlug` adresi sözcüklere böler ve BÜTÜN bölünme yollarını dener; kural:
+  `seoSlugOf(f)`'in ürettiği her adres aynı süzgece geri okunur (test 150 binden çok birleşimi dener). Eskiden "bag-bahce" → Bahçe ilçesi, "can-am" → Çan ilçesi
+  sanılıyor, site haritasındaki adres 404 veriyordu. İl yazılmışsa ilçe o ilde olmalıdır (`/antalya-kadikoy` 404). Tür adresi her zaman tablodaki etiketten gelir.
+  Yeni il/ilçe/tür/marka eklenince test çakışmayı kendiliğinden yakalar; çakışırsa `seoSlugOf`'a ayırıcı (il adı) ekle ve eski adrese 301 yaz.
+- **Dizine giren kategori/bölge sayfaları (`seoRoutes()`):** aday biçimler `/il` · `/ilçe` · `/kategori-tür` · `/il-kategori-tür` · `/ilçe-kategori-tür` ·
+  `/ilçe-kategori` · `/kategori-marka` · `/il-kategori-marka`. KURAL: AYNI İLAN KÜMESİNİ veren adaylardan yalnız EN ÖZEL olan dizine açıktır ve site haritasına
+  girer ("en özel" = en çok süzgeç taşıyan; eşitlikte ilçe > tür > marka > kategori > il taşıyan; o da eşitse adres alfabetik sırada önce gelen). Aynı kümeyi
+  veren diğer her adres (aday olsun olmasın) açılır ama `noindex, follow` + canonical/og:url ile o sayfaya işaret eder. Küme değişince seçim kendiliğinden değişir.
+  Sunucunun bastığı iç bağlantılar (ilan içerik yolu, ana sayfa kategori/bölge kartları, "ilgili kategoriler") YALNIZ dizine açık sayfaya gider; eş sayfanın
+  içerik yolu adımı basılmaz. `/satilik`, `/kiralik`, `/il-kategori` gibi aday olmayan biçimler site haritasına girmez, onlara iç bağlantı da verilmez.
+  "İlgili kategoriler" sayfaya göre sıralanır (aynı ilçe > aynı il > aynı tür/marka > aynı kategori; eşitlikte ilanı çok olan); `ilanlar.html`'de ilanı çok olanlar.
+  KALAN İŞ (istemci): `sayfa-anasayfa.js` kartları sabit biçime (`/kategori-tür`, `/ilçe`) bağlar; o adres eş sayfaysa noindex + canonical ile doğru sayfaya gider.
+- **Sayılar tek kaynaktan (`seoStats`):** başlık, giriş cümlesi, açıklama, `#count`, ItemList ve SSS aynı `count`'u yazar. İstatistik GRUP başınadır
+  (satılık/kiralık × taşınmaz/araç); bir grupta fiyatı yazılı en az `config.studio.priceHint.min` (3) ilan yoksa o grup için ortanca ve fiyat sorusu YAZILMAZ.
+  Ortanca gerçek ortancadır (çift sayıda ortadaki iki fiyatın ortalaması). ₺/m² ve ortalama büyüklük yalnız TEK TÜR taşınmaz sayfasında ve en az 3 ölçülü ilanla.
+  Türü/segmenti olmayan sayfanın adı "… İlanlar"dır ("Taşınmaz" denmez: sayfada araç da olabilir).
+- **Kiralık fiyat birimi:** sunucu çıktılarında yalnız kiralık TAŞINMAZDA "/ay" (`priceUnit`); kiralık araçta birim yazılmaz, veri akışında `periyot: null`
+  (ilan formu dönemi sormuyor). İstemci (`app.js priceSuffix`, `home.js`, `ai.js`) ve arama bildirimi e-postası hâlâ "/gün" yazar: formda dönem sorulana kadar oradan da kalkmalı.
+- **Çakışan ilçe adı:** başlık, H1, içerik yolu, SSS, bağlantı etiketi ve mağaza açıklamasında `placeName()` → "Sivas Merkez" (yalın "Merkez" yok).
+- **`ilan.html?id=` durum kodu:** yayındaki ilan 200; bilinmeyen ya da hiç yayınlanmamış ilan 404; bir kez yayınlanıp (`eidsVerifiedAt`) kalkan ilan 410.
+  Gövde aynı kabuktur (sahip/yönetici önizlemesi istemcide jetonla çizilir) ve `noindex` kalır. Kimliksiz `ilan.html` 200.
+- **Şema:** konut → `Apartment` / `House`; arsa, iş yeri, diğer taşınmaz → `Place` (kat alanı yerine `additionalProperty` "Alan"); `numberOfRooms` yalnız sayıysa,
+  "3+1" `additionalProperty` "Oda sayısı"; araç → `Car` / `Motorcycle` / `Vehicle`, boş marka/model/yıl/km yazılmaz, konum `offers.availableAtOrFrom`,
+  `itemCondition` yalnız hasarlı araçta; kiralıkta `offers.businessFunction` LeaseOut. Mağaza: emlak ofisi `RealEstateAgent`, galeri `AutoDealer` (başlıkta "Galeri"),
+  diğer `Person`. Site şemasında `priceRange` yok, `sameAs` yalnız doluysa. ItemList adları sayfanın adıdır. `aggregateRating`/`review` yok.
+- **Sunum anında eklenen head etiketleri (`sendHtml`; repodaki HTML'e YAZILMAZ, test denetler):** `twitter:image` (= og:image), `og:image:width/height`
+  (yalnız `assets/img/og.png`, 1200 × 630), eksikse `og:type`, `<link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">`. İlan sayfasında `og:type=product`.
+  Kökteki `/apple-touch-icon*.png` istekleri aynı 180 × 180 dosyayı alır (site simgesi `--navy` zeminde; simge değişirse dosyayı yeniden üret).
+- **Benzer ilanlar (sunucu gövdesi):** aynı tür + aynı il (aynı ilçe başta) → aynı tür → aynı il → aynı segmentin kalanı; eşitlikte yeni ilan, sonra ilan no.
+  Aynı segmentten ilan yoksa başlık "Son eklenen ilanlar" olur.
+- **`rehber.html` SSS şeması** artık build ile görünen sorulardan üretilir (`<!--FAQLD:START/END-->`, `faqLd`); şemayı elle yazma. Çerez cümlesi sunucudaki
+  `eids_state` süresiyle (10 dk) testte eşlenir. Alt bilgi cümlesi: "İlan bilgileri ilan sahibinin beyanıdır; yapay zekâ yalnızca ilan metnini ve fotoğrafları hazırlamaya yardım eder."
