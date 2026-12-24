@@ -137,6 +137,24 @@ function tapuConflict(l) {
 // Kaynak l.vitrin = { home: bitişISO, top: bitişISO }. Türetilen bayraklar (vitrinHome, vitrinTop, featured) YALNIZ buradan
 // yazılır; istemci gönderemez. Süre dolunca saatlik iş bayrakları indirir. Paket ve süre listesi config.vitrin.
 const VITRIN = CONF.vitrin || { packages: [], weeks: [] };
+// Yalnız test: fiyat tablosu ortam değişkeninden (CANLIDA TANIMLAMA; canlı fiyat config.vitrin.prices'tadır)
+if (process.env.EMLAK_TEST_VITRIN_PRICES) { try { VITRIN.prices = JSON.parse(process.env.EMLAK_TEST_VITRIN_PRICES); } catch (e) { console.warn("EMLAK_TEST_VITRIN_PRICES okunamadı."); } }
+// ÜCRETLİ VİTRİN (config.vitrin.prices; ₺, KDV dahil). Seçilen paketlerden BİRİNİN bile fiyatı yoksa (null) tanıtım dönemi geçerlidir: tutar null, ödeme istenmez.
+// Fiyat sunucuda hesaplanır; istemciden gelen tutar okunmaz. Ödeme sitede ALINMAZ: üye işletmecinin ödeme sayfasına (config.vitrin.payUrl) gider,
+// yönetici ödemeyi görünce Vitrin'i panelden başlatır (yayın kuralına dokunmaz; Vitrin yalnız yayındaki ilanda site içi yerleşimdir).
+function vitrinAmount(pick) {
+  const P = VITRIN.prices || {};
+  let sum = 0;
+  for (const id of pick.pkgs) { const v = P[id] && P[id][pick.weeks]; if (!(Number.isFinite(v) && v > 0)) return null; sum += v; }
+  return sum;
+}
+// Ücretli dönem açık mı: tabloda en az bir fiyat yazılıysa.
+const vitrinPaidMode = () => Object.values(VITRIN.prices || {}).some((w) => w && Object.values(w).some((v) => Number.isFinite(v) && v > 0));
+function vitrinPayUrl(l, amount) {
+  const base = String(VITRIN.payUrl || "");
+  if (!amount || !/^https:\/\//.test(base)) return "";
+  return base + "?t=" + amount + "&a=" + encodeURIComponent("İlan AI Vitrin " + l.id) + "&s=" + encodeURIComponent(l.id) + "&tek=1";
+}
 const VITRIN_IDS = (VITRIN.packages || []).map((x) => x.id);
 function syncVitrin(l) {
   const v = l.vitrin || {};
@@ -1795,9 +1813,12 @@ async function handleApi(req, res, urlPath) {
       if (!pick) return sendJson(res, 400, { error: "Paket ve süre seçin." });
       if (l.status !== "active") return sendJson(res, 400, { error: "Vitrin yalnız yayındaki ilan için talep edilebilir." });
       if (!rateLimit(req, "vitrin", 10, 60 * 60 * 1000)) return sendJson(res, 429, { error: "Çok fazla deneme. Biraz sonra tekrar deneyin." });
-      l.vitrinReq = { pkgs: pick.pkgs, weeks: pick.weeks, at: new Date().toISOString() };
+      const amount = vitrinAmount(pick);
+      // Ücretli dönemde fiyatı yazılmamış paket/süre bileşimi satışta değildir (yarım fiyatla ya da bedelsiz talep açılmaz)
+      if (!amount && vitrinPaidMode()) return sendJson(res, 400, { error: "Seçtiğiniz paket bu süre için sunulmuyor. Başka bir süre seçin." });
+      l.vitrinReq = Object.assign({ pkgs: pick.pkgs, weeks: pick.weeks, at: new Date().toISOString() }, amount ? { amount } : {});
       saveListings(LISTINGS);
-      return sendJson(res, 200, { ok: true });
+      return sendJson(res, 200, { ok: true, pay: amount ? { amount, url: vitrinPayUrl(l, amount) } : null });
     }
     if (b.action === "eids-submit") {                // "yeniden dene" ve "ilanı yenile": her ikisi de YENİ EİDS sorgusudur
       if (!PUBLISH_ENABLED) return sendJson(res, 403, { error: PUBLISH_LOCK_MSG, locked: true });

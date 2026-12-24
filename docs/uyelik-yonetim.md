@@ -199,6 +199,15 @@ sayfalarında varsayılan sıralamada üstte, `ai.js rank`). Süreler `config.vi
 - VERİ: kaynak `l.vitrin = {home: bitişISO, top: bitişISO}`. Türetilen `vitrinHome`, `vitrinTop`, `featured` (= herhangi biri) YALNIZ
   `syncVitrin()` ile yazılır (başlatma, açılış, saatlik iş: süre dolunca iner). İstemci bu alanları GÖNDEREMEZ (ilan oluşturma siler,
   düzenlemeler eski değeri korur; test denetler). `pub()` `vitrin` ve `vitrinReq`'i herkese vermez; yalnız bayraklar gider.
+- ÜCRETLİ DÖNEM ALTYAPISI (24 Ara 2026, işletme kararı: küçük de olsa gelir yolu hazır olsun): `config.vitrin.prices` (paket → hafta → ₺, KDV dahil; hepsi `null` =
+  tanıtım dönemi, bugünkü durum, hiçbir yerde fiyat görünmez). İşletme fiyat yazınca: `vitrin-request` tutarı SUNUCUDA hesaplar (`vitrinAmount`; istemcinin tutarı okunmaz),
+  talebe `amount` yazar ve `pay: {amount, url}` döner; `url` = `config.vitrin.payUrl` (işletmecinin gespaenerji.com kart ödeme sayfası) `?t=<tutar>&a=İlan AI Vitrin <ilan no>&s=<ilan no>&tek=1`.
+  ÖDEME BU SİTEDE ALINMAZ ve Vitrin ödemeyle KENDİLİĞİNDEN başlamaz: yönetici ödemeyi (gespaenerji ödeme e-postası / paneli, referans = ilan no) görünce mevcut "Vitrin" düğmesiyle başlatır.
+  Ücretli dönemde fiyatı yazılmamış paket/süre bileşimi 400 ile reddedilir. FİYAT YAZMADAN ÖNCE işletmenin yapacakları: fiyat kararı, hizmet satışı için ön bilgilendirme / mesafeli
+  sözleşme metni (hukukçu), fatura düzeni; bunlar hazır olmadan `prices` doldurulmaz. Test: `tests/guvenlik.test.js` "VİTRİN" (`EMLAK_TEST_VITRIN_PRICES` yalnız test).
+- İŞLETMECİNİN KENDİ REKLAMI (`config.promo.ges`): satılık + Antalya emlak ilanının sayfasında ve aynı koşuldaki ilanın "Gönderildi" ekranında Gespa Enerji güneş enerjisi kutusu
+  ("Reklam" etiketi ve "bu sitenin işletmecisi" ibaresiyle; bağlantı `rel="sponsored noopener"`, yeni sekme, `utm_source=ilanai`). Yalnız istemcide çizilir (botlara basılmaz), dış kaynak yüklemez.
+  Kutuya kaynağı olmayan rakam / tasarruf sözü YAZILMAZ; kapatmak `enabled:false`.
 - ETİKET: vitrindeki ilan kartta ve detayda "Vitrin" etiketi taşır (ücretli yerleşimin açıkça belirtilmesi; kaldırma).
   AI puanı (`home.js aiScore`) vitrinden ETKİLENMEZ. Eski yönetici "Öne Çıkar" düğmesi ve ilan-ver'deki "öne çıkar" kutusu kalktı.
 ## İLAN DENETİMİ (19 Ara 2026) — `ai-denetim.js` + `config.moderation.check` + yönetim paneli

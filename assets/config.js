@@ -214,6 +214,32 @@ EMLAK.config = {
       { id: "top", title: "Üst Sıra", desc: "İlanınız ilan listesinde, kategori ve bölge sayfalarında varsayılan sıralamada üstte gösterilir." },
     ],
     note: "Talebiniz site yönetimine iletilir; başlatıldığında size bildirim gelir. Vitrindeki ilanlar “Vitrin” etiketiyle gösterilir.",
+    // ÜCRETLİ DÖNEM (işletme fiyatı yazınca açılır): paket → hafta → ₺ (KDV dahil). null = tanıtım dönemi, ücretsiz; fiyat HİÇBİR yerde gösterilmez.
+    // Fiyat yazmadan önce: hizmet satışı için ön bilgilendirme / mesafeli sözleşme metni ve fatura düzeni hazır olmalı (docs/uyelik-yonetim.md "VİTRİN").
+    // Hiç uygulanmamış bir fiyatı üstü çizili gösterme (yanıltıcı indirim).
+    prices: { home: { 1: null, 2: null, 4: null }, top: { 1: null, 2: null, 4: null } },
+    // Ödeme bu sitede ALINMAZ: üye, işletmecinin (Gespa Enerji) kartla ödeme sayfasına tutar ve ilan numarasıyla gönderilir.
+    payUrl: "https://www.gespaenerji.com/odeme.html",
+    payNote: "Ödeme, sitenin işletmecisi Gespa Enerji’nin güvenli ödeme sayfasında kartla yapılır. Ödemeniz görülünce Vitrin başlatılır ve size bildirim gelir.",
+  },
+
+  // ── İŞLETMECİNİN KENDİ REKLAMI (yalnız istemcide çizilir; arama motoruna basılmaz) ─────────────────
+  // İlan AI'yı işleten Gespa Enerji'nin güneş enerjisi hizmeti. Kutunun üstünde "Reklam" ve kimin reklamı olduğu AÇIKÇA yazar.
+  // Yalnız hizmet verilen ilde (cities) ve uygun ilanlarda görünür; kapatmak için enabled:false. Metinde kaynağı olmayan rakam / tasarruf sözü YAZILMAZ.
+  promo: {
+    ges: {
+      enabled: true,
+      tag: "Reklam",
+      by: "Gespa Enerji · bu sitenin işletmecisi",
+      title: "Bu mülk için güneş enerjisi",
+      text: "Gespa Enerji, Antalya’da anahtar teslim güneş enerjisi sistemi kurar. Çatınıza ya da arazinize uygun sistemi öğrenmek için ücretsiz keşif isteyebilirsiniz.",
+      cta: "Ücretsiz keşif iste",
+      url: "https://www.gespaenerji.com/?utm_source=ilanai&utm_medium=ilan",
+      segments: ["emlak"], categories: ["satilik"], cities: ["Antalya"],
+      // "İlan gönderildi" ekranında ilan sahibine gösterilen sürüm
+      ownerTitle: "Mülkünüz için güneş enerjisi",
+      ownerUrl: "https://www.gespaenerji.com/?utm_source=ilanai&utm_medium=ilan-veren",
+    },
   },
 
   // ── Piyasa verisi: il → ilçe → ortalama satılık ₺/m² (konut) ─────────────

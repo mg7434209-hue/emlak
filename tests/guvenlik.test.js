@@ -267,6 +267,26 @@ const daire = (over) => Object.assign({
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  await t("VİTRİN: fiyat yokken talep ücretsizdir (tutar ve ödeme adresi dönmez); fiyat yazılınca tutar SUNUCUDA hesaplanır, istemcinin gönderdiği tutar okunmaz", async () => {
+    const M = await mkOn(A, "vitrinuye"); await kimlik(A, M.h);
+    const id = await yayinda(A, M);
+    const free = await A.post("api/my/action", { id, action: "vitrin-request", value: { pkgs: ["home"], weeks: 1, amount: 1 } }, M.h);
+    assert.strictEqual(free.s, 200, free.text); assert.strictEqual(free.j.pay, null, "tanıtım döneminde ödeme istendi");
+    assert.ok(!/gespaenerji|odeme/.test(free.text));
+    const P = await boot({ EMLAK_TEST_VITRIN_PRICES: JSON.stringify({ home: { 1: 250, 2: 400, 4: 700 }, top: { 1: 150, 2: null, 4: 400 } }) }).ready();
+    const pm = await mkOn(P, "vitrinp"); await kimlik(P, pm.h); const pid = await yayinda(P, pm);
+    const paid = await P.post("api/my/action", { id: pid, action: "vitrin-request", value: { pkgs: ["home", "top"], weeks: 4, amount: 5 } }, pm.h);
+    assert.strictEqual(paid.s, 200, paid.text); assert.strictEqual(paid.j.pay.amount, 1100);
+    assert.ok(paid.j.pay.url.indexOf("https://www.gespaenerji.com/odeme.html?t=1100&") === 0 && paid.j.pay.url.indexOf("s=" + pid) > 0 && /tek=1$/.test(paid.j.pay.url), paid.j.pay.url);
+    // ücretli dönemde fiyatı yazılmamış bileşim satışta değildir (yarım fiyatla ya da bedelsiz talep açılmaz)
+    const half = await P.post("api/my/action", { id: pid, action: "vitrin-request", value: { pkgs: ["home", "top"], weeks: 2 } }, pm.h);
+    assert.strictEqual(half.s, 400, half.text);
+    // talep ödemeyle kendiliğinden başlamaz: vitrin yalnız yönetici başlatınca açılır; herkese açık çıktıda talep / tutar yok
+    const pubText = (await P.call("api/listings")).text;
+    assert.ok(!/vitrinReq|"amount"/.test(pubText) && /"vitrinHome":false/.test(pubText), "talep herkese açık çıktıda ya da vitrin kendiliğinden başladı");
+    await P.stop();
+  });
+
   await A.stop();
 
   // ── 2. istemci adresi ──
