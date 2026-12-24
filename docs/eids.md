@@ -37,12 +37,12 @@ Sözleşme ve alan adları: `docs/eids-sozlesme.md`. `EIDS_MODE` varsayılan **m
   Hesap türü `accountKind` gercek|tuzel + `vergiNo` (API'de yalnız `vknMasked`); bunlar değişirse kimlik düşer. Doğrulama gelince üyenin bekleyen ilanları kendiliğinden sorgulanır.
 - TAŞINMAZ (V2.3) + ARAÇ (V2.2, `eids/arac.js`; ERR-100 alan/firma, ERR-200 → yeniden kimlik, ERR-300 → red, ERR-400 VKN): ilan kaydedilince `requestPublish()` arka planda
   sorgu açar (kullanıcı beklemez). Olumlu yanıtta `applyEidsData()` konumu (il, ilçe, mahalle, ada, parsel) ya da aracı (marka, ticari ad, model yılı) ilana yazar ve
-  `eidsLock`'a alır; `keepLocked()` üye/yönetici düzenlemesinde bu alanları korur. `publish_until = min(config.eids.defaultListingDays (30), EİDS ilanSuresi)`.
+  `eidsLock`'a alır; `keepLocked()` üye/yönetici düzenlemesinde bu alanları korur. `publish_until = min(config.eids.defaultListingDays (90), EİDS ilanSuresi)`; saat dilimi yazılmamış `ilanSuresi` tarihi Türkiye saati sayılır.
   Araçta plaka `details.plaka` (herkese maskeli: `pub()`); araç sorgusu bireysel dahil HERKESE uygulanır (gerçek kişide vergiNo null).
   401/403/404 → yöneticiye alarm + kullanıcıya yalnız GENEL mesaj. Düzenleme durumu değiştirmez; taşınmaz no / plaka değişirse ilan yayından çekilir ve YENİ sorgu açılır.
   `POST /api/my/action {action:"eids-submit"}` = yeniden dene / ilanı yenile (her zaman yeni sorgu).
 - İLAN DURUMLARI (`eidsCheck.state`): EIDS_BEKLIYOR · ONAYLI · REDDEDILDI · KULLANICI_KODU_GEREKLI · HATALI_ALAN · SURESI_DOLDU · YETKI_DUSTU · DOGRULAMA_GEREKLI
-  (`status` yine active|pending|rejected). `expirePublished()` saatlik: süresi dolan ilan `rejected` + SURESI_DOLDU (silinmez). Yönetici: `GET /api/admin/eids/find?q=`
+  (`status` yine active|pending|rejected). `expirePublished()` saatlik: süresi dolan ilan `rejected` + SURESI_DOLDU (silinmez); yenileme sorgusu sürerken ilan en çok `config.eids.renewGraceHours` (24) saat daha yayında kalır. Yönetici: `GET /api/admin/eids/find?q=`
   (ilan no / taşınmaz no / plaka) + `POST …/revoke` = "Yetki düştü" (Bakanlık iptal e-postaları).
 - ÜYEYE GÖSTERİM: yukarıdaki durumlar üyeye ham hâliyle yazılmaz; `config.eids.states` dört aileye çevirir (tamam: YAYINDA · sizde:
   KULLANICI_KODU_GEREKLI, DOGRULAMA_GEREKLI, HATALI_ALAN, SURESI_DOLDU, sorgusu açılmamış ilan · sırada: EIDS_BEKLIYOR, şikayet incelemesi, yayın
@@ -73,3 +73,14 @@ Sözleşme ve alan adları: `docs/eids-sozlesme.md`. `EIDS_MODE` varsayılan **m
   kullanıcı kodu, taşınmaz no / plaka, ilan no). Yönetici uçları ayrıca: `POST /api/admin/eids/retry|submit|test` (`test` ve `kullaniciKodu` ezmesi yalnız mock).
 - Eski elle belge akışının kalıntıları (okunur, yeni ilanda kullanılmaz): `listing.eids` = {confirmed, expires, doc, verified}, `DATA_DIR/eids-docs/`,
   `GET /api/listing/eids-doc` (yalnız sahip/yönetici), `expireEids()`. `pub()` herkese yalnız {verified, expires} verir.
+
+## 24 Ara 2026 — kapı sıkılaştırmaları (tests/guvenlik.test.js)
+- `publishIfEligible` ayrıca `l.adminRemoved` (yönetim kaldırdı) ve askıdaki sahip için false döner; `requestPublish` yönetimin kaldırdığı ilan için sorgu AÇMAZ.
+  Sahibin düzenlemesi (numara değişse bile) böyle bir ilanı geri getiremez.
+- YÖNETİCİ DÜZENLEMESİ de kapıdan geçer: yönetici taşınmaz no / plakayı değiştirirse ilan yayından çekilir, eski onay silinir, yeni sorgu açılır.
+- YEDEKTEN YÜKLEME: yedekteki `ONAYLI` kaydı yalnız sunucuda AYNI ilan için AYNI sorgu sonucu (`checkedAt`, numara, `publishUntil`) duruyorsa geçerlidir;
+  aksi hâlde ilan `DOGRULAMA_GEREKLI` olur ve sahibi yeni sorgu açar (yanıtta `requery` sayısı). Vitrin, `adminRemoved`, `eidsVerifiedAt` yedekle geri gelir.
+- Sorgu beklerken üyenin kimliği düşerse (telefon / hesap türü değişti) ilan `KULLANICI_KODU_GEREKLI` olur (eskiden yanlışlıkla HATALI_ALAN); kimlik doğrulanınca
+  `KULLANICI_KODU_GEREKLI` ve `DOGRULAMA_GEREKLI` ilanlar kendiliğinden sorgulanır. İş kaydı kaybolmuş `EIDS_BEKLIYOR` ilan açılışta ve "yeniden sorgula"da yeniden kuyruğa girer.
+- Üye başına günlük taşınmaz no / plaka değişikliği sınırı `config.limits.eidsKeyChangesPerDay` (her değişiklik Bakanlığa yeni sorgudur). İlan / üye silinince iş kaydı (`eids-jobs.json`, vergi no) da silinir.
+- Araç ilanında plaka sunucuda da zorunludur (`checkListing`, yönetici hariç).

@@ -33,12 +33,12 @@ Sahibinden mantığı: **ilan vermek üyelik ister** (yönetici oturumu hariç).
 - ROL: üyenin `role` alanı `user` | `admin`. `admin` rolü panele şifresiz girer
   (`isAdminReq` = admin jetonu VEYA rolü admin oturum) ve nav'da "Yönetim" bağlantısı görür.
   Yönetici dahil KİMSE ilanı elle yayına alamaz (bkz. docs/eids.md). İlk yönetici: `ADMIN_EMAIL`
-  ortam değişkenindeki e-posta kayıt/girişte otomatik admin olur ya da şifreyle
+  ortam değişkenindeki e-posta, kutunun sahibi olduğunu KANITLAYINCA (şifre sıfırlama bağlantısıyla yeni şifre belirleyince, `user.emailProven`) admin olur; yeni kayıt ASLA kendiliğinden yönetici olmaz (e-posta kayıtta doğrulanmadığı için o adresle ilk kaydolan kişi yönetici oluyordu). Ayrıca şifreyle
   giren yönetici "Üyeler" sekmesinden "Yönetici yap" der.
 - Yönetici kendi hesabını askıya alamaz/silemez/yetkisini düşüremez (sunucu engeli).
 - Yönetici üyeleri panelin "Üyeler" sekmesinden yönetir: yönetici yap/yetkiyi al,
   askıya al/kaldır, şifre ata, sil (üyenin ilanları ve fotoğrafları da silinir).
-- Hız sınırı: kayıt 5/saat, üye girişi 10/15 dk.
+- Hız sınırı: kayıt 5/saat (adres başına) + site geneli `limits.registerPerHourSite`; üye girişi 10/15 dk (adres başına) + HESAP başına `limits.loginFailsPerAccount` hatalı deneme / 15 dk. Hesabım'da yanlış "mevcut şifre" 400 döner (401 değil: istemci 401'de oturumu siler).
 - Statik yayında (Pages) üyelik YOKTUR; `giris.html` uyarı gösterir, ilan verme
   eskisi gibi cihaz-yerel (localStorage) çalışır.
 - HESABIM › İLANLARIM (18 Ara 2026): tablo yok; her ilan `#myList` içinde bir satır (`article.my-row[data-state]`): küçük görsel, başlık, aile çipi +
@@ -108,9 +108,9 @@ Sahibinden mantığı: **ilan vermek üyelik ister** (yönetici oturumu hariç).
   `unread` → menüde `.nav-badge`. Kendi ilanına mesaj 400.
 - ŞİKAYET: ilan detayında "🚩 Bu ilanı şikayet et" (`POST /api/report`,
   nedenler `config.moderation.reportReasons`, IP başına 5/saat). Ham IP
-  SAKLANMAZ — HMAC özeti (`who`), panele de gitmez. Farklı kişilerden
-  `reportThreshold` (3) açık şikayet → ilan kendiliğinden `pending` +
-  `reported`. Panel "🚩 Şikayetler": Asılsız (kapatır; başka açık şikayet
+  SAKLANMAZ — HMAC özeti (`who`), panele de gitmez. İlanı kendiliğinden `pending` + `reported` yapan YALNIZ telefonu doğrulanmış, askıda olmayan
+  `reportThreshold` (3) FARKLI ÜYENİN açık şikayetidir (`qualifiedReporters`); üye olmayanın şikayeti yöneticiye gider ama ilanı gizlemez
+  (eskiden üç sahte adresle herhangi bir ilan yayından düşürülebiliyordu). Sahibi kendi ilanını şikayet edemez. Panel "🚩 Şikayetler": Asılsız (kapatır; başka açık şikayet
   yoksa ilan geri yayına) · Yayından Kaldır (rejected + tüm şikayetler kapanır).
   Depo `DATA_DIR/reports.json`.
 - EMLAKÇI YETKİ BELGESİ: Taşınmaz Ticareti Hakkında Yönetmelik gereği emlak
@@ -245,3 +245,22 @@ Ne yapmaz: çerez, analitik kimliği, dış betik/yazı tipi, IP/UA saklama, ki�
 - **GÜNLÜK ÖZET** (`buyume.js summary()`): açılıştan ~1 dk sonra ve saatlik stdout'a TEK satır `GUNLUK-OZET {json}`. YALNIZ SAYILAR: üye toplam / son 24 sa (türe göre), ilan durumlara göre + son 24 saatte yayına giren (`eidsVerifiedAt`),
   bekleyen Vitrin talebi, açık şikayet, son 24 sa mesaj sayısı, bugün/dün açılış ve kayıt kaynaklara göre, fotoğraf MB. Ad, e-posta, telefon, başlık, ilan no, jeton YOK (test). Dışarıdan bir okuyucu satırı sunucu günlüğünden alır.
   Yeni alan eklerken kişisel veri/kimlik EKLEME; testin sızıntı listesine bak.
+
+## GÜVENLİK VE VERİ GÜVENLİĞİ (24 Ara 2026 denetimi) — `depo.js` + server.js · test `tests/guvenlik.test.js` (npm test)
+- VERİ DOSYALARI (`depo.js`; ilanlar, üyeler, mesajlar, şikayetler, aramalar, bildirimler, ihaleler): yazım = geçici dosya + fsync + eski sürüm `<dosya>.bak` + yeniden adlandırma.
+  Okuma: dosya HİÇ yoksa ilk kurulum; okunamıyorsa bozuk dosya `backups/<ad>.bozuk-<zaman>` olarak saklanır ve `.bak` yüklenir (günlükte `VERİ UYARISI`); `.bak` da okunamıyorsa
+  sunucu AÇILMAZ ve hiçbir dosyanın üstüne yazılmaz (`VERİ DOSYASI OKUNAMADI`). Eskiden her okuma hatası "ilk kurulum" sayılıp dosyanın üstüne boş/tohum veri yazılıyor, ardından
+  fotoğraf süpürücüsü "sahipsiz" fotoğrafları siliyordu. Kurtarma ya da ilk kurulum açılışında süpürücü SİLMEZ. Yeni veri dosyası eklersen `DEPO.read/write` kullan.
+- ZAMANLAYICILAR: saatlik işler (`hourly()`), toplu görüntülenme yazımı, ihale turu ve ziyaretçi sayacı hata verirse süreç DÜŞMEZ (günlüğe yazılır). Yeni iş eklersen `hourly()` ile ekle.
+- İSTEMCİ ADRESİ (`clientIp`): X-Forwarded-For'un SOL ucu istemcinin yazdığı değerdir, KULLANILMAZ. Railway'de önce `X-Real-IP`, yoksa XFF'nin sağdan `TRUST_PROXY_HOPS` (varsayılan 1)
+  değeri; Railway dışında başlığa yalnız bağlantı aynı makineden (127.0.0.1) geliyorsa bakılır. Açılıştan sonraki 30. ve 200. istekte günlüğe `İstemci adresi kaynağı: …` yazılır
+  (kaynak başına sayı + farklı adres sayısı): dağıtımdan sonra bu satıra bak; "farklı adres" 1'de kalıyorsa başlık yanlış okunuyordur. Adres gereken her yerde `clientIp(req)` kullan.
+- MESAJ: hiçbir yazışma silinmez. Üye olmayan için ilan başına (`guestMessagesPerListingHour`) ve site geneli (`guestMessagesPerHourSite`) saatlik tavan; depo `maxMessages`'a ulaşınca yeni
+  mesaj 503 ile reddedilir (eskiden 2000. mesajdan sonra en eski konuşmalar atılıyordu). Üye olmayanın telefonu doğrulanır (geçersizse 400).
+  ALICI GİZLİLİĞİ: satıcıya giden kopyada üye alıcının `privacy` tercihi uygulanır (hideName → takma ad, hidePhone → telefon yok, showEmail değilse e-posta yok); yönetici tam bilgiyi görür.
+- HERKESE / ÜYEYE GİTMEYEN ALANLAR: `dupOf` (aynı taşınmaz numaralı başka ilan; üyeye giderse numara doğrulama aracına dönüşür), `adminRemoved`, `bannedHold`, `reported` (`pub()` ve `withoutMod()`).
+- ASKIYA ALMA: askıya alınan üyenin yayındaki ilanları `pending` + `bannedHold` olur (silinmez); askı kalkınca EİDS onayı geçerliyse `publishIfEligible` ile geri döner.
+- SAYI SINIRLARI (`config.limits.ranges`, `checkListing`): fiyat, m², bina yaşı, km, aidat, model yılı oluşturmada ve düzenlemede (üye + yönetici) denetlenir; başlık/mahalle/marka/modeldeki
+  satır sonları tek boşluğa iner. Üye düzenlemesi saatlik `editsPerHour` ile sınırlıdır. Tavan değerleri tahmindir, `config.limits`'ten değişir.
+- ZİYARETÇİ SAYACI (`visitor-server.js`): uydurma 1000 tabanı kaldırıldı (tek seferlik düzeltme `base0`); "Bugün" Türkiye gününe göre sıfırlanır.
+- İHALE: ilanı yayından çıkan ihale teklif almaz (409, `listingLive:false`); kiralık ilan ihaleye çıkarılamaz.

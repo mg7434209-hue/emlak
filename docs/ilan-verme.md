@@ -154,7 +154,7 @@ sırasız bırakır (en çok `config.studio.maxInputPhotos`):
   yayın yapar; özellik dalları birleştirilmeden canlıya çıkmaz (canlı site bu yüzden eski tasarımı gösteriyordu).
 - TAŞINMAZ NUMARASI ZORUNLU (sahibinden kuralı): emlak ilanında `details.tasinmazNo` olmadan ilan
   kabul edilmez (yönetici hariç). Tek kural `config.fieldDefs.tasinmazNo.required` + `digits [5,12]`;
-  istemci `validate()`, sunucu `needsTapuNo()`, studio sohbeti (`tapuno` sorusu) ve `readiness` aynı
+  istemci `validate()`, sunucu `needsTapuNo()` ve stüdyonun `readiness` denetimi aynı
   alanı okur. Yalnız RAKAM saklanır (`D.cleanTapuNo`); noktalı yazım kabul edilir. HERKESE AÇIK
   yanıtlarda (`/api/listings`, `/api/seller`, ilan künyesi, SSR) TAM GÖSTERİLMEZ — `pub()` /
   `D.maskTapuNo` yalnız son 3 hane ("•••••719"); tam hâli sahibine (`/api/my/*`) ve yöneticiye döner.

@@ -226,6 +226,9 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
   `config.marketData.enabled=false`: kaynaksız piyasa verisi (değerleme, fiyat etiketi, trend, kredi, bölge fiyatları) GÖSTERİLMEZ; gerçek kaynak
   gelmeden açma.
 - Hiçbir kullanıcı verisi silinmez: ilan "yayından kaldırma" = `rejected`; toplu değişiklik betikleri önce dry-run ve yedek.
+  Veri dosyaları YALNIZ `depo.js` (`DEPO.read/write`) ile okunur/yazılır: okunamayan dosyanın üstüne yazılmaz, `.bak` yüklenir, o da yoksa sunucu açılmaz.
+- İstemci adresi YALNIZ `clientIp(req)` ile alınır (X-Forwarded-For'un sol ucu güvenilmez). Yönetici dahil hiçbir düzenleme / yedekten yükleme EİDS kapısını aşamaz;
+  yönetimin kaldırdığı (`adminRemoved`) ilan sahibinin düzenlemesiyle geri gelmez. Ayrıntı: docs/uyelik-yonetim.md "GÜVENLİK VE VERİ GÜVENLİĞİ".
 - Marka **İlan AI** (eski EmlakAI); localStorage `emlakai.*` anahtarları ve global `EMLAK` bilerek DEĞİŞMEDİ.
 - Alan adı: `config.seo.siteUrl` = `https://www.ilanai.info` (canonical/OG/sitemap buradan; değişirse `npm run build`).
   `HOST_OK` ve `ilanai.info → www` 301 hazır.
@@ -235,7 +238,7 @@ Yenişehir · Ereğli iki ilde geçer. Bu yüzden:
 - Buluttaki Claude Code dış sitelere erişemez (egress kısıtı); dış veri gerekiyorsa dosya olarak repoya ekle. Canlı EİDS/SMS'e testte istek ATILMAZ.
 
 ## Çalıştırma & test (commit öncesi)
-- `npm test` = `tests/smoke.js` (sunucuyu geçici veriyle açar) + `tests/eids.test.js` + `tests/identity.test.js` + `tests/arac.test.js` + `tests/seo-ilan.test.js` (yayında ilanla: bağlantılar, marka sayfaları, görseller). Birleştirmeden önce yeşil.
+- `npm test` = `tests/smoke.js` (sunucuyu geçici veriyle açar) + `tests/guvenlik.test.js` (güvenlik ve veri güvenliği) + `tests/eids.test.js` + `tests/identity.test.js` + `tests/arac.test.js` + `tests/seo-ilan.test.js` (yayında ilanla: bağlantılar, marka sayfaları, görseller). Birleştirmeden önce yeşil.
 - `npm run build` → SEO çıktıları + künye/canonical eşitleme (varlık damgası YAZMAZ, kalanı siler); `npm start` → build + sunucu (http://localhost:3000).
 - `npm test` ayrıca `tests/ihale.test.js`, `tests/seo.test.js`, `tests/kontrast.test.js` (palet rol çiftleri, tarayıcısız), `tests/mail.test.js`
   (e-posta; sahte SMTP 127.0.0.1). Arayüz: `npm run test:ui` (`tests/ui.test.js` + `tests/ui-mail.test.js`, Playwright; yoksa atlanır) — sayfalar açık/koyu ×
