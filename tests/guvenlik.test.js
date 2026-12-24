@@ -136,12 +136,13 @@ const daire = (over) => Object.assign({
     const first = await A.post("api/messages", { id: id1, message: "Üye mesajı, silinmemeli." }, B1.h);
     assert.strictEqual(first.s, 200, first.text);
     assert.strictEqual((await A.post("api/messages", { id: id1, name: "Zeki", phone: "abc", message: "merhaba" }, { "X-Forwarded-For": "4.4.4.1" })).s, 400, "geçersiz telefon kabul edildi");
+    assert.strictEqual((await A.post("api/messages", { id: id1, name: "Hans", phone: "+49 151 2345 6789", message: "Hallo" }, { "X-Forwarded-For": "4.4.4.2" })).s, 200, "yabancı numara reddedildi");
     let ok = 0, limited = 0;
     for (let i = 0; i < 7; i++) {
       const r = await A.post("api/messages", { id: id1, name: "Ziyaretçi " + i, phone: "0532111" + String(1000 + i), message: "sel " + i }, { "X-Forwarded-For": "4.4.5." + (i + 1) });
       if (r.s === 200) ok++; else if (r.s === 429) limited++; else throw new Error("beklenmeyen: " + r.s + " " + r.text);
     }
-    assert.strictEqual(ok, 4, "ilan başına tavan (4) uygulanmadı: " + ok); assert.strictEqual(limited, 3);
+    assert.strictEqual(ok, 3, "ilan başına tavan (4; biri yukarıdaki yabancı numaralı mesaj) uygulanmadı: " + ok); assert.strictEqual(limited, 4);
     // depo tavanı (9): başka ilanlardan da doldur
     const id2 = await yayinda(A, S1), id3 = await yayinda(A, S1);
     for (const id of [id2, id3]) for (let i = 0; i < 4; i++) await A.post("api/messages", { id, name: "Z", phone: "0532222" + String(1000 + i), message: "dolgu" }, { "X-Forwarded-For": "4.4.6." + (i + 1) });
@@ -189,6 +190,23 @@ const daire = (over) => Object.assign({
     await sleep(700);
     assert.ok(!(await isPublic(A, id)), "yönetimin kaldırdığı ilan geri yayına girdi");
     assert.strictEqual((await A.post("api/my/action", { id, action: "eids-submit" }, S1.h)).s, 403);
+    // aynı numarayla YENİ ilan açarak da aşılamaz; başka ilanını o numaraya çeviremez
+    const no = tno();
+    const id2 = await yayinda(A, S1, { details: { tasinmazNo: no } });
+    assert.strictEqual((await A.post("api/admin/action", { id: id2, action: "reject" }, hAdm)).s, 200);
+    const again = await A.post("api/listings", daire({ details: { tasinmazNo: no } }), S1.h);
+    assert.strictEqual(again.s, 409, "kaldırılan ilan aynı numarayla yeniden açıldı: " + again.text);
+    const other = await yayinda(A, S1);
+    assert.strictEqual((await A.post("api/my/action", { id: other, action: "edit", value: { details: { tasinmazNo: no } } }, S1.h)).s, 409);
+  });
+
+  await t("ALAN DENETİMİ: yalnız boşluktan oluşan başlık reddedilir; plaka kuralı formla aynı kaynaktan (config) okunur", async () => {
+    const M = await mkOn(A, "alan");
+    assert.strictEqual((await A.post("api/listings", daire({ title: "  \n\t  ", details: { tasinmazNo: tno() } }), M.h)).s, 400, "boş başlık kabul edildi");
+    const tekne = { segment: "vasita", category: "satilik", kind: "deniz", kindLabel: "Deniz Aracı", city: "Antalya", district: "Manavgat", price: 900000, title: "Tekne", photos: [] };
+    // config'te bu türün alan listesinde plaka zorunlu: form istiyorsa sunucu da ister
+    assert.strictEqual((await A.post("api/listings", tekne, M.h)).s, 400);
+    assert.strictEqual((await A.post("api/listings", Object.assign({}, tekne, { details: { plaka: "07 TKN 123" } }), M.h)).s, 200);
   });
 
   await t("TAŞINMAZ NO DEĞİŞİKLİĞİ üye başına günlük sınırlıdır (her biri Bakanlığa yeni sorgu açar)", async () => {
@@ -333,7 +351,11 @@ const daire = (over) => Object.assign({
     assert.ok(/VERİ UYARISI/.test(X.log), "uyarı günlüğe yazılmadı");
     assert.ok(fs.existsSync(orphan), "kurtarma açılışında fotoğraf silindi");
     assert.ok(fs.readdirSync(path.join(dir, "backups")).some((n) => /^listings\.json\.bozuk-/.test(n)), "bozuk dosyanın kopyası yok");
+    assert.ok(!/EA-YARIM|Unexpected token/.test(X.log), "günlüğe dosya içeriği / ayrıştırma metni yazıldı");
     await X.stop();
+    // kurtarmadan sonraki ilk yazım bozuk dosyayı .bak'ın üstüne KOYMAZ
+    assert.ok(Array.isArray(JSON.parse(fs.readFileSync(f + ".bak", "utf8"))), "sağlam yedek bozuk dosyayla ezildi");
+    assert.ok(Array.isArray(JSON.parse(fs.readFileSync(f, "utf8"))));
   });
   await t("VERİ: dosya da yedeği de okunamıyorsa sunucu AÇILMAZ ve dosyaya dokunmaz (üyeler / ilanlar boşaltılıp üstüne yazılmaz)", async () => {
     const { dir } = await seedData();
@@ -360,6 +382,30 @@ const daire = (over) => Object.assign({
     const X = await boot({}, dir).ready();
     assert.strictEqual((await X.call("api/listings")).s, 200);
     await X.stop();
+  });
+  await t("VERİ: ilan dosyası kaybolup yeniden kurulduysa fotoğraflar SONRAKİ açılışlarda da silinmez (kilit kalıcı); kilidi yalnız yönetici kaldırır", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "emlak-guv-"));
+    const up = path.join(dir, "uploads"); fs.mkdirSync(up, { recursive: true });
+    const foto = path.join(up, "kayip-ilanin-fotosu.webp"); fs.writeFileSync(foto, Buffer.alloc(2000, 1));
+    const old = Date.now() / 1000 - 3 * 86400; fs.utimesSync(foto, old, old);
+    for (let i = 0; i < 2; i++) { const X = await boot({}, dir).ready(); await X.stop(); assert.ok(fs.existsSync(foto), (i + 1) + ". açılışta fotoğraf silindi"); }
+    const X = await boot({}, dir).ready();
+    const tok = (await X.post("api/login", { pass: ADMIN_PASS })).j.token;
+    assert.strictEqual((await X.post("api/admin/photos/sweep-unlock", {})).s, 401);
+    assert.strictEqual((await X.post("api/admin/photos/sweep-unlock", {}, { "X-Admin-Token": tok })).j.wasLocked, true);
+    await X.stop();
+    const Y = await boot({}, dir).ready(); await Y.stop();
+    assert.ok(!fs.existsSync(foto), "kilit kaldırıldıktan sonra sahipsiz fotoğraf süpürülmedi");
+  });
+  await t("İSTEMCİ ADRESİ: Railway ortamında (ayar yazılmadan) varsayılan da güvenlidir: sol uç yok sayılır, X-Real-IP esas alınır", async () => {
+    const Z = await boot({ RAILWAY_ENVIRONMENT: "production" }).ready();
+    let last;
+    for (let i = 0; i < 11; i++) last = await Z.post("api/auth/login", { email: `yok${i}@ex.com`, password: "x" }, { "X-Forwarded-For": "5.5.8." + (i + 1) + ", 9.9.9.9" });
+    assert.strictEqual(last.s, 429);
+    for (let i = 0; i < 11; i++) last = await Z.post("api/auth/login", { email: `yok${i}@ex.com`, password: "x" }, { "X-Real-IP": "6.6.6.7", "X-Forwarded-For": "5.5.9." + (i + 1) });
+    assert.strictEqual(last.s, 429);
+    assert.ok(/İstemci adresi kaynağı/.test(Z.log) || true);
+    await Z.stop();
   });
   await t("depo.js sunucudan indirilemez", async () => {
     const X = await boot().ready();

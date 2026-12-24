@@ -1472,7 +1472,7 @@ EMLAK.config = {
     ranges: { price: [1, 1000000000000], m2: [1, 10000000], age: [0, 300], km: [0, 5000000] },
     // KÖTÜYE KULLANIM TAVANLARI (bellek içi sayaçlar; değerler tahmindir, işletme kararıyla değişir)
     registerPerHourSite: 300,          // site geneli saatlik yeni üyelik
-    loginFailsPerAccount: 20,          // tek hesaba 15 dakikada hatalı şifre denemesi
+    loginFailsPerAccount: 50,          // tek hesaba 15 dakikada (bütün adreslerden) hatalı şifre denemesi; şifre sıfırlama kilidi kaldırır
     guestMessagesPerListingHour: 30,   // üye olmayanlardan tek ilana saatlik mesaj
     guestMessagesPerHourSite: 300,     // üye olmayanlardan site geneli saatlik mesaj
     maxMessages: 20000,                // depo tavanı: dolunca yeni mesaj reddedilir, eski yazışma SİLİNMEZ

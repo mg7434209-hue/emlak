@@ -13,7 +13,8 @@
 const fs = require("fs");
 const path = require("path");
 
-const recovered = [];   // bu açılışta yedekten kurtarılan dosyalar (ad listesi): sunucu fotoğraf süpürmesini atlar, yöneticiye uyarı gösterir
+const recovered = [];
+const noRotate = new Set(); // bu açılışta okunamayan dosyalar: ilk yazımda .bak'a kopyalanmaz (sağlam yedeğin üstüne bozuk dosya yazılmasın)   // bu açılışta yedekten kurtarılan dosyalar (ad listesi): sunucu fotoğraf süpürmesini atlar, yöneticiye uyarı gösterir
 
 function keepBad(file) {
   try {
@@ -49,7 +50,9 @@ function read(file, firstRun, check) {
   try {
     const v = parseFile(bak, check);
     recovered.push(name);
-    console.error("VERİ UYARISI: " + name + (missing ? " bulunamadı" : " okunamadı (" + String(err.message).slice(0, 80) + ")") +
+    noRotate.add(file);
+    // Ayrıştırma hatasının metni dosyadan birkaç karakter alıntılar (üye verisi olabilir): günlüğe YAZILMAZ.
+    console.error("VERİ UYARISI: " + name + (missing ? " bulunamadı" : " okunamadı") +
       "; bir önceki sürüm (" + name + ".bak) yüklendi." + (kept ? " Bozuk dosyanın kopyası: backups/" + path.basename(kept) : ""));
     return v;
   } catch (e2) {
@@ -66,7 +69,9 @@ function write(file, text, opts) {
   const tmp = file + ".tmp";
   const fd = fs.openSync(tmp, "w", (opts && opts.mode) || 0o644);
   try { fs.writeFileSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-  try { fs.renameSync(file, file + ".bak"); } catch (e) { if (e.code !== "ENOENT") throw e; }
+  // Önce KOPYA, sonra tek yeniden adlandırma: araya çökme girse de asıl dosya hep yerindedir (iki yeniden adlandırma arasında dosyasız kalınıyordu).
+  if (noRotate.has(file)) noRotate.delete(file);
+  else { try { fs.copyFileSync(file, file + ".bak"); } catch (e) { if (e.code !== "ENOENT") throw e; } }
   fs.renameSync(tmp, file);
 }
 

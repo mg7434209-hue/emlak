@@ -104,9 +104,15 @@ function cleanTapuIn(b) {
 // SUNUCU TARAFI ALAN DENETİMİ (oluşturma + düzenleme). Sınırlar config.limits.ranges; hata metni ya da "" döner.
 // Eskiden sayı alanlarında sınır yoktu: eksi fiyatlı ilan yayına girebiliyordu. Başlıktaki satır sonları tek boşluğa iner.
 const PLAKA_MSG = "Plaka zorunludur (örn. 07 ABC 123). Ruhsatınızda yazar.";
+function tidyListing(l) {
+  if (l) ["title", "locality", "brand", "model"].forEach((k) => { if (typeof l[k] === "string") l[k] = l[k].replace(/\s+/g, " ").trim(); });
+  return l;
+}
+// Plaka, formunda plaka ZORUNLU olan türlerde istenir (config.fieldDefs.plaka.required + türün alan listesi): form ile sunucu aynı kuralı okur
+const needsPlaka = (l) => l.segment === "vasita" && EDATA.requiredFields(l.kind).some((f) => f.key === "plaka");
 function checkListing(l, isAdmin) {
   const R = LIMITS.ranges || {};
-  ["title", "locality", "brand", "model"].forEach((k) => { if (typeof l[k] === "string") l[k] = l[k].replace(/\s+/g, " ").trim(); });
+  tidyListing(l);
   const bad = (v, r) => v != null && r && !(Number.isFinite(v) && v >= r[0] && v <= r[1]);
   if (!Number.isFinite(l.price) || bad(l.price, R.price || [1, 1e12])) return "Fiyat geçerli değil. 1 ₺ ile " + new Intl.NumberFormat("tr-TR").format((R.price || [1, 1e12])[1]) + " ₺ arasında bir tutar girin.";
   if (l.m2 != null && l.m2 !== 0 && bad(l.m2, R.m2)) return "Alan (m²) geçerli değil.";
@@ -119,11 +125,20 @@ function checkListing(l, isAdmin) {
     const minY = (CONF.vehicles && CONF.vehicles.minYear) || 1950;
     if (!(l.year >= minY && l.year <= new Date().getFullYear() + 1)) return "Model yılı geçerli değil.";
   }
-  if (!isAdmin && l.segment === "vasita" && !ARAC.normalizePlaka((l.details || {}).plaka)) return PLAKA_MSG;
+  if (!isAdmin && needsPlaka(l) && !ARAC.normalizePlaka((l.details || {}).plaka)) return PLAKA_MSG;
   return "";
 }
 const TAPU_MSG = "Taşınmaz numarası zorunludur (yalnız rakam). Tapu senedinizin üzerinde ya da e-Devlet › Tapu Bilgilerim ekranında yazar.";
 // Aynı numara + aynı kategori başka ilanda mı? Aynı üyeden → engel; başka üyeden → yönetici incelemesi.
+// Yönetimin kaldırdığı ilanın taşınmaz no / plakasıyla AYNI üye yeni ilan açamaz, başka ilanını da o numaraya çeviremez
+// (kaldırma kararı yeni ilanla aşılmasın). `eidsKeyOf` aşağıda tanımlıdır; bu işlev yalnız istek anında çağrılır.
+function removedByAdmin(l) {
+  const k = eidsKeyOf(l);
+  if (!k || !l.ownerId) return null;
+  const hit = LISTINGS.find((x) => x.id !== l.id && x.adminRemoved && x.ownerId === l.ownerId && (x.segment || "emlak") === (l.segment || "emlak") && eidsKeyOf(x) === k);
+  return hit ? hit.id : null;
+}
+const REMOVED_MSG = "Bu taşınmaz / araç için ilanınız yönetim tarafından yayından kaldırıldı. Yeniden yayınlamak için Yardım ve İletişim üzerinden bize yazın.";
 function tapuConflict(l) {
   const no = l.details && l.details.tasinmazNo;
   if (!no || !/^\d+$/.test(no)) return { hard: null, ids: [] };
@@ -496,6 +511,7 @@ function dropPhotos(photos) {
 // Açılışta: boyut defterini kur ve HİÇBİR ilana bağlı olmayan (yetim) dosyaları
 // temizle — ilan silinirken yazma hatası olsa bile disk şişmesin. Yeni yazılmış
 // dosyalar (24 saatten yeni) korunur; kayıt akışının ortasında olabilirler.
+const SWEEP_LOCK = path.join(DATA_DIR, "foto-supurme.kilit");
 function sweepOrphanPhotos() {
   scanUploads();
   const used = new Set();
@@ -506,8 +522,12 @@ function sweepOrphanPhotos() {
   let freed = 0, n = 0;
   // İlan dosyası bu açılışta yedekten kurtarıldıysa ya da ilk kurulum gibi boş açıldıysa "sahipsiz" görünen fotoğraflar aslında
   // kaybolan ilanlara ait olabilir: SİLME. (Eskiden bozuk dosyayla açılan sunucu bütün fotoğrafları süpürüyordu.)
-  const unsafe = DEPO.recovered.length > 0 || SEEDED_THIS_BOOT;
-  if (unsafe && PHOTO_SIZES.size > used.size) console.error("VERİ UYARISI: ilan dosyası bu açılışta kurtarıldı/yeniden kuruldu; " + (PHOTO_SIZES.size - used.size) + " sahipsiz fotoğraf SİLİNMEDİ.");
+  // Koruma KALICIDIR: kilit dosyası (DATA_DIR/foto-supurme.kilit) durdukça sonraki açılışlarda da silinmez; yalnız yönetici kaldırır
+  // (POST /api/admin/photos/sweep-unlock), çünkü kaybolan ilan dosyası elle geri yüklenebilir ve fotoğraflar o zaman yeniden gerekir.
+  const orphans = [...PHOTO_SIZES.keys()].filter((n) => !used.has(n)).length;
+  if ((DEPO.recovered.length > 0 || SEEDED_THIS_BOOT) && orphans) { try { fs.writeFileSync(SWEEP_LOCK, new Date().toISOString() + " " + orphans + "\n"); } catch (e) { /* aşağıda yine silinmez */ } }
+  const unsafe = DEPO.recovered.length > 0 || SEEDED_THIS_BOOT || fs.existsSync(SWEEP_LOCK);
+  if (unsafe && orphans) console.error("VERİ UYARISI: fotoğraf süpürme KİLİTLİ (ilan dosyası kurtarıldı / yeniden kuruldu); " + orphans + " sahipsiz fotoğraf SİLİNMEDİ. Veriyi denetledikten sonra yönetim ucu ile kilidi kaldırın.");
   for (const name of [...PHOTO_SIZES.keys()]) {
     if (unsafe) break;
     if (used.has(name)) continue;
@@ -1194,7 +1214,7 @@ async function handleApi(req, res, urlPath) {
     const b = await readBody(req, 4096);
     const em = normEmail(b.email);
     // HESAP başına başarısız deneme sınırı: adres değiştirerek tek hesaba sınırsız şifre denenemesin
-    const failKey = "ulogin-hesap|" + em, failMax = LIMITS.loginFailsPerAccount || 20;
+    const failKey = "ulogin-hesap|" + em, failMax = LIMITS.loginFailsPerAccount || 50;
     if (!peekLimit(failKey, failMax, 15 * 60 * 1000)) return sendJson(res, 429, { error: "Bu hesap için çok fazla hatalı deneme yapıldı. 15 dakika sonra tekrar deneyin ya da “Şifremi unuttum”u kullanın." });
     const u = USERS.find((x) => x.email === em);
     if (!u || !verifyPassword(String(b.password || ""), u.pass)) {
@@ -1251,6 +1271,7 @@ async function handleApi(req, res, urlPath) {
     u.pass = hashPassword(pw);
     markPasswordChanged(u);          // jeton tek kullanımlık; açık tüm oturumlar düşer
     u.emailProven = true;            // bağlantı yalnız o e-posta kutusuna gider: kutunun sahibi olduğu kanıtlandı
+    HITS.delete("ulogin-hesap|" + u.email);   // hatalı deneme kilidi kalkar: hesabın sahibi başkasının denemeleri yüzünden dışarıda kalmasın
     if (ADMIN_EMAIL && u.email === ADMIN_EMAIL) u.role = "admin";
     saveUsers(USERS);
     return sendJson(res, 200, { ok: true });
@@ -1387,7 +1408,7 @@ async function handleApi(req, res, urlPath) {
       }
     }
     const b = await readBody(req, BODY_PHOTOS); // fotoğraflar base64
-    const l = NORMALIZE(cleanTapuIn(b));
+    const l = tidyListing(NORMALIZE(cleanTapuIn(b)));   // boşluk temizliği zorunlu alan denetiminden ÖNCE (yalnız boşluktan oluşan başlık geçmesin)
     if (!l) return sendJson(res, 400, { error: "Geçersiz ilan verisi." });
     if (!l.title || !l.price || !l.district) return sendJson(res, 400, { error: "Başlık, fiyat ve ilçe zorunludur." });
     { const err = checkListing(l, isAdmin); if (err) return sendJson(res, 400, { error: err }); }
@@ -1417,6 +1438,7 @@ async function handleApi(req, res, urlPath) {
     const tc = tapuConflict(l);
     if (tc.hard) return sendJson(res, 409, { error: "Bu taşınmaz numarasıyla zaten bir ilanınız var (" + tc.hard + "). Mevcut ilanı Hesabım › İlanlarım'dan düzenleyin." });
     if (tc.ids.length) l.dupOf = tc.ids;             // yönetici panelinde uyarı çıkar
+    if (!isAdmin && removedByAdmin(l)) return sendJson(res, 409, { error: REMOVED_MSG });
     // Yönetici dahil HERKESİN ilanı Onay Bekliyor'a düşer; doğrudan yayına alma yok.
     l.status = "pending";
     l.views = 0; l.favCount = 0;
@@ -1518,7 +1540,9 @@ async function handleApi(req, res, urlPath) {
     if (u && l.ownerId === u.uid) return sendJson(res, 400, { error: "Kendi ilanınıza mesaj gönderemezsiniz." });
     const name = str(b.name, 80) || (u && u.name) || "";
     const rawPhone = str(b.phone, 25);
-    const np = rawPhone ? normPhoneSrv(rawPhone) : null;
+    // Türkiye numarası tek biçime çevrilir; yabancı numara (+49…, +7…) rakam sayısı tutuyorsa olduğu gibi kabul edilir (yabancı alıcılar da yazar)
+    const intl = /^\+?\d{10,15}$/.test(rawPhone.replace(/[\s().-]/g, "")) ? { display: rawPhone.replace(/[\s().-]/g, "") } : null;
+    const np = rawPhone ? (normPhoneSrv(rawPhone) || intl) : null;
     if (rawPhone && !np) return sendJson(res, 400, { error: "Geçerli bir telefon girin (örn. 05XX XXX XX XX)." });
     const phone = (np && np.display) || (u && u.phone && u.phone.display) || "";
     const text = str(b.message, 1200);
@@ -1665,7 +1689,8 @@ async function handleApi(req, res, urlPath) {
     }
     const text = str(b.text, 1200);
     if (!text) return sendJson(res, 400, { error: "Mesaj boş olamaz." });
-    m.thread = (m.thread || []).concat({ from: role, text, date: new Date().toISOString() }).slice(-200);
+    if ((m.thread || []).length >= 1000) return sendJson(res, 400, { error: "Bu konuşma çok uzadı. İlan sayfasından yeni bir mesajla devam edin." });   // eski yanıtlar SİLİNMEZ
+    m.thread = (m.thread || []).concat({ from: role, text, date: new Date().toISOString() });
     const toRole = role === "seller" ? "buyer" : "seller";
     const wasRead = toRole === "buyer" ? m.buyerRead !== false : m.sellerRead === true;   // karşı taraf öncekileri okumuş muydu
     if (role === "seller") { m.buyerRead = false; m.sellerRead = true; }
@@ -1837,7 +1862,7 @@ async function handleApi(req, res, urlPath) {
     if (!patch) return sendJson(res, 400, { error: "Geçersiz düzenleme verisi." });
     { const rm = hitLimit("edit|" + u.uid, LIMITS.editsPerHour || 60, 60 * 60 * 1000);
       if (!rm.ok) return sendJson(res, 429, { error: "Çok sık düzenleme yapıldı. " + minutesText(rm.retryMs) + " sonra tekrar deneyin." }); }
-    const merged = keepLocked(l, NORMALIZE(Object.assign({}, l, cleanTapuIn(patch))));
+    const merged = tidyListing(keepLocked(l, NORMALIZE(Object.assign({}, l, cleanTapuIn(patch)))));
     if (!merged || !merged.title || !merged.price || !merged.district) {
       return sendJson(res, 400, { error: "Başlık, fiyat ve ilçe zorunludur." });
     }
@@ -1856,6 +1881,7 @@ async function handleApi(req, res, urlPath) {
     const newEids = l.eids;                            // eski elle belge kaydı SAKLANIR (yeni akışta kullanılmaz)
     const keyChanged = eidsKeyOf(merged) !== eidsKeyOf(l);   // taşınmaz no / plaka değişti → önceki yetki bu ilan için geçersiz
     // Her numara değişikliği Bakanlığa yeni bir sorgu açar: üye başına günlük tavan (deneme-yanılmayla numara taraması olmasın)
+    if (keyChanged && removedByAdmin(Object.assign({}, merged, { id: l.id, ownerId: l.ownerId }))) return sendJson(res, 409, { error: REMOVED_MSG });
     if (keyChanged) {
       const rk = hitLimit("eidskey|" + u.uid, LIMITS.eidsKeyChangesPerDay || 10, 24 * 60 * 60 * 1000);
       if (!rk.ok) return sendJson(res, 429, { error: "Taşınmaz numarası / plaka bugün çok kez değiştirildi. Yarın tekrar deneyin ya da bize yazın." });
@@ -2048,7 +2074,7 @@ async function handleApi(req, res, urlPath) {
         if (!patch) return sendJson(res, 400, { error: "Geçersiz düzenleme verisi." });
         // Düzenlenebilir alanlar birleştirilip normalize edilir; kimlik ve
         // sayaç alanları ilanın kendisinden korunur.
-        const merged = keepLocked(l, NORMALIZE(Object.assign({}, l, cleanTapuIn(patch))));
+        const merged = tidyListing(keepLocked(l, NORMALIZE(Object.assign({}, l, cleanTapuIn(patch)))));
         if (!merged || !merged.title || !merged.price || !merged.district) {
           return sendJson(res, 400, { error: "Başlık, fiyat ve ilçe zorunludur." });
         }
@@ -2189,6 +2215,13 @@ async function handleApi(req, res, urlPath) {
     return sendJson(res, 200, { ok: true });
   }
 
+  // POST /api/admin/photos/sweep-unlock — fotoğraf süpürme kilidini kaldırır (veri kurtarma sonrası, yönetici ilanları denetleyince)
+  if (urlPath === "/api/admin/photos/sweep-unlock" && req.method === "POST") {
+    let had = false;
+    try { had = fs.existsSync(SWEEP_LOCK); if (had) fs.unlinkSync(SWEEP_LOCK); } catch (e) { return sendJson(res, 500, { error: "Kilit kaldırılamadı." }); }
+    return sendJson(res, 200, { ok: true, wasLocked: had });
+  }
+
   // POST /api/admin/import — JSON yedeğinden geri yükleme (depoyu değiştirir)
   if (urlPath === "/api/admin/import" && req.method === "POST") {
     const b = await readBody(req, 24 * 1024 * 1024);
@@ -2236,6 +2269,7 @@ async function handleApi(req, res, urlPath) {
     const before = LISTINGS.length;
     LISTINGS = fresh;
     syncAllVitrin();
+    holdOwnerless();                                   // yedek askıdan önce alınmış olabilir
     saveListings(LISTINGS);
     MODCHK.sweep();
     return sendJson(res, 200, { ok: true, count: fresh.length, before, backup, requery });
