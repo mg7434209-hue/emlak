@@ -143,7 +143,32 @@ const daire = (over) => Object.assign({
     assert.strictEqual((await post("api/listings", daire({ seller: { name: "Ofis", type: "ofis" }, details: { tasinmazNo: "209111332" } }), hO)).s, 400);
     const car = { segment: "vasita", category: "satilik", kind: "otomobil", kindLabel: "Otomobil", city: "Antalya", district: "Muratpaşa",
       price: 1000000, brand: "Toyota", model: "Corolla", year: 2019, km: 80000, fuel: "Benzin", gear: "Otomatik", title: "Corolla", photos: [] };
-    assert.strictEqual((await post("api/listings", car, hO)).s, 200);
+    const hO2 = (k) => Object.assign({}, hO, { "X-Forwarded-For": "6.6.5." + k });   // IP tavanı (testte 10) yerel adreste dolmasın
+    const noPlate = await post("api/listings", car, hO2(1));
+    assert.strictEqual(noPlate.s, 400, "plakasız araç ilanı kabul edildi"); assert.ok(/Plaka/.test(noPlate.j.error));
+    assert.strictEqual((await post("api/listings", Object.assign({}, car, { details: { plaka: "abc" } }), hO2(2))).s, 400, "geçersiz plaka kabul edildi");
+    assert.strictEqual((await post("api/listings", Object.assign({}, car, { details: { plaka: "07 ABC 123" } }), hO)).s, 200);
+  });
+  await t("SAYI SINIRLARI: eksi / aşırı fiyat, eksi m², eksi yaş ve km oluşturmada ve düzenlemede reddedilir; başlıktaki satır sonu tek boşluğa iner", async () => {
+    const M = await mk("sayisinir"); let n = 0; const hM = () => ({ "X-User-Token": M.token, "X-Forwarded-For": "6.6.6." + (++n) });
+    const base = () => daire({ details: { tasinmazNo: "20911" + String(Date.now()).slice(-4) } });
+    for (const bad of [{ price: -5 }, { price: 1e15 }, { m2: -50 }, { age: -3 }]) {
+      const r = await post("api/listings", Object.assign(base(), bad), hM());
+      assert.strictEqual(r.s, 400, JSON.stringify(bad) + " kabul edildi");
+    }
+    const car = { segment: "vasita", category: "satilik", kind: "otomobil", kindLabel: "Otomobil", city: "Antalya", district: "Muratpaşa",
+      price: 900000, brand: "Toyota", model: "Corolla", year: 2019, km: -1, title: "Corolla", photos: [], details: { plaka: "07 ABD 124" } };
+    assert.strictEqual((await post("api/listings", car, hM())).s, 400, "eksi km kabul edildi");
+    assert.strictEqual((await post("api/listings", Object.assign({}, car, { km: 10, year: 1800 }), hM())).s, 400, "1800 model kabul edildi");
+    const ok = await post("api/listings", Object.assign(base(), { title: "Satır\n## Sahte   başlık" }), hM());
+    assert.strictEqual(ok.s, 200, JSON.stringify(ok.j));
+    const mine = (await call("api/my/listings", null, hM())).j.listings.find((x) => x.id === ok.j.id);
+    assert.strictEqual(mine.title, "Satır ## Sahte başlık");
+    for (const bad of [{ price: -100 }, { price: 0 }, { m2: -1 }]) {
+      const r = await post("api/my/action", { id: ok.j.id, action: "edit", value: bad }, hM());
+      assert.strictEqual(r.s, 400, "düzenlemede " + JSON.stringify(bad) + " kabul edildi");
+    }
+    assert.strictEqual((await call("api/my/listings", null, hM())).j.listings.find((x) => x.id === ok.j.id).price, mine.price, "reddedilen fiyat yazıldı");
   });
   await t("yayında taşınmaz no HERKESE MASKELİ; sahibine ve yöneticiye tam", async () => {
     assert.strictEqual((await post("api/admin/action", { id: id1, action: "approve" }, hAdm)).s, 403, "yönetici elle yayına alabildi");
@@ -179,7 +204,23 @@ const daire = (over) => Object.assign({
   await t("şikayet: 3 farklı kişi → ilan incelemeye düşer; asılsız → geri yayına", async () => {
     const reason = "Dolandırıcılık şüphesi / kapora istiyor";
     let last;
-    for (const ip of ["1.1.1.1", "2.2.2.2", "3.3.3.3"]) last = await post("api/report", { id: id1, reason }, { "X-Forwarded-For": ip });
+    // Üye olmayan üç "farklı adres" ilanı yayından DÜŞÜREMEZ (eskiden sahte adresle herhangi bir ilan kaldırılabiliyordu)
+    for (const ip of ["1.1.1.1", "2.2.2.2", "3.3.3.3", "4.4.4.4"]) last = await post("api/report", { id: id1, reason }, { "X-Forwarded-For": ip });
+    assert.strictEqual(last.s, 200); assert.ok(!last.j.hidden, "üye olmayan şikayetler ilanı gizledi");
+    assert.ok((await call("api/listings")).text.includes(id1), "üye olmayan şikayetlerle ilan yayından düştü");
+    // Telefonu doğrulanMAMIŞ üyeler de saymaz; doğrulanmış üç farklı üye sayar. Sahibi kendi ilanını şikayet edemez.
+    assert.strictEqual((await post("api/report", { id: id1, reason }, hS)).s, 400, "sahibi kendi ilanını şikayet etti");
+    const rm = [];
+    for (let i = 0; i < 3; i++) { const m = await mk("sikayet" + i); rm.push({ "X-User-Token": m.token, "X-Forwarded-For": "7.7.7." + i }); }
+    for (const h of rm) last = await post("api/report", { id: id1, reason }, h);
+    assert.ok(!last.j.hidden, "telefonu doğrulanmamış üyelerin şikayeti ilanı gizledi");
+    for (const h of rm) { const o = await post("api/my/phone/otp", {}, h); assert.strictEqual((await post("api/my/phone/verify", { code: o.j.devCode }, h)).s, 200); }
+    const again = await post("api/report", { id: id1, reason }, rm[0]);
+    assert.strictEqual(again.j.duplicate, true, "aynı üyenin ikinci şikayeti ayrı sayıldı");
+    // doğrulanmış üç üyenin açık şikayeti var: yeni bir doğrulanmış üyenin şikayetiyle eşik denetlenir
+    const m4 = await mk("sikayet4"); const h4 = { "X-User-Token": m4.token, "X-Forwarded-For": "7.7.7.9" };
+    { const o = await post("api/my/phone/otp", {}, h4); await post("api/my/phone/verify", { code: o.j.devCode }, h4); }
+    last = await post("api/report", { id: id1, reason }, h4);
     assert.strictEqual(last.j.hidden, true);
     assert.ok(!(await call("api/listings")).text.includes(id1), "şikayetli ilan hâlâ yayında");
     const reps = (await call("api/admin/reports", {}, hAdm)).j.reports;

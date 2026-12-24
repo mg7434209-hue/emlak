@@ -236,6 +236,13 @@ function create(ctx) {
       }
       const u = getUser ? getUser(l.ownerId) : null;
       const kk = (u && u.eidsKullaniciKodu) || job.kullaniciKodu;
+      // Sorgu beklerken üyenin kimliği düştüyse (telefon / hesap türü değişti): alan hatası DEĞİL, yeniden e-Devlet doğrulaması gerekir.
+      // Eskiden kullanıcı kodu olmadan sorgu deneniyor, ilan yanlışlıkla "bilgiyi düzeltin" durumuna düşüp orada kalıyordu.
+      if (!kk) {
+        l.eidsCheck = Object.assign({}, c, { state: "KULLANICI_KODU_GEREKLI", reauth: true, nextAt: null, hold: null, message: "İlanınızın yayınlanması için önce e-Devlet (EİDS) ile kimlik doğrulaması yapmanız gerekiyor." });
+        notifyOwner(l, "eids_reauth", "e-Devlet doğrulaması gerekli", l.eidsCheck.message);
+        return finalize(l);
+      }
       c.attempts = (c.attempts || 0) + 1;
       let res;
       try {
@@ -321,12 +328,16 @@ function create(ctx) {
   }
 
   function resume() {
+    let dropped = 0;
     Object.keys(jobs).forEach((id) => {
       const l = getListing(id);
       const c = l && l.eidsCheck;
-      if (!c || c.state !== "EIDS_BEKLIYOR" || c.hold) return;
+      // İlanı silinmiş ya da sorgusu kapanmış iş kuyrukta kalmasın (iş kaydında vergi no durur)
+      if (!l || !c || c.state !== "EIDS_BEKLIYOR") { delete jobs[id]; dropped++; return; }
+      if (c.hold) return;
       schedule(id, Math.max(0, (c.nextAt || 0) - now()));
     });
+    if (dropped) saveJobs();
   }
 
   /** Yalnız MOCK modda test ucu için: ilan durumuna dokunmadan tek sorgu. */
@@ -343,7 +354,7 @@ function create(ctx) {
     return { mode: client.mode, queued: timers.size, pending: Object.keys(jobs).length, held, recent, alarms: all.filter((e) => e.type === "alarm").slice(-20).reverse() };
   }
 
-  return { submit, cancel, attempt, retryNow, resume, probe, status, audit, alarm, supportText, findSuccess, mask, STATES, _jobs: () => jobs };
+  return { submit, cancel, attempt, retryNow, resume, hasJob: (id) => !!jobs[id], probe, status, audit, alarm, supportText, findSuccess, mask, STATES, _jobs: () => jobs };
 }
 
 module.exports = { create, mask, STATES };

@@ -101,6 +101,27 @@ function cleanTapuIn(b) {
   }
   return b;
 }
+// SUNUCU TARAFI ALAN DENETİMİ (oluşturma + düzenleme). Sınırlar config.limits.ranges; hata metni ya da "" döner.
+// Eskiden sayı alanlarında sınır yoktu: eksi fiyatlı ilan yayına girebiliyordu. Başlıktaki satır sonları tek boşluğa iner.
+const PLAKA_MSG = "Plaka zorunludur (örn. 07 ABC 123). Ruhsatınızda yazar.";
+function checkListing(l, isAdmin) {
+  const R = LIMITS.ranges || {};
+  ["title", "locality", "brand", "model"].forEach((k) => { if (typeof l[k] === "string") l[k] = l[k].replace(/\s+/g, " ").trim(); });
+  const bad = (v, r) => v != null && r && !(Number.isFinite(v) && v >= r[0] && v <= r[1]);
+  if (!Number.isFinite(l.price) || bad(l.price, R.price || [1, 1e12])) return "Fiyat geçerli değil. 1 ₺ ile " + new Intl.NumberFormat("tr-TR").format((R.price || [1, 1e12])[1]) + " ₺ arasında bir tutar girin.";
+  if (l.m2 != null && l.m2 !== 0 && bad(l.m2, R.m2)) return "Alan (m²) geçerli değil.";
+  if (l.m2 != null && l.m2 < 0) return "Alan (m²) geçerli değil.";
+  if (l.m2Net != null && (l.m2Net < 0 || (l.m2Net !== 0 && bad(l.m2Net, R.m2)))) return "Net alan (m²) geçerli değil.";
+  if (bad(l.age, R.age)) return "Bina yaşı geçerli değil.";
+  if (bad(l.km, R.km)) return "Kilometre geçerli değil.";
+  if (l.dues != null && (l.dues < 0 || bad(l.dues, R.price && [0, R.price[1]]))) return "Aidat geçerli değil.";
+  if (l.year != null && l.segment === "vasita") {
+    const minY = (CONF.vehicles && CONF.vehicles.minYear) || 1950;
+    if (!(l.year >= minY && l.year <= new Date().getFullYear() + 1)) return "Model yılı geçerli değil.";
+  }
+  if (!isAdmin && l.segment === "vasita" && !ARAC.normalizePlaka((l.details || {}).plaka)) return PLAKA_MSG;
+  return "";
+}
 const TAPU_MSG = "Taşınmaz numarası zorunludur (yalnız rakam). Tapu senedinizin üzerinde ya da e-Devlet › Tapu Bilgilerim ekranında yazar.";
 // Aynı numara + aynı kategori başka ilanda mı? Aynı üyeden → engel; başka üyeden → yönetici incelemesi.
 function tapuConflict(l) {
@@ -138,7 +159,9 @@ function vitrinPick(b) {
 const vitrinTitles = (pkgs) => pkgs.map((id) => ((VITRIN.packages || []).find((x) => x.id === id) || {}).title || id).join(" + ");
 
 // Üyenin kendi ilanında bile denetim notu (mod) görünmez; yalnız yönetici
-const withoutMod = (l) => { if (!l || !l.mod) return l; const o = Object.assign({}, l); delete o.mod; return o; };
+// Üyeye giden kendi ilanı: denetim notu ve "aynı taşınmaz numaralı başka ilan" bilgisi (dupOf) çıkarılır. dupOf üyeye giderse, tahmin ettiği
+// numarayla ilan açan biri başkasının ilanının (maskeli) taşınmaz numarasını doğrulayabilir.
+const withoutMod = (l) => { if (!l || (!l.mod && !l.dupOf)) return l; const o = Object.assign({}, l); delete o.mod; delete o.dupOf; return o; };
 function pub(l) {
   if (!l) return l;
   let o = l;
@@ -163,6 +186,7 @@ function pub(l) {
   delete o.eidsCheck; delete o.eidsLock; delete o.legacy;
   delete o.vitrin; delete o.vitrinReq;                 // herkese yalnız türetilen bayraklar (vitrinHome/vitrinTop) gider
   delete o.mod;                                        // denetim notları YALNIZ yöneticiye (ai-denetim.js)
+  delete o.dupOf; delete o.adminRemoved; delete o.bannedHold; delete o.reported;   // aynı taşınmaz numaralı başka ilan bilgisi ve yönetim işaretleri yalnız yöneticiye
   if (o.details && o.details.plaka) o.details = Object.assign({}, o.details, { plaka: ARAC.maskPlaka(ARAC.normalizePlaka(o.details.plaka) || "") || "•••" });
   // EİDS: herkese yalnız "doğrulandı + bitiş tarihi" görünür (belge yolu asla)
   if (o.eids) o = Object.assign({}, o, { eids: o.eids.verified ? { verified: true, expires: o.eids.expires } : undefined });
@@ -170,29 +194,29 @@ function pub(l) {
 }
 const ownerAlias = (owner, type) => str(owner.alias, 40) || (type === "ofis" ? "Emlak Ofisi" : "Bireysel Satıcı");
 const SEED = global.EMLAK.data.all(); // Node ortamında yalnız REAL[]
+const DEPO = require("./depo");
 
 // ── İlan deposu (JSON dosyası; Railway'de kalıcılık için Volume + DATA_DIR) ─
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, "data");
 const STORE = path.join(DATA_DIR, "listings.json");
 const MOD = (CONF && CONF.moderation) || {};
+// OKUMA KURALI (depo.js): yalnız dosya HİÇ yoksa ilk kurulum sayılır. Okunamayan dosyanın üstüne yazılmaz; bir önceki sürüm (.bak) yüklenir,
+// o da yoksa sunucu açılmaz. Eskiden her okuma hatası "ilk kurulum" sayılıp tohum veri dosyanın üstüne yazılıyordu.
+let SEEDED_THIS_BOOT = false;
 function loadListings() {
-  try { return JSON.parse(fs.readFileSync(STORE, "utf8")); }
-  catch (e) {
-    // İlk açılış: repodaki gerçek ilanlarla (REAL) tohumla — bunlar da
-    // yönetici onayından geçer (config.moderation.seedStatus).
+  return DEPO.read(STORE, () => {
+    SEEDED_THIS_BOOT = true;
+    // İlk açılış: repodaki gerçek ilanlarla (REAL) tohumla (config.moderation.seedStatus).
     const seeded = SEED.map((l) => Object.assign({}, l, { status: MOD.seedStatus || "pending" }));
     saveListings(seeded);
     return seeded;
-  }
+  }, Array.isArray);
 }
 // Herkese açık ilan listesinin (GET /api/listings) önbelleği bu sayaca bağlıdır: ilan ya da üye kaydı her yazıldığında artar.
 let LIST_VER = 0;
 function saveListings(list) {
   LIST_VER++;
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = STORE + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(list));   // kompakt: girintili yazım dosyayı ~%20 şişirip yazım süresini uzatıyordu (docs/olcek.md)
-  fs.renameSync(tmp, STORE);
+  DEPO.write(STORE, JSON.stringify(list));   // kompakt: girintili yazım dosyayı ~%20 şişirip yazım süresini uzatıyordu (docs/olcek.md)
 }
 let LISTINGS = loadListings();
 
@@ -201,7 +225,8 @@ let LISTINGS = loadListings();
 let saveTimer = null;
 function saveListingsSoon() {
   if (saveTimer) return;
-  saveTimer = setTimeout(() => { saveTimer = null; saveListings(LISTINGS); }, 5000);
+  // Zamanlayıcıdaki yazma hatası süreci düşürmesin (disk dolu vb.): bir sonraki yazımda yeniden denenir.
+  saveTimer = setTimeout(() => { saveTimer = null; try { saveListings(LISTINGS); } catch (e) { console.error("İlan dosyası yazılamadı:", e.code || e.message); } }, 5000);
 }
 function flushListings() {
   if (!saveTimer) return;
@@ -272,7 +297,8 @@ const LIMITS = (() => {
     try {
       const o = JSON.parse(process.env.EMLAK_TEST_LIMITS);
       ["postsPerHour", "activeListings"].forEach((k) => { if (o[k]) base[k] = Object.assign({}, base[k], o[k]); });
-      ["postsPerHourIp", "maxListings", "maxMembers"].forEach((k) => { if (o[k] != null) base[k] = o[k]; });
+      ["postsPerHourIp", "maxListings", "maxMembers", "registerPerHourSite", "loginFailsPerAccount", "guestMessagesPerListingHour", "guestMessagesPerHourSite",
+        "maxMessages", "maxReports", "editsPerHour", "eidsKeyChangesPerDay"].forEach((k) => { if (o[k] != null) base[k] = o[k]; });
     } catch (e) { console.warn("EMLAK_TEST_LIMITS okunamadı."); }
   }
   return base;
@@ -460,7 +486,12 @@ function sweepOrphanPhotos() {
   }
   const limit = Date.now() - 24 * 3600 * 1000;
   let freed = 0, n = 0;
+  // İlan dosyası bu açılışta yedekten kurtarıldıysa ya da ilk kurulum gibi boş açıldıysa "sahipsiz" görünen fotoğraflar aslında
+  // kaybolan ilanlara ait olabilir: SİLME. (Eskiden bozuk dosyayla açılan sunucu bütün fotoğrafları süpürüyordu.)
+  const unsafe = DEPO.recovered.length > 0 || SEEDED_THIS_BOOT;
+  if (unsafe && PHOTO_SIZES.size > used.size) console.error("VERİ UYARISI: ilan dosyası bu açılışta kurtarıldı/yeniden kuruldu; " + (PHOTO_SIZES.size - used.size) + " sahipsiz fotoğraf SİLİNMEDİ.");
   for (const name of [...PHOTO_SIZES.keys()]) {
+    if (unsafe) break;
     if (used.has(name)) continue;
     const file = path.join(UPLOAD_DIR, name);
     try {
@@ -478,13 +509,10 @@ function sweepOrphanPhotos() {
 // ── Mesajlar (ilan sahibine gelen talepler) ───────────────────────────────
 const MSG_STORE = path.join(DATA_DIR, "messages.json");
 function loadMessages() {
-  try { return JSON.parse(fs.readFileSync(MSG_STORE, "utf8")); } catch (e) { return []; }
+  return DEPO.read(MSG_STORE, () => [], Array.isArray);
 }
 function saveMessages(list) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = MSG_STORE + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(list, null, 1));
-  fs.renameSync(tmp, MSG_STORE);
+  DEPO.write(MSG_STORE, JSON.stringify(list, null, 1));
 }
 let MESSAGES = loadMessages();
 
@@ -493,14 +521,21 @@ let MESSAGES = loadMessages();
 // reportThreshold kadar AÇIK şikayet gelince ilan kendiliğinden yönetici
 // incelemesine düşer. Ham IP SAKLANMAZ — tuzlu özet tutulur (KVKK).
 const REPORT_STORE = path.join(DATA_DIR, "reports.json");
+// İlanı kendiliğinden incelemeye alan şikayetçiler: telefonu doğrulanmış, askıda olmayan farklı üyeler
+function qualifiedReporters(listingId) {
+  const set = new Set();
+  REPORTS.forEach((r) => {
+    if (r.listingId !== listingId || r.status !== "open" || !r.uid) return;
+    const m = USERS.find((x) => x.uid === r.uid);
+    if (m && !m.banned && m.phoneVerified) set.add(r.uid);
+  });
+  return set;
+}
 function loadReports() {
-  try { return JSON.parse(fs.readFileSync(REPORT_STORE, "utf8")); } catch (e) { return []; }
+  return DEPO.read(REPORT_STORE, () => [], Array.isArray);
 }
 function saveReports(list) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = REPORT_STORE + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(list, null, 1));
-  fs.renameSync(tmp, REPORT_STORE);
+  DEPO.write(REPORT_STORE, JSON.stringify(list, null, 1));
 }
 let REPORTS = loadReports();
 
@@ -518,14 +553,11 @@ function unreadFor(uid) {
 // (sunucu yeniden başlayınca kullanıcılar düşmez, gizli anahtar DATA_DIR'de).
 const USER_STORE = path.join(DATA_DIR, "users.json");
 function loadUsers() {
-  try { return JSON.parse(fs.readFileSync(USER_STORE, "utf8")); } catch (e) { return []; }
+  return DEPO.read(USER_STORE, () => [], Array.isArray);
 }
 function saveUsers(list) {
   LIST_VER++;                                    // gizlilik tercihi / takma ad / avatar değişince herkese açık liste yeniden üretilir
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = USER_STORE + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(list, null, 1));
-  fs.renameSync(tmp, USER_STORE);
+  DEPO.write(USER_STORE, JSON.stringify(list, null, 1), { mode: 0o600 });
 }
 let USERS = loadUsers();
 
@@ -615,13 +647,10 @@ function normPhoneSrv(raw) {
 // ── Kayıtlı aramalar: üye bir aramayı kaydeder, YENİ ilan sayısını görür ─────
 const SEARCH_STORE = path.join(DATA_DIR, "searches.json");
 function loadSearches() {
-  try { return JSON.parse(fs.readFileSync(SEARCH_STORE, "utf8")); } catch (e) { return []; }
+  return DEPO.read(SEARCH_STORE, () => [], Array.isArray);
 }
 function saveSearches(list) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = SEARCH_STORE + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(list, null, 1));
-  fs.renameSync(tmp, SEARCH_STORE);
+  DEPO.write(SEARCH_STORE, JSON.stringify(list, null, 1));
 }
 let SEARCHES = loadSearches();
 
@@ -659,14 +688,57 @@ const HITS = new Map(); // "kova|ip" → [zaman damgaları]
 function hitLimit(key, max, windowMs) {
   const now = Date.now();
   const hits = (HITS.get(key) || []).filter((t) => now - t < windowMs);
-  if (HITS.size > 20000) HITS.clear(); // bellek tavanı
+  if (HITS.size > 20000) trimHits(now);  // bellek tavanı: tümünü silmek sınırları herkes için sıfırlıyordu
   if (hits.length >= max) { HITS.set(key, hits); return { ok: false, retryMs: Math.max(1000, windowMs - (now - hits[0])) }; }
   hits.push(now);
   HITS.set(key, hits);
   return { ok: true, retryMs: 0 };
 }
-const clientIp = (req) => String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() ||
-  (req.socket && req.socket.remoteAddress) || "?";
+// Sınırı TÜKETMEDEN bakar (başarısız girişleri saymak için: önce bak, hata olursa hitLimit ile say).
+function peekLimit(key, max, windowMs) {
+  const now = Date.now();
+  return (HITS.get(key) || []).filter((t) => now - t < windowMs).length < max;
+}
+function trimHits(now) {
+  for (const [k, v] of HITS) if (!v.length || now - v[v.length - 1] > 24 * 3600 * 1000) HITS.delete(k);
+  if (HITS.size > 20000) { let n = HITS.size - 15000; for (const k of HITS.keys()) { if (n-- <= 0) break; HITS.delete(k); } }
+}
+// İSTEMCİ ADRESİ. Vekil sunucu (Railway) arkasında soket adresi vekilindir; gerçek adres başlıkta gelir. X-Forwarded-For'un SOL ucunu
+// istemci kendisi yazabilir: eskiden o değer kullanıldığı için bütün IP başına sınırlar (giriş, kayıt, mesaj, şikayet) sahte başlıkla aşılabiliyordu.
+// Kural: başlığa yalnız GÜVENİLEN bir vekilden geldiyse bakılır. Önce X-Real-IP (vekil yazar), yoksa X-Forwarded-For'un SAĞDAN
+// TRUST_PROXY_HOPS'uncu değeri (vekilin eklediği). Varsayılan adım: Railway ortamında 1; başka yerde yalnız bağlantı aynı makineden
+// (127.0.0.1: yerel vekil ve testler) geliyorsa 1, internetten doğrudan gelen bağlantıda 0 (başlık yok sayılır, soket adresi kullanılır).
+// Hangi kaynağın kullanıldığı açılıştan sonraki ilk isteklerde günlüğe yazılır ("İstemci adresi kaynağı: …"), böylece canlıda doğrulanır.
+const ON_RAILWAY = !!(process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_PROJECT_ID);
+const PROXY_HOPS_ENV = /^\d$/.test(String(process.env.TRUST_PROXY_HOPS || "")) ? Number(process.env.TRUST_PROXY_HOPS) : null;
+const PROXY_HOPS = PROXY_HOPS_ENV != null ? PROXY_HOPS_ENV : (ON_RAILWAY ? 1 : 0);
+const IP_RE = /^[0-9a-fA-F:.]{3,45}$/;
+const LOOPBACK = /^(127\.|::1$|::ffff:127\.)/;
+function clientIpInfo(req) {
+  const sock = (req.socket && req.socket.remoteAddress) || "?";
+  const hops = PROXY_HOPS || (PROXY_HOPS_ENV == null && LOOPBACK.test(sock) ? 1 : 0);
+  if (!hops) return { ip: sock, src: "soket" };
+  const real = String(req.headers["x-real-ip"] || "").trim();
+  if (IP_RE.test(real)) return { ip: real, src: "x-real-ip" };
+  const xff = String(req.headers["x-forwarded-for"] || "").split(",").map((x) => x.trim()).filter(Boolean);
+  const pick = xff[xff.length - hops];
+  if (pick && IP_RE.test(pick)) return { ip: pick, src: "xff" };
+  return { ip: sock, src: "soket" };
+}
+const clientIp = (req) => clientIpInfo(req).ip;
+global.EMLAK_clientIp = clientIp;                    // visitor-server.js aynı kuralı kullanır
+// Canlı doğrulama: ilk 200 istekte kaynak başına sayı + farklı adres sayısı (adresler tuzlu özetle sayılır, yazılmaz).
+const IP_PROBE = { n: 0, src: {}, seen: new Set(), done: false };
+function probeIp(req) {
+  if (IP_PROBE.done) return;
+  const i = clientIpInfo(req);
+  IP_PROBE.n++; IP_PROBE.src[i.src] = (IP_PROBE.src[i.src] || 0) + 1;
+  IP_PROBE.seen.add(crypto.createHash("sha256").update(i.ip).digest("hex").slice(0, 12));
+  if (IP_PROBE.n === 30 || IP_PROBE.n === 200) {
+    console.log("İstemci adresi kaynağı: " + JSON.stringify(IP_PROBE.src) + " · " + IP_PROBE.n + " istekte " + IP_PROBE.seen.size + " farklı adres (vekil adımı: " + PROXY_HOPS + ")");
+    if (IP_PROBE.n === 200) { IP_PROBE.done = true; IP_PROBE.seen.clear(); }
+  }
+}
 function rateLimit(req, bucket, max, windowMs) {
   return hitLimit(bucket + "|" + clientIp(req), max, windowMs).ok;
 }
@@ -755,13 +827,13 @@ const OTP = SMS.createOtp({ provider: SMS_PROVIDER, secret: SESSION_SECRET, conf
 const GSM_FORMAT = [10, 11, 12].indexOf(Number(process.env.EIDS_GSM_FORMAT)) >= 0 ? Number(process.env.EIDS_GSM_FORMAT) : 10;
 const NOTIFS_FILE = path.join(DATA_DIR, "notifications.json");
 let NOTIFS = [];
-try { NOTIFS = JSON.parse(fs.readFileSync(NOTIFS_FILE, "utf8")) || []; } catch (e) { NOTIFS = []; }
+try { NOTIFS = DEPO.read(NOTIFS_FILE, () => [], Array.isArray); } catch (e) { NOTIFS = []; console.error("Bildirim dosyası okunamadı; bildirimler boş başlatıldı."); }
 function pushNotification(uid, n) {
   if (!uid) return;
   const list = NOTIFS.filter((x) => x.uid === uid);
   if (list.length >= 100) NOTIFS = NOTIFS.filter((x) => x !== list[0]);
   NOTIFS.push({ id: "N" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), uid, at: new Date().toISOString(), type: String(n.type || ""), title: String(n.title || "").slice(0, 120), text: String(n.text || "").slice(0, 400), ilanId: n.ilanId || null, read: false });
-  try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(NOTIFS_FILE, JSON.stringify(NOTIFS)); } catch (e) { /* bildirim kaybı ilan akışını durdurmaz */ }
+  try { DEPO.write(NOTIFS_FILE, JSON.stringify(NOTIFS)); } catch (e) { /* bildirim kaybı ilan akışını durdurmaz */ }
 }
 // ── E-POSTA (mail.js): şifre sıfırlama · yeni mesaj bildirimi · kayıtlı arama bildirimi ─────────────
 // Yalnız bu ÜÇ hizmet iletisi gönderilir; pazarlama/duyuru iletisi YOKTUR (launchNotify listesi kullanılmaz).
@@ -942,7 +1014,8 @@ function eligibleForPublish(l) {
 function publishIfEligible(l) {
   if (!eligibleForPublish(l)) return false;
   const owner = l.ownerId ? USERS.find((x) => x.uid === l.ownerId) : null;
-  if (!owner || owner.banned || l.reported) return false;
+  if (!owner || owner.banned || l.reported || l.adminRemoved) return false;   // yönetimin kaldırdığı ilan sahibinin düzenlemesiyle geri gelemez
+  delete l.bannedHold;
   l.status = "active";
   return true;
 }
@@ -983,17 +1056,32 @@ function keepLocked(prev, merged) {
 }
 /** İlan için EİDS yetki sorgusu açar (arka plan). Kilit kapalıysa / kategori kapsam dışıysa null. */
 function requestPublish(l, opts) {
-  if (!PUBLISH_ENABLED || !eidsApiOf(l)) return null;
+  if (!PUBLISH_ENABLED || !eidsApiOf(l) || l.adminRemoved) return null;   // yönetimin kaldırdığı ilan için sorgu açılmaz
   const u = l.ownerId ? USERS.find((x) => x.uid === l.ownerId) : null;
   if (!u) return null;                                // sahipsiz (yönetici şifresiyle girilen) ilan yayına giremez
   return EIDS.submit(l.id, { vergiNo: u.accountKind === "tuzel" ? (u.vergiNo || null) : null, silent: !!(opts && opts.silent) });
+}
+const RENEW_GRACE_MS = ((CONF.eids && CONF.eids.renewGraceHours) || 24) * 3600 * 1000;
+/** Askıya alınan üyenin ilanı yayında kalmaz (silinmez: `pending` + bannedHold; askı kalkınca EİDS onayı geçerliyse geri döner). */
+function holdOwnerless() {
+  let n = 0;
+  LISTINGS.forEach((l) => {
+    if (l.status !== "active") return;
+    const o = l.ownerId ? USERS.find((x) => x.uid === l.ownerId) : null;
+    if (o && o.banned) { l.status = "pending"; l.bannedHold = true; n++; }
+  });
+  if (n) { saveListings(LISTINGS); console.log("Sahibi askıda olan ilan yayından alındı:", n); }
+  return n;
 }
 /** Günlük iş (saatlik çalışır): publish_until geçen ilan yayından kalkar (silinmez); sahibi "İlanı yenile" ile yeni sorgu açar. */
 function expirePublished() {
   let n = 0;
   const now = Date.now();
   LISTINGS.forEach((l) => {
-    if (l.status === "active" && typeof l.publishUntil === "string" && Date.parse(l.publishUntil) <= now && !(l.eidsCheck && l.eidsCheck.state === "EIDS_BEKLIYOR")) {
+    // Yenileme sorgusu sürerken ilan yayında kalır, ama en çok renewGraceHours: askıda kalan sorgu ilanı süresiz yayında tutmasın.
+    const waiting = l.eidsCheck && l.eidsCheck.state === "EIDS_BEKLIYOR";
+    const until = typeof l.publishUntil === "string" ? Date.parse(l.publishUntil) : NaN;
+    if (l.status === "active" && until <= now && !(waiting && until + RENEW_GRACE_MS > now)) {
       l.status = "rejected";
       l.eidsCheck = Object.assign({}, l.eidsCheck, { state: "SURESI_DOLDU", message: "İlan süresi doldu. Yeniden yayınlamak için ilanı yenileyin (yeni EİDS yetki sorgusu yapılır)." });
       pushNotification(l.ownerId, { type: "eids_sure", title: "İlan süreniz doldu", text: "“" + l.title + "” yayından kaldırıldı. Hesabım › İlanlarım'dan yenileyebilirsiniz.", ilanId: l.id });
@@ -1061,10 +1149,12 @@ async function handleApi(req, res, urlPath) {
     if (!phone) return sendJson(res, 400, { error: "Geçerli bir telefon girin (örn. 05XX XXX XX XX)." });
     if (USERS.some((u) => u.email === email)) return sendJson(res, 409, { error: "Bu e-posta ile zaten bir hesap var. Giriş yapın." });
     if (USERS.length >= (LIMITS.maxMembers || 5000)) return sendJson(res, 429, { error: "Üye kapasitesi dolu." });
+    // Site geneli saatlik tavan: adres başına sınır aşılsa bile üye dosyası sahte kayıtla doldurulamasın
+    if (!hitLimit("reg-site", LIMITS.registerPerHourSite || 300, 60 * 60 * 1000).ok) return sendJson(res, 429, { error: "Şu an çok fazla kayıt isteği var. Biraz sonra tekrar deneyin." });
     const u = {
       uid: "U" + Date.now().toString(36).toUpperCase() + crypto.randomBytes(2).toString("hex").toUpperCase(),
       name, email, phone, pass: hashPassword(pw),
-      role: ADMIN_EMAIL && email === ADMIN_EMAIL ? "admin" : "user",
+      role: "user",                                    // yeni hesap ASLA kendiliğinden yönetici olmaz (e-posta kayıtta doğrulanmaz)
       created: new Date().toISOString(),
       consent: { at: new Date().toISOString(), v: LEGAL_VERSION },
       // Hesap türü (EİDS hazırlığı): kullanıcı beyanıdır, yayın yetkisi VERMEZ
@@ -1084,12 +1174,19 @@ async function handleApi(req, res, urlPath) {
       return sendJson(res, 429, { error: "Çok fazla deneme. 15 dakika sonra tekrar deneyin." });
     }
     const b = await readBody(req, 4096);
-    const u = USERS.find((x) => x.email === normEmail(b.email));
+    const em = normEmail(b.email);
+    // HESAP başına başarısız deneme sınırı: adres değiştirerek tek hesaba sınırsız şifre denenemesin
+    const failKey = "ulogin-hesap|" + em, failMax = LIMITS.loginFailsPerAccount || 20;
+    if (!peekLimit(failKey, failMax, 15 * 60 * 1000)) return sendJson(res, 429, { error: "Bu hesap için çok fazla hatalı deneme yapıldı. 15 dakika sonra tekrar deneyin ya da “Şifremi unuttum”u kullanın." });
+    const u = USERS.find((x) => x.email === em);
     if (!u || !verifyPassword(String(b.password || ""), u.pass)) {
+      hitLimit(failKey, failMax, 15 * 60 * 1000);
       return sendJson(res, 401, { error: "E-posta ya da şifre hatalı." });
     }
     if (u.banned) return sendJson(res, 403, { error: "Hesabınız askıya alınmış. Bizimle iletişime geçin." });
-    if (ADMIN_EMAIL && u.email === ADMIN_EMAIL) u.role = "admin";
+    // ADMIN_EMAIL: yalnız e-posta kutusunun sahibi olduğu KANITLANMIŞ hesap yönetici olur (şifre sıfırlama bağlantısı o kutuya gider).
+    // Eskiden bu adresle ilk kaydolan kişi, adres kendisinin olmasa da yönetici oluyordu.
+    if (ADMIN_EMAIL && u.email === ADMIN_EMAIL && u.emailProven) u.role = "admin";
     u.lastLogin = new Date().toISOString();
     saveUsers(USERS);
     return sendJson(res, 200, { ok: true, token: signSession(u.uid), user: publicUser(u) });
@@ -1135,6 +1232,8 @@ async function handleApi(req, res, urlPath) {
     if (pw.length < 8) return sendJson(res, 400, { error: "Şifre en az 8 karakter olmalı." });
     u.pass = hashPassword(pw);
     markPasswordChanged(u);          // jeton tek kullanımlık; açık tüm oturumlar düşer
+    u.emailProven = true;            // bağlantı yalnız o e-posta kutusuna gider: kutunun sahibi olduğu kanıtlandı
+    if (ADMIN_EMAIL && u.email === ADMIN_EMAIL) u.role = "admin";
     saveUsers(USERS);
     return sendJson(res, 200, { ok: true });
   }
@@ -1153,8 +1252,10 @@ async function handleApi(req, res, urlPath) {
     const b = await readBody(req, 8192);
     let passChanged = false;
     if (b.newPassword != null) {
+      if (!hitLimit("pwchg|" + u.uid, 10, 15 * 60 * 1000).ok) return sendJson(res, 429, { error: "Çok fazla deneme. 15 dakika sonra tekrar deneyin." });
       if (!verifyPassword(String(b.currentPassword || ""), u.pass)) {
-        return sendJson(res, 401, { error: "Mevcut şifre hatalı." });
+        // 400: istemci her 401'de oturumu siler; yanlış yazılan mevcut şifre üyeyi sessizce oturumdan düşürüyordu
+        return sendJson(res, 400, { error: "Mevcut şifre hatalı." });
       }
       if (String(b.newPassword).length < 8) return sendJson(res, 400, { error: "Yeni şifre en az 8 karakter olmalı." });
       u.pass = hashPassword(String(b.newPassword));
@@ -1271,6 +1372,7 @@ async function handleApi(req, res, urlPath) {
     const l = NORMALIZE(cleanTapuIn(b));
     if (!l) return sendJson(res, 400, { error: "Geçersiz ilan verisi." });
     if (!l.title || !l.price || !l.district) return sendJson(res, 400, { error: "Başlık, fiyat ve ilçe zorunludur." });
+    { const err = checkListing(l, isAdmin); if (err) return sendJson(res, 400, { error: err }); }
     // Taşınmaz numarası zorunlu (yönetici hariç); aynı üyenin aynı taşınmaza ikinci ilanı engellenir
     if (!isAdmin && needsTapuNo(l) && !(l.details && /^\d{5,12}$/.test(l.details.tasinmazNo || ""))) {
       return sendJson(res, 400, { error: TAPU_MSG });
@@ -1315,7 +1417,7 @@ async function handleApi(req, res, urlPath) {
     const ph = persistPhotos(l.id, b.photos, { ownerId: l.ownerId, thumbs: b.thumbs }); // base64 → DATA_DIR/uploads dosyaları
     l.photos = ph.photos;
     delete l.vitrin; delete l.vitrinReq; l.featured = false; l.vitrinHome = false; l.vitrinTop = false;   // vitrin yalnız yönetim kararıyla (syncVitrin)
-    delete l.mod;                                                                                        // denetim notunu istemci yazamaz
+    delete l.mod; delete l.adminRemoved; delete l.bannedHold; delete l.reported;                         // denetim notunu ve yönetim işaretlerini istemci yazamaz
     LISTINGS.unshift(l);
     saveListings(LISTINGS);
     MODCHK.schedule(l.id);                                                                               // yanıttan sonra, arka planda
@@ -1373,11 +1475,10 @@ async function handleApi(req, res, urlPath) {
     const b = await readBody(req, 512);
     const l = LISTINGS.find((x) => x.id === b.id && x.status === "active");
     if (!l) return sendJson(res, 404, { error: "İlan bulunamadı." });
-    const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() ||
-      (req.socket && req.socket.remoteAddress) || "?";
+    const ip = clientIp(req);
     const key = ip + "|" + l.id;
     const now = Date.now();
-    if (VIEW_SEEN.size > 20000) VIEW_SEEN.clear();
+    if (VIEW_SEEN.size > 20000) { for (const [k, t] of VIEW_SEEN) if (!(t > now - VIEW_TTL)) VIEW_SEEN.delete(k); if (VIEW_SEEN.size > 20000) VIEW_SEEN.clear(); }
     if (!(VIEW_SEEN.get(key) > now - VIEW_TTL)) {
       VIEW_SEEN.set(key, now);
       l.views = (l.views || 0) + 1;
@@ -1398,11 +1499,23 @@ async function handleApi(req, res, urlPath) {
     const u = currentUser(req);
     if (u && l.ownerId === u.uid) return sendJson(res, 400, { error: "Kendi ilanınıza mesaj gönderemezsiniz." });
     const name = str(b.name, 80) || (u && u.name) || "";
-    const phone = str(b.phone, 25) || (u && u.phone && u.phone.display) || "";
+    const rawPhone = str(b.phone, 25);
+    const np = rawPhone ? normPhoneSrv(rawPhone) : null;
+    if (rawPhone && !np) return sendJson(res, 400, { error: "Geçerli bir telefon girin (örn. 05XX XXX XX XX)." });
+    const phone = (np && np.display) || (u && u.phone && u.phone.display) || "";
     const text = str(b.message, 1200);
     if (!name || !text || (!phone && !u)) return sendJson(res, 400, { error: "Ad, telefon ve mesaj zorunludur." });
     if (b.hp) return sendJson(res, 200, { ok: true }); // bal küpü: bot doldurur, sessizce yut
-    if (MESSAGES.length >= 2000) MESSAGES.length = 1999;
+    // HİÇBİR YAZIŞMA SİLİNMEZ. Eskiden 2000. mesajdan sonra en eski konuşmalar atılıyordu: üye olmadan gönderilen bir mesaj seli herkesin
+    // yazışmasını silebiliyordu. Artık üye olmayanlar için ilan başına ve site geneli saatlik tavan var; depo dolarsa yeni mesaj reddedilir.
+    if (!u && (!hitLimit("msg-ilan|" + l.id, LIMITS.guestMessagesPerListingHour || 30, 60 * 60 * 1000).ok ||
+               !hitLimit("msg-site", LIMITS.guestMessagesPerHourSite || 300, 60 * 60 * 1000).ok)) {
+      return sendJson(res, 429, { error: "Şu an çok fazla mesaj gönderiliyor. Biraz sonra tekrar deneyin ya da üye girişi yaparak yazın." });
+    }
+    if (MESSAGES.length >= (LIMITS.maxMessages || 20000)) {
+      console.error("Mesaj deposu dolu (" + MESSAGES.length + "): yeni mesaj reddedildi.");
+      return sendJson(res, 503, { error: "Mesaj şu an alınamıyor. Lütfen ilan sahibine telefonla ulaşın." });
+    }
     MESSAGES.unshift({
       mid: "M" + Date.now().toString(36).toUpperCase() + crypto.randomBytes(2).toString("hex").toUpperCase(),
       listingId: l.id, listingTitle: l.title, name, phone, email: str(b.email, 120) || (u && u.email) || "",
@@ -1474,7 +1587,7 @@ async function handleApi(req, res, urlPath) {
     if (!me) return sendJson(res, 401, { error: "Giriş gerekli." });
     if (req.method === "POST") {
       NOTIFS.forEach((x) => { if (x.uid === me.uid) x.read = true; });
-      try { fs.writeFileSync(NOTIFS_FILE, JSON.stringify(NOTIFS)); } catch (e) { /* yazılamadı */ }
+      try { DEPO.write(NOTIFS_FILE, JSON.stringify(NOTIFS)); } catch (e) { /* yazılamadı */ }
       return sendJson(res, 200, { ok: true });
     }
     const mine = NOTIFS.filter((x) => x.uid === me.uid).slice(-30).reverse();
@@ -1503,7 +1616,17 @@ async function handleApi(req, res, urlPath) {
       mid: m.mid, listingId: m.listingId, listingTitle: m.listingTitle, message: m.message,
       date: m.date, thread: m.thread || [], buyerRead: m.buyerRead !== false,
     }));
-    return sendJson(res, 200, { messages: MESSAGES.filter((m) => own.has(m.listingId)), sent, unread: unreadFor(u.uid) });
+    // Satıcıya giden kopyada ÜYE alıcının gizlilik tercihi uygulanır (adını / telefonunu gizleyen üye mesaj atınca da gizli kalır).
+    const forSeller = (m) => {
+      const bu = m.buyerId ? USERS.find((x) => x.uid === m.buyerId) : null;
+      if (!bu) return m;
+      const pv = bu.privacy || {}, o = Object.assign({}, m);
+      if (pv.hideName) o.name = str(bu.alias, 40) || "Üye";
+      if (pv.hidePhone) o.phone = "";
+      if (!pv.showEmail) o.email = "";
+      return o;
+    };
+    return sendJson(res, 200, { messages: MESSAGES.filter((m) => own.has(m.listingId)).map(forSeller), sent, unread: unreadFor(u.uid) });
   }
 
   // POST /api/my/reply {mid, text} — konuşmaya yanıt (satıcı ya da alıcı)
@@ -1561,22 +1684,30 @@ async function handleApi(req, res, urlPath) {
     const reasons = (MOD.reportReasons || []);
     const reason = reasons.indexOf(b.reason) >= 0 ? b.reason : "";
     if (!reason) return sendJson(res, 400, { error: "Bir şikayet nedeni seçin." });
-    const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || (req.socket && req.socket.remoteAddress) || "?";
+    const ip = clientIp(req);
     const who = crypto.createHmac("sha256", SESSION_SECRET).update("report|" + ip).digest("hex").slice(0, 20);
     const u = currentUser(req);
-    if (REPORTS.some((r) => r.listingId === l.id && r.who === who && r.status === "open")) {
+    if (u && l.ownerId === u.uid) return sendJson(res, 400, { error: "Kendi ilanınızı şikayet edemezsiniz." });
+    if (REPORTS.some((r) => r.listingId === l.id && r.status === "open" && (u ? r.uid === u.uid : (!r.uid && r.who === who)))) {
       return sendJson(res, 200, { ok: true, duplicate: true });
     }
-    if (REPORTS.length >= 3000) REPORTS.length = 2999;
+    // Açık şikayet silinmez: depo dolunca önce en eski KAPANMIŞ kayıt çıkar; yoksa üye olmayanın yeni şikayeti alınmaz.
+    if (REPORTS.length >= (LIMITS.maxReports || 5000)) {
+      let k = -1; for (let j = REPORTS.length - 1; j >= 0; j--) if (REPORTS[j].status !== "open") { k = j; break; }
+      if (k >= 0) REPORTS.splice(k, 1);
+      else if (!u) return sendJson(res, 429, { error: "Şikayet şu an alınamıyor. Yardım ve İletişim sayfasından bize yazabilirsiniz." });
+    }
+    // Üye olmayanlardan aynı ilana en çok 20 açık şikayet tutulur (yönetici zaten görür; sel depoyu doldurmasın)
+    if (!u && REPORTS.filter((r) => r.listingId === l.id && r.status === "open" && !r.uid).length >= 20) return sendJson(res, 200, { ok: true, duplicate: true });
     REPORTS.unshift({
       rid: "R" + Date.now().toString(36).toUpperCase() + crypto.randomBytes(2).toString("hex").toUpperCase(),
       listingId: l.id, listingTitle: l.title, reason, note: str(b.note, 600),
       who, uid: u ? u.uid : undefined, date: new Date().toISOString(), status: "open",
     });
-    // Eşik: farklı kişilerden gelen açık şikayetler
-    const open = new Set(REPORTS.filter((r) => r.listingId === l.id && r.status === "open").map((r) => r.who));
+    // Eşik: yalnız TELEFONU DOĞRULANMIŞ farklı üyelerin açık şikayetleri ilanı kendiliğinden incelemeye alır. Üye olmayanın şikayeti
+    // yöneticiye gider ama ilanı gizlemez: eskiden üç sahte adresle herhangi bir ilan yayından düşürülebiliyordu.
     let hidden = false;
-    if (open.size >= (MOD.reportThreshold || 3)) {
+    if (qualifiedReporters(l.id).size >= (MOD.reportThreshold || 3)) {
       l.status = "pending"; l.reported = true; hidden = true;
       saveListings(LISTINGS);
     }
@@ -1653,6 +1784,7 @@ async function handleApi(req, res, urlPath) {
     if (i < 0) return sendJson(res, 404, { error: "İlan bulunamadı." });
     const l = LISTINGS[i];
     if (b.action === "remove") {
+      EIDS.cancel(l.id);                              // bekleyen sorgu kuyruğunda vergi no kalmasın
       dropPhotos(l.photos);
       LISTINGS.splice(i, 1);
       saveListings(LISTINGS);
@@ -1671,7 +1803,8 @@ async function handleApi(req, res, urlPath) {
       if (!PUBLISH_ENABLED) return sendJson(res, 403, { error: PUBLISH_LOCK_MSG, locked: true });
       if (l.adminRemoved) return sendJson(res, 403, { error: "Bu ilan yönetim tarafından yayından kaldırıldı; Yardım ve İletişim üzerinden bize yazın." });
       if (!eidsApiOf(l)) return sendJson(res, 400, { error: "Bu kategoride ilan yayını şimdilik kapalıdır." });
-      if (l.eidsCheck && l.eidsCheck.state === "EIDS_BEKLIYOR" && !l.eidsCheck.hold) return sendJson(res, 200, { ok: true, state: "EIDS_BEKLIYOR" });
+      // Sorgu gerçekten kuyruktaysa bekle; iş kaydı kaybolmuşsa (EIDS_BEKLIYOR ama iş yok) yeni sorgu açılır, ilan çıkmaza girmesin
+      if (l.eidsCheck && l.eidsCheck.state === "EIDS_BEKLIYOR" && !l.eidsCheck.hold && EIDS.hasJob(l.id)) return sendJson(res, 200, { ok: true, state: "EIDS_BEKLIYOR" });
       if (!rateLimit(req, "eidsq", 20, 60 * 60 * 1000)) return sendJson(res, 429, { error: "Çok fazla deneme. Biraz sonra tekrar deneyin." });
       if (!u.eidsKullaniciKodu) return sendJson(res, 400, { error: "Önce Hesabım sayfasından e-Devlet (EİDS) ile kimlik doğrulaması yapın.", need: "eids" });
       const q = requestPublish(l, {});
@@ -1681,10 +1814,13 @@ async function handleApi(req, res, urlPath) {
     if (b.action !== "edit") return sendJson(res, 400, { error: "Bilinmeyen eylem." });
     const patch = b.value && typeof b.value === "object" ? b.value : null;
     if (!patch) return sendJson(res, 400, { error: "Geçersiz düzenleme verisi." });
+    { const rm = hitLimit("edit|" + u.uid, LIMITS.editsPerHour || 60, 60 * 60 * 1000);
+      if (!rm.ok) return sendJson(res, 429, { error: "Çok sık düzenleme yapıldı. " + minutesText(rm.retryMs) + " sonra tekrar deneyin." }); }
     const merged = keepLocked(l, NORMALIZE(Object.assign({}, l, cleanTapuIn(patch))));
     if (!merged || !merged.title || !merged.price || !merged.district) {
       return sendJson(res, 400, { error: "Başlık, fiyat ve ilçe zorunludur." });
     }
+    { const err = checkListing(merged, false); if (err) return sendJson(res, 400, { error: err }); }
     if (needsTapuNo(merged) && !(merged.details && /^\d{5,12}$/.test(merged.details.tasinmazNo || ""))) {
       return sendJson(res, 400, { error: TAPU_MSG });
     }
@@ -1698,6 +1834,11 @@ async function handleApi(req, res, urlPath) {
     delete merged.eids;                                // istemci "doğrulandı" gönderemez
     const newEids = l.eids;                            // eski elle belge kaydı SAKLANIR (yeni akışta kullanılmaz)
     const keyChanged = eidsKeyOf(merged) !== eidsKeyOf(l);   // taşınmaz no / plaka değişti → önceki yetki bu ilan için geçersiz
+    // Her numara değişikliği Bakanlığa yeni bir sorgu açar: üye başına günlük tavan (deneme-yanılmayla numara taraması olmasın)
+    if (keyChanged) {
+      const rk = hitLimit("eidskey|" + u.uid, LIMITS.eidsKeyChangesPerDay || 10, 24 * 60 * 60 * 1000);
+      if (!rk.ok) return sendJson(res, 429, { error: "Taşınmaz numarası / plaka bugün çok kez değiştirildi. Yarın tekrar deneyin ya da bize yazın." });
+    }
     const ph = Array.isArray(patch.photos) ? persistPhotos(l.id, patch.photos, { ownerId: l.ownerId, thumbs: patch.thumbs, keep: l.photos || [] }) : null;
     const keptPhotos = ph ? ph.photos : l.photos;
     if (ph) dropPhotos((l.photos || []).filter((x) => keptPhotos.indexOf(x) < 0));
@@ -1710,12 +1851,14 @@ async function handleApi(req, res, urlPath) {
       favCount: l.favCount || 0, photos: keptPhotos, priceHistory: hist,
       // Yönetici ön incelemesi yok: düzenleme ilanın durumunu DEĞİŞTİRMEZ. Tek istisna taşınmaz no / plaka
       // değişimidir: yetki o numara için verildiğinden ilan yayından çekilir ve YENİ EİDS sorgusu açılır.
-      status: keyChanged ? "pending" : l.status,
+      // Yönetimin kaldırdığı ilan düzenlemeyle geri gelmez (durumu ve işareti korunur; yeni sorgu da açılmaz).
+      status: keyChanged && !l.adminRemoved ? "pending" : l.status,
       eidsCheck: l.eidsCheck, eidsLock: l.eidsLock, publishUntil: l.publishUntil, eidsVerifiedAt: l.eidsVerifiedAt, legacy: l.legacy,
+      adminRemoved: l.adminRemoved, bannedHold: l.bannedHold, reported: l.reported, mod: l.mod, vitrin: l.vitrin, vitrinReq: l.vitrinReq,
       featured: l.featured, vitrinHome: l.vitrinHome, vitrinTop: l.vitrinTop, updated: new Date().toISOString(),
     });
     let eq = null;
-    if (keyChanged) { delete l.eidsLock; delete l.publishUntil; delete l.eidsVerifiedAt; delete l.eidsCheck; EIDS.cancel(l.id); eq = requestPublish(l, { silent: true }); }
+    if (keyChanged) { delete l.eidsLock; delete l.publishUntil; delete l.eidsVerifiedAt; delete l.eidsCheck; EIDS.cancel(l.id); if (!l.adminRemoved) eq = requestPublish(l, { silent: true }); }
     saveListings(LISTINGS);
     MODCHK.schedule(l.id);                             // içerik değiştiyse denetim yeniden çalışır (özet aynıysa atlanır)
     return sendJson(res, 200, Object.assign(
@@ -1888,8 +2031,10 @@ async function handleApi(req, res, urlPath) {
         if (!merged || !merged.title || !merged.price || !merged.district) {
           return sendJson(res, 400, { error: "Başlık, fiyat ve ilçe zorunludur." });
         }
+        { const err = checkListing(merged, true); if (err) return sendJson(res, 400, { error: err }); }
         { const tc = tapuConflict(Object.assign({}, merged, { id: l.id, ownerId: l.ownerId }));
           if (tc.ids.length) merged.dupOf = tc.ids; else delete merged.dupOf; }
+        const aKeyChanged = eidsKeyOf(merged) !== eidsKeyOf(l);   // yönetici de numarayı değiştirirse önceki EİDS onayı geçersizdir
         const aph = Array.isArray(patch.photos) ? persistPhotos(l.id, patch.photos, { ownerId: l.ownerId, thumbs: patch.thumbs, keep: l.photos || [] }) : null;
         const keptPhotos = aph ? aph.photos : l.photos;
         if (aph) dropPhotos((l.photos || []).filter((x) => keptPhotos.indexOf(x) < 0));
@@ -1901,10 +2046,16 @@ async function handleApi(req, res, urlPath) {
           eidsCheck: l.eidsCheck, eidsLock: l.eidsLock, publishUntil: l.publishUntil, eidsVerifiedAt: l.eidsVerifiedAt, legacy: l.legacy,
           dupOf: merged.dupOf,
           id: l.id, date: l.date, status: l.status, ownerId: l.ownerId, views: l.views || 0,
+          adminRemoved: l.adminRemoved, bannedHold: l.bannedHold, reported: l.reported, mod: l.mod, vitrin: l.vitrin, vitrinReq: l.vitrinReq,
           featured: l.featured, vitrinHome: l.vitrinHome, vitrinTop: l.vitrinTop,
           favCount: l.favCount || 0, photos: keptPhotos, priceHistory: hist,
           updated: new Date().toISOString(),
         });
+        if (aKeyChanged) {                               // YAYIN = YALNIZ EİDS: yeni numara için yeni sorgu; sonuç gelene dek ilan yayında değil
+          if (l.status === "active") l.status = "pending";
+          delete l.eidsLock; delete l.publishUntil; delete l.eidsVerifiedAt; delete l.eidsCheck; EIDS.cancel(l.id);
+          if (!l.adminRemoved) requestPublish(l, { silent: true });
+        }
         MODCHK.schedule(l.id);
         break;
       }
@@ -1952,7 +2103,7 @@ async function handleApi(req, res, urlPath) {
     const l = LISTINGS.find((x) => x.id === r.listingId);
     if (b.action === "dismiss") {
       r.status = "closed";
-      const stillOpen = REPORTS.some((x) => x.listingId === r.listingId && x.status === "open");
+      const stillOpen = qualifiedReporters(r.listingId).size >= (MOD.reportThreshold || 3);
       // İlan yalnız GEÇERLİ bir EİDS onayı varsa geri yayına döner (publishIfEligible); yoksa beklemede kalır
       if (l && l.reported && !stillOpen && l.status === "pending") { delete l.reported; publishIfEligible(l); saveListings(LISTINGS); }
     } else if (b.action === "reject") {
@@ -1986,8 +2137,11 @@ async function handleApi(req, res, urlPath) {
       return sendJson(res, 400, { error: "Kendi hesabınız üzerinde bu işlemi yapamazsınız." });
     }
     switch (b.action) {
-      case "ban": u.banned = true; break;
-      case "unban": u.banned = false; break;
+      case "ban": u.banned = true; holdOwnerless(); break;          // askıdaki üyenin ilanı yayında kalmaz (silinmez)
+      case "unban":
+        u.banned = false;
+        { let n = 0; LISTINGS.forEach((l) => { if (l.ownerId === u.uid && l.bannedHold) { delete l.bannedHold; if (publishIfEligible(l)) n++; } }); saveListings(LISTINGS); }
+        break;
       case "admin": u.role = "admin"; break;
       case "unadmin": u.role = "user"; break;
       case "password": {
@@ -2000,7 +2154,7 @@ async function handleApi(req, res, urlPath) {
       case "remove": {
         // Üye silinince ilanları da kaldırılır (fotoğraflarıyla birlikte)
         for (let k = LISTINGS.length - 1; k >= 0; k--) {
-          if (LISTINGS[k].ownerId === u.uid) { dropPhotos(LISTINGS[k].photos); LISTINGS.splice(k, 1); }
+          if (LISTINGS[k].ownerId === u.uid) { EIDS.cancel(LISTINGS[k].id); dropPhotos(LISTINGS[k].photos); LISTINGS.splice(k, 1); }
         }
         for (let k = SEARCHES.length - 1; k >= 0; k--) if (SEARCHES[k].uid === u.uid) SEARCHES.splice(k, 1);
         saveSearches(SEARCHES);
@@ -2019,14 +2173,32 @@ async function handleApi(req, res, urlPath) {
     const b = await readBody(req, 24 * 1024 * 1024);
     if (!Array.isArray(b.listings)) return sendJson(res, 400, { error: "Geçersiz yedek dosyası." });
     const fresh = [];
-    b.listings.slice(0, 2000).forEach((raw) => {
+    const cur = new Map(LISTINGS.map((x) => [x.id, x]));
+    let requery = 0;
+    b.listings.slice(0, LIMITS.maxListings || 10000).forEach((raw) => {
       const l = NORMALIZE(raw);
       if (!l || !l.id || !l.title) return;
       l.status = ["active", "pending", "rejected"].includes(raw.status) ? raw.status : "pending";
       if (raw.eidsLock && Array.isArray(raw.eidsLock)) l.eidsLock = raw.eidsLock.filter((x) => typeof x === "string").slice(0, 8);
       if (typeof raw.publishUntil === "string") l.publishUntil = raw.publishUntil;
       if (raw.eidsCheck && typeof raw.eidsCheck === "object" && EIDS_SVC.STATES.indexOf(raw.eidsCheck.state) >= 0) l.eidsCheck = raw.eidsCheck;
-      if (l.status === "active" && !eligibleForPublish(l)) l.status = "pending";   // yedekten de EİDS onayı olmadan yayına alınamaz
+      // Sunucunun tuttuğu alanlar yedekle birlikte geri gelir (yedek yalnız yöneticiden alınır): vitrin, yönetim işaretleri, doğrulama zamanı
+      if (typeof raw.eidsVerifiedAt === "string") l.eidsVerifiedAt = raw.eidsVerifiedAt;
+      if (typeof raw.adminRemoved === "string") l.adminRemoved = raw.adminRemoved;
+      if (raw.bannedHold === true) l.bannedHold = true;
+      if (raw.reported === true) l.reported = true;
+      if (raw.vitrin && typeof raw.vitrin === "object") l.vitrin = { home: typeof raw.vitrin.home === "string" ? raw.vitrin.home : undefined, top: typeof raw.vitrin.top === "string" ? raw.vitrin.top : undefined };
+      if (raw.vitrinReq && typeof raw.vitrinReq === "object" && vitrinPick(raw.vitrinReq)) l.vitrinReq = Object.assign(vitrinPick(raw.vitrinReq), { at: String(raw.vitrinReq.at || "") });
+      // YAYIN = YALNIZ EİDS. Yedekteki "onaylı" kaydı yalnız şu an sunucuda AYNI ilan için AYNI sorgu sonucu duruyorsa geçerlidir;
+      // aksi hâlde (silinmiş ilanın geri yüklenmesi, elle düzenlenmiş yedek) ilan yayına girmez, sahibi yeni yetki sorgusu açar.
+      const was = cur.get(l.id), ck = l.eidsCheck;
+      const same = !!(ck && was && was.eidsCheck && was.eidsCheck.state === "ONAYLI" && ck.state === "ONAYLI" &&
+        was.eidsCheck.checkedAt === ck.checkedAt && eidsKeyOf(was) === eidsKeyOf(l) && was.publishUntil === l.publishUntil);
+      if (ck && ck.state === "ONAYLI" && !same) {
+        l.eidsCheck = { state: "DOGRULAMA_GEREKLI", message: "İlan yedekten geri yüklendi. Yayına girmesi için yeni EİDS yetki sorgusu gerekir." };
+        delete l.publishUntil; delete l.eidsLock; delete l.eidsVerifiedAt; requery++;
+      }
+      if (l.status === "active" && (!eligibleForPublish(l) || l.adminRemoved)) l.status = "pending";   // yedekten de EİDS onayı olmadan yayına alınamaz
       l.photos = persistPhotos(l.id, raw.photos, { ownerId: l.ownerId, keep: "all" }).photos;   // yedekten yükleme (yalnız yönetici)
       if (Array.isArray(raw.priceHistory)) l.priceHistory = raw.priceHistory.slice(0, 10);
       fresh.push(l);
@@ -2042,9 +2214,10 @@ async function handleApi(req, res, urlPath) {
     } catch (e) { return sendJson(res, 500, { error: "Mevcut ilanların yedeği alınamadı; yükleme yapılmadı." }); }
     const before = LISTINGS.length;
     LISTINGS = fresh;
+    syncAllVitrin();
     saveListings(LISTINGS);
     MODCHK.sweep();
-    return sendJson(res, 200, { ok: true, count: fresh.length, before, backup });
+    return sendJson(res, 200, { ok: true, count: fresh.length, before, backup, requery });
   }
 
   return sendJson(res, 404, { error: "Bulunamadı." });
@@ -3075,7 +3248,7 @@ function handleEidsCallback(req, res) {
       u.eidsVia = EIDS_LIVE ? "live" : "mock";
       saveUsers(USERS);
       // e-Devlet doğrulamasını bekleyen ilanları için sorgu kendiliğinden açılır
-      LISTINGS.filter((l) => l.ownerId === u.uid && l.status !== "active" && (!l.eidsCheck || l.eidsCheck.state === "KULLANICI_KODU_GEREKLI"))
+      LISTINGS.filter((l) => l.ownerId === u.uid && l.status !== "active" && !l.adminRemoved && (!l.eidsCheck || l.eidsCheck.state === "KULLANICI_KODU_GEREKLI" || l.eidsCheck.state === "DOGRULAMA_GEREKLI"))
         .slice(0, 20).forEach((l) => { try { requestPublish(l, { silent: true }); } catch (e) { /* tek ilan hatası akışı durdurmaz */ } });
       return done(null);
     })
@@ -3086,6 +3259,7 @@ const ALIAS_HOSTS = new Set(((CONF.seo && CONF.seo.aliasHosts) || []).map((h) =>
 const ALIAS_TARGET = String((CONF.seo && CONF.seo.siteUrl) || "").replace(/\/+$/, "");
 const server = http.createServer((req, res) => {
   try {
+    probeIp(req);
     // HTTP → HTTPS (yalnızca proxy açıkça http dediğinde ve host bilinen bir
     // yayın host'uysa; aksi halde yönlendirme yapılmaz, istek normal servis edilir).
     const host = (req.headers.host || "").toLowerCase();
@@ -3404,7 +3578,7 @@ const server = http.createServer((req, res) => {
   }
 });
 
-sweepOrphanPhotos(); // boyut defterini kur + yetim fotoğrafları temizle
+sweepOrphanPhotos(); // boyut defterini kur + yetim fotoğrafları temizle (ilan dosyası yedekten kurtarıldıysa SİLMEZ)
 
 // TEK SEFERLİK TAŞIMA (18 Ara 2026, işletme isteği): villa ilanı işletme sahibinin diğer ilanlarının bulunduğu hesaba geçer.
 // Hedef hesap e-postayla değil, aynı kişinin mevcut ilanı üzerinden bulunur (repoya kişisel veri yazılmaz). Eşitse hiçbir şey yapmaz.
@@ -3452,13 +3626,18 @@ sweepOrphanPhotos(); // boyut defterini kur + yetim fotoğrafları temizle
   if (n) { saveListings(LISTINGS); console.log("İlan süresi " + days + " güne uzatıldı: " + n + " ilan."); }
 })();
 
-syncAllVitrin();
-setInterval(syncAllVitrin, 60 * 60 * 1000).unref();
-expireEids();
-setInterval(expireEids, 60 * 60 * 1000).unref();
-setInterval(expirePublished, 60 * 60 * 1000).unref();
-expirePublished();
+// Saatlik işler: hata (ör. disk dolu) süreci DÜŞÜRMEZ; günlüğe yazılır, bir sonraki turda yeniden denenir.
+const hourly = (name, fn) => { const run = () => { try { fn(); } catch (e) { console.error(name + " işi hata verdi:", e.code || e.message); } }; run(); setInterval(run, 60 * 60 * 1000).unref(); };
+hourly("Vitrin", syncAllVitrin);
+hourly("EİDS izin süresi", expireEids);
+hourly("İlan süresi", expirePublished);
+hourly("Askıdaki üye ilanları", holdOwnerless);
 EIDS.resume();   // yeniden başlatmadan önce EIDS_BEKLIYOR'da kalan sorgular sürdürülür
+// İş kaydı kaybolmuş bekleyen ilan (EIDS_BEKLIYOR, askıda değil, kuyrukta yok) çıkmazda kalmasın: sorgu yeniden açılır.
+try {
+  LISTINGS.filter((l) => l.eidsCheck && l.eidsCheck.state === "EIDS_BEKLIYOR" && !l.eidsCheck.hold && !EIDS.hasJob(l.id)).slice(0, 50)
+    .forEach((l) => { try { requestPublish(l, { silent: true }); } catch (e) { /* tek ilan akışı durdurmaz */ } });
+} catch (e) { console.error("Bekleyen EİDS sorguları yeniden açılamadı."); }
 // Kayıtlı arama bildirimi: saatlik + açılıştan kısa süre sonra (yeniden başlatmada kaçan çalışma telafi edilir)
 setInterval(() => { try { runSearchAlerts(); } catch (e) { console.error("Arama bildirimi işi hata verdi."); } }, 60 * 60 * 1000).unref();
 setTimeout(() => { try { runSearchAlerts(); } catch (e) { console.error("Arama bildirimi işi hata verdi."); } }, 60 * 1000).unref();

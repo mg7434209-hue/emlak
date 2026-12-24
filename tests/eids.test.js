@@ -96,6 +96,10 @@ const withId = (w, id) => { w.listing.details.tasinmazNo = String(id); };
     assert.strictEqual(C.resolvePublishUntil("saçma", now, 30).source, "default");
     assert.strictEqual(C.resolvePublishUntil("2027-01-15T00:00:00Z", now, 30).date.toISOString(), "2027-01-15T00:00:00.000Z");
     assert.strictEqual(C.resolvePublishUntil("P45D", now, 30).date.toISOString(), "2027-01-04T10:00:00.000Z");
+    // saat dilimi yazılmamış tarih Türkiye saatidir (UTC+3): ilan izinli süreden 3 saat fazla yayında kalmaz
+    assert.strictEqual(C.resolvePublishUntil("2027-01-15T00:00:00", now, 30).date.toISOString(), "2027-01-14T21:00:00.000Z");
+    assert.strictEqual(C.resolvePublishUntil("2027-01-15", now, 30).date.toISOString(), "2027-01-14T21:00:00.000Z");
+    assert.strictEqual(C.resolvePublishUntil("2027-01-15T12:00:00+03:00", now, 30).date.toISOString(), "2027-01-15T09:00:00.000Z");
     assert.strictEqual(C.resolvePublishUntil("P1M", now, 30).date.toISOString(), "2026-12-20T10:00:00.000Z");
   });
 

@@ -324,7 +324,8 @@ const ip = () => ({ "X-Forwarded-For": "9.8." + Math.floor(++ipN / 250) + "." + 
     const n0 = smtp.messages.length;
     await on.post("api/auth/forgot", { email: O.email }, ip()); assert.ok(await smtp.waitFor(n0 + 1));
     const pending = tokenOf(smtp.messages[n0]); tokens.push(pending);
-    assert.strictEqual((await on.post("api/auth/update", { currentPassword: "yanlis", newPassword: "Degisti12345!" }, O.h)).s, 401);
+    assert.strictEqual((await on.post("api/auth/update", { currentPassword: "yanlis", newPassword: "Degisti12345!" }, O.h)).s, 400);   // 401 değil: istemci 401'de oturumu siler
+    assert.strictEqual((await on.call("api/auth/me", {}, O.h)).s, 200, "yanlış mevcut şifre oturumu düşürdü");
     assert.strictEqual((await on.call("api/auth/me", {}, O.h)).s, 200, "hatalı denemede oturum düşmemeli");
     const up = await on.post("api/auth/update", { currentPassword: "Sifre12345!", newPassword: "Degisti12345!" }, O.h);
     assert.strictEqual(up.s, 200); assert.ok(up.j.token, "yeni jeton dönmedi");

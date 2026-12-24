@@ -113,7 +113,10 @@ function resolvePublishUntil(ilanSuresi, nowMs, defaultDays) {
     d.setTime(d.getTime() + ((Number(m[3] || 0) * 7 + Number(m[4] || 0)) * 86400 + Number(m[5] || 0) * 3600 + Number(m[6] || 0) * 60 + Number(m[7] || 0)) * 1000);
     return { date: d, source: "eids" };
   }
-  const t = Date.parse(s);
+  // Saat dilimi yazılmamış tarih TÜRKİYE saati sayılır (UTC+3); sunucu UTC çalışır. Aksi hâlde ilan izin verilen süreden 3 saat fazla yayında kalırdı.
+  const zoned = /(Z|[+-]\d{2}:?\d{2})$/i.test(s);
+  const iso = zoned ? s : (/^\d{4}-\d{2}-\d{2}$/.test(s) ? s + "T00:00:00+03:00" : (/^\d{4}-\d{2}-\d{2}T[\d:.]+$/.test(s) ? s + "+03:00" : s));
+  const t = Date.parse(iso);
   return Number.isNaN(t) ? dflt() : { date: new Date(t), source: "eids" };
 }
 

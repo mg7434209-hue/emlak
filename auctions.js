@@ -33,13 +33,11 @@ function create(ctx) {
   const DOC_TYPES = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
   const DOC_DEFS = (seg) => ((AC.docs || {})[seg] || (AC.docs || {}).diger || []);
 
-  function load() { try { return JSON.parse(fs.readFileSync(STORE, "utf8")); } catch (e) { return []; } }
+  const DEPO = require("./depo");
+  function load() { return DEPO.read(STORE, () => [], Array.isArray); }
   let AUCTIONS = load();
   function save() {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const tmp = STORE + ".tmp";
-    fs.writeFileSync(tmp, JSON.stringify(AUCTIONS, null, 1));
-    fs.renameSync(tmp, STORE);
+    DEPO.write(STORE, JSON.stringify(AUCTIONS, null, 1));
   }
   const now = () => Date.now();
   const ms = (iso) => new Date(iso).getTime();
@@ -85,7 +83,7 @@ function create(ctx) {
     if (!ctx.notify) return;
     const send = (uid, title, text) => { try { if (uid) ctx.notify(uid, { type: "ihale", title, text, ilanId: a.listingId }); } catch (e) { /* bildirim akışı durdurmaz */ } };
     const tl = (n) => new Intl.NumberFormat("tr-TR").format(n) + " ₺";
-    const due = a.result && a.result.payDeadline ? new Date(a.result.payDeadline).toLocaleDateString("tr-TR") : "";
+    const due = a.result && a.result.payDeadline ? new Date(a.result.payDeadline).toLocaleDateString("tr-TR", { timeZone: "Europe/Istanbul" }) : "";
     if (top && reserveMet) {
       send(top.uid, "İhaleyi kazandınız", "“" + a.title + "” ihalesini " + tl(top.amount) + " teklifle kazandınız. Kalan bedeli " + due + " tarihine kadar ödeyip devri tamamlayın; ödenmezse teminat irat kaydedilir.");
       send(a.ownerId, "İhaleniz sonuçlandı", "“" + a.title + "” ihalesi " + tl(top.amount) + " ile sonuçlandı. Alıcının kalan bedeli ödeme son günü: " + due + ".");
@@ -101,7 +99,7 @@ function create(ctx) {
     AUCTIONS.forEach((a) => { if (settle(a)) changed = true; });
     if (changed) save();
   }
-  setInterval(tick, 5000).unref();
+  setInterval(() => { try { tick(); } catch (e) { console.error("İhale işi hata verdi:", e.code || e.message); } }, 5000).unref();
 
   function view(a, u, full) {
     const ph = phase(a);
@@ -111,6 +109,7 @@ function create(ctx) {
     const out = {
       aid: a.aid, listingId: a.listingId, title: a.title, city: l.city || a.city || "", district: l.district || a.district || "",
       segment: l.segment || a.segment || "", photo: photo.startsWith("data:") ? "" : photo,
+      listingLive: l.status === "active",
       phase: ph, startsAt: a.startsAt, endsAt: a.endsAt, startPrice: a.startPrice, minStep: a.minStep,
       current: currentPrice(a), nextMin: nextMin(a), bidCount: a.bids.length,
       depositPct: a.depositPct, depositAmount: a.depositAmount,
@@ -223,6 +222,7 @@ function create(ctx) {
       const admin = isAdminReq(req);
       if (!l || (l.ownerId !== u.uid && !admin)) return sendJson(res, 403, { error: "Yalnızca kendi ilanınızı ihaleye çıkarabilirsiniz." });
       if (l.status !== "active") return sendJson(res, 400, { error: "İhaleye çıkarmak için ilanın yayında olması gerekir." });
+      if (l.category === "kiralik") return sendJson(res, 400, { error: "Kiralık ilan ihaleye çıkarılamaz; ihale yalnız satılık ilanlar içindir." });
       if (AUCTIONS.some((a) => a.listingId === l.id && a.state !== "ended" && a.state !== "cancelled")) {
         return sendJson(res, 409, { error: "Bu ilan için zaten açık bir ihale var." });
       }
@@ -334,6 +334,8 @@ function create(ctx) {
       if (ph === "scheduled") return sendJson(res, 400, { error: "İhale henüz başlamadı." });
       if (ph !== "live") return sendJson(res, 400, { error: "İhale sona erdi." });
       if (u.uid === a.ownerId) return sendJson(res, 400, { error: "Kendi ihalenize teklif veremezsiniz." });
+      // İlan yayından çıktıysa (EİDS yetkisi düştü, süre doldu, yönetim kaldırdı) ihale teklif almaz: yetkisi olmayan satış sürmesin.
+      { const li = ctx.listing(a.listingId); if (!li || li.status !== "active") return sendJson(res, 409, { error: "Bu ihalenin ilanı şu an yayında değil; teklif alınamıyor.", listingLive: false }); }
       const d = a.deposits[u.uid];
       if (!d || d.status !== "paid") return sendJson(res, 403, { error: "Teklif vermek için teminatınızın onaylanmış olması gerekir.", needDeposit: true });
       const top = topBid(a);
