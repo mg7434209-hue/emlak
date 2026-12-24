@@ -39,7 +39,7 @@
       // İlan numarası yazıldıysa doğrudan ilana git ("EA1001", "#EAMV8…")
       const no = text.replace(/^#|\s+/g, "").toUpperCase();
       if (/^EA[0-9A-Z]{3,}$/.test(no)) { location.href = "ilan.html?id=" + encodeURIComponent(no); return; }
-      const f = text ? AI.parseQuery(text) : {};
+      const f = text ? AI.parseQuery(text, seg) : {};
       if (!f.segment) f.segment = seg;
       location.href = "ilanlar.html?" + AI.filtersToQS(f) + (text ? "&q=" + encodeURIComponent(text) : "");
     };

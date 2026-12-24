@@ -93,7 +93,7 @@
       const payload = {
         name: $("#rName").value.trim(), email: $("#rEmail").value.trim(),
         phone: $("#rPhone").value.trim(), password: $("#rPass").value,
-        userType: $("#rType").value, launchNotify: $("#rNotify").checked,
+        userType: $("#rType").value,
       };
       const out = $("#registerOut");
       if (!payload.name || !payload.email || !payload.phone || !payload.password) {

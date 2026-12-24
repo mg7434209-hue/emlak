@@ -853,18 +853,22 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
         assert.ok(wa.startsWith("https://wa.me/?text=") && decodeURIComponent(wa).includes("https://www.ilanai.info/ilan.html?id=" + shareId + "&k=wa") && decodeURIComponent(wa).includes("Arayüz deneme dairesi"), wa);
         const ap = Object.fromEntries(await pg.locator(".share-group a[data-share]").evaluateAll((a) => a.map((x) => [x.dataset.share, x.href])));
         for (const [k, host] of [["fb", "https://www.facebook.com/sharer/"], ["x", "https://x.com/intent/post?"], ["tg", "https://t.me/share/url?"]]) assert.ok(ap[k].startsWith(host) && decodeURIComponent(ap[k]).includes("ilan.html?id=" + shareId + "&k=" + k), k + " " + ap[k]);
-        await pg.click('[data-share="ig"]'); await sleep(400);
+        const tel = w === 390;   // telefonda yan grup gizlidir (iletişim çubuğu var); aynı düğmeler fiyatın altındaki "Paylaş" penceresindedir
+        assert.strictEqual(await pg.locator('.share-group [data-share="ig"]').first().isVisible(), !tel, "yan paylaş grubu: telefonda gizli, masaüstünde açık olmalı");
+        const inDlg = async (k) => { if (tel) { if (!(await pg.locator("#shareDlg").count())) await pg.click("#shareTop"); await pg.click('#shareDlg [data-share="' + k + '"]'); } else await pg.click('[data-share="' + k + '"]'); };
+        await inDlg("ig"); await sleep(400);
         assert.strictEqual(await pg.evaluate(() => navigator.clipboard.readText()), "https://www.ilanai.info/ilan.html?id=" + shareId + "&k=ig");
         assert.ok(/Instagram/.test(await pg.locator(".toast").last().innerText())); assert.strictEqual(await pg.evaluate(() => window.__shared.splice(0).length), 1);
-        await pg.click("#shareTop"); assert.strictEqual(await pg.locator("#shareDlg [data-share]").count(), 7); await shot(pg, "paylas-pencere-" + w); await pg.click("#shareDlg [data-sh-close]");
-        await pg.click('[data-share="kopya"]'); await sleep(250);
+        if (!(await pg.locator("#shareDlg").count())) await pg.click("#shareTop");
+        assert.strictEqual(await pg.locator("#shareDlg [data-share]").count(), 7); await shot(pg, "paylas-pencere-" + w); await pg.click("#shareDlg [data-sh-close]");
+        await inDlg("kopya"); await sleep(250);
         assert.strictEqual(await pg.evaluate(() => navigator.clipboard.readText()), "https://www.ilanai.info/ilan.html?id=" + shareId + "&k=kopya");
         assert.ok(/kopyalandı/i.test(await pg.locator(".toast").last().innerText()));
-        await pg.click('[data-share="paylas"]'); await sleep(150);
+        await inDlg("paylas"); await sleep(150);
         const sh = await pg.evaluate(() => window.__shared);
         assert.strictEqual(sh.length, 1); assert.strictEqual(sh[0].url, "https://www.ilanai.info/ilan.html?id=" + shareId + "&k=paylas");
         assert.strictEqual(await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, w + " px taşma");
-        if (w === 390) assert.deepStrictEqual(await small(pg, ".share-group .btn"), [], "44 px altı hedef");
+        if (w === 390) { if (!(await pg.locator("#shareDlg").count())) await pg.click("#shareTop"); assert.deepStrictEqual(await small(pg, "#shareDlg .share-group .btn"), [], "44 px altı hedef"); }
         await shot(pg, "paylas-" + w);
         assert.deepStrictEqual(pg.__errs, [], w + " px"); await ctx.close();
       }
@@ -923,7 +927,11 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
         // yayında olmayan ilanda bu düğmeler yok
         const mism = await pg.evaluate(() => [...document.querySelectorAll("#myList .my-row")].filter((r) => /Yayında/.test(r.querySelector(".state-chip").textContent) !== !!r.querySelector("[data-qr-my]")).length);
         assert.ok((await pg.locator("#myList .my-row").count()) >= 2 && mism === 0, "QR düğmesi tam olarak yayındaki ilanlarda olmalı (uyuşmayan satır: " + mism + ")");
-        if (w === 390) assert.deepStrictEqual(await small(pg, "#myList [data-share-my], #myList [data-qr-my], #shopCopy, #shopQr"), [], "44 px altı hedef");
+        // satırda görünen: tek birincil eylem + Gör/Önizle + Düzenle; kalanlar "Diğer" altında (klavyeyle de açılır)
+        assert.ok(!(await row.locator("[data-share-my]").isVisible()) && await row.locator('[data-my="edit"]').isVisible(), "Paylaş satırda açıkta ya da Düzenle gizli");
+        await row.locator(".my-more > summary").focus(); await pg.keyboard.press("Enter"); await sleep(150);
+        assert.ok(await row.locator("[data-share-my]").isVisible() && await row.locator('[data-my="remove"]').isVisible(), "'Diğer' klavyeyle açılmadı");
+        if (w === 390) assert.deepStrictEqual(await small(pg, "#myList [data-share-my], #myList [data-qr-my], #myList .my-more > summary, #shopCopy, #shopQr"), [], "44 px altı hedef");
         // Paylaş penceresi
         await row.locator("[data-share-my]").click(); await sleep(200);
         assert.ok(await pg.locator("#shareDlg .share-group").count() === 1 && /İlan no: /.test(await pg.locator("#shareDlg").innerText()));
@@ -996,6 +1004,168 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
       const r = await pg.evaluate(() => ({ top: document.getElementById("err-004").getBoundingClientRect().top, hdr: document.querySelector(".site-header").getBoundingClientRect().bottom }));
       assert.ok(r.top >= r.hdr - 1, "çapa başlığın altında kaldı: " + JSON.stringify(r));
       await ctx.close();
+    });
+    // ── ARAYÜZ DÜZELTMELERİ (23 Ara 2026) ─────────────────────────────────────────────────────────────────
+    const phone = (w, h, o) => newCtx(Object.assign({ w: w || 390, h: h || 844 }, o || {}));
+    const RANGES = () => { EMLAK.config.limits = EMLAK.config.limits || {}; if (!EMLAK.config.limits.ranges) EMLAK.config.limits.ranges = { price: [1, 1e12], m2: [1, 1e7], age: [0, 300], km: [0, 5e6] }; };
+    await t("ilanlar (telefon): açık süzgeç kutusu yapışmaz; 'Uygula' kutuyu kapatıp sonuç sayısına götürür; süzgeç + sayfa adreste kalır, 'Temizle' adresi temizler; araç sorgusu seçili bölümle anlaşılır", async () => {
+      const { ctx, pg } = await phone(360, 740);
+      await pg.goto(BASE + "ilanlar.html", { waitUntil: "load" }); await sleep(800);
+      await pg.click("#filtersToggle"); await sleep(150);
+      assert.strictEqual(await pg.evaluate(() => getComputedStyle(document.querySelector(".filters")).position), "static", "açık süzgeç kutusu yapışıyor");
+      await pg.selectOption("#fCat", "satilik"); await pg.fill("#fMax", "900000000");
+      await pg.locator("#applyBtn").scrollIntoViewIfNeeded(); await pg.click("#applyBtn"); await sleep(400);
+      const a = await pg.evaluate(() => ({ open: document.querySelector(".filters").classList.contains("open"), top: document.querySelector("#count").getBoundingClientRect().top, h: innerHeight, hdr: document.querySelector(".site-header").getBoundingClientRect().bottom, q: location.search }));
+      assert.ok(!a.open && a.top >= a.hdr - 1 && a.top < a.h / 2, "Uygula sonrası kutu açık ya da sonuç sayısı görünmüyor: " + JSON.stringify(a));
+      assert.ok(/category=satilik/.test(a.q) && /max=900000000/.test(a.q) && !/segment=emlak/.test(a.q), "süzgeç adrese yazılmadı: " + a.q);
+      await pg.reload({ waitUntil: "load" }); await sleep(700);
+      assert.deepStrictEqual([await pg.inputValue("#fCat"), await pg.inputValue("#fMax")], ["satilik", "900000000"], "yenileyince süzgeç kayboldu");
+      await pg.click("#filtersToggle"); await pg.click("#clearBtn"); await sleep(700);
+      assert.ok(/ilanlar\.html$/.test(pg.url()), "Temizle sonrası adres: " + pg.url());
+      // araç: "araç" sözcüğü geçmese de seçili bölüm ipucudur; hiçbir ölçüt çıkmazsa "anladı" notu görünmez
+      const pq = await pg.evaluate(() => [EMLAK.ai.parseQuery("2015 model üstü dizel otomatik", "vasita"), EMLAK.ai.parseQuery("2015 model üstü dizel otomatik"), EMLAK.ai.parseQuery("3+1 daire", "vasita").segment]);
+      assert.deepStrictEqual([pq[0].segment, pq[0].minYear, pq[0].fuel, pq[0].gear, pq[1].segment, pq[2]], ["vasita", 2015, "Dizel", "Otomatik", undefined, "emlak"]);
+      await pg.goto(BASE + "ilanlar.html?segment=vasita&q=" + encodeURIComponent("2015 model üstü dizel otomatik"), { waitUntil: "load" }); await sleep(700);
+      assert.deepStrictEqual([await pg.inputValue("#fFuel"), await pg.inputValue("#fGear"), await pg.inputValue("#fMinYear"), await pg.locator("#aiNote").isVisible()], ["Dizel", "Otomatik", "2015", true]);
+      await pg.goto(BASE + "ilanlar.html?q=qwrtzx", { waitUntil: "load" }); await sleep(700);
+      assert.strictEqual(await pg.locator("#aiNote").isVisible(), false, "hiçbir şey anlaşılmadığı hâlde 'anladı' notu");
+      assert.deepStrictEqual(pg.__errs, []); await ctx.close();
+    });
+    await t("İlan Ver (telefon): hata ilgili alanın altında (role=alert), alan değişince kalkar; eksi fiyat / sınır dışı km / geçersiz plaka reddedilir; ofis hesabında 'İlanı Veren' ofis gelir", async () => {
+      const { ctx, pg } = await phone(390, 844, { user: true });
+      await pg.goto(BASE + "ilan-ver.html", { waitUntil: "load" }); await sleep(800);
+      await pg.click('#startGrid [data-start="emlak"]'); await pg.click("#stSkip"); await sleep(250);
+      await pg.click("#wzGroup li >> nth=0"); await pg.click('#wzKind li[data-v="daire"]'); await pg.click('#wzCat li[data-v="satilik"]'); await pg.click("#wzGo"); await sleep(450);
+      assert.strictEqual(await pg.inputValue("#pSellerType"), "ofis", "emlak işletmesi hesabında ön değer ofis değil");
+      const errOf = () => pg.evaluate(() => [...document.querySelectorAll(".field-err")].map((p) => { const r = p.getBoundingClientRect(), f = p.previousElementSibling; return { f: f && f.id, role: p.getAttribute("role"), text: p.textContent, vis: r.top > 0 && r.bottom < innerHeight, desc: f && f.getAttribute("aria-describedby") === p.id }; }));
+      await pg.locator("#toPreview").scrollIntoViewIfNeeded(); await pg.click("#toPreview"); await sleep(900);
+      let e = await errOf();
+      assert.ok(e.length === 1 && e[0].f === "pCity" && e[0].role === "alert" && e[0].vis && e[0].desc && /il seçin/.test(e[0].text), "il hatası alanın altında değil: " + JSON.stringify(e));
+      await pg.selectOption("#pCity", "İzmir"); await sleep(100);
+      assert.deepStrictEqual(await errOf(), [], "alan değişince hata kalkmadı");
+      await pg.selectOption("#pDistrict", "Konak"); await pg.fill("#pPrice", "-5"); await pg.fill("#pM2", "120");
+      await pg.locator("#toPreview").scrollIntoViewIfNeeded(); await pg.click("#toPreview"); await sleep(900);
+      e = await errOf(); assert.ok(e.length === 1 && e[0].f === "pPrice" && e[0].vis, "eksi fiyat kabul edildi: " + JSON.stringify(e));
+      assert.ok(await pg.locator("#ivPreview").isHidden(), "hatalı formla önizleme açıldı");
+      // araç: plaka zorunlu ve kalıba uymalı; km sınırı
+      await pg.goto(BASE + "ilan-ver.html?tur=arac", { waitUntil: "load" }); await sleep(800);
+      await pg.evaluate(RANGES);
+      await pg.click("#stSkip"); await sleep(250);
+      await pg.click("#wzGroup li >> nth=0"); await pg.click("#wzKind li >> nth=0"); await pg.click('#wzCat li[data-v="satilik"]'); await pg.click("#wzGo"); await sleep(450);
+      await pg.selectOption("#pCity", "Antalya"); await pg.selectOption("#pDistrict", "Manavgat"); await pg.fill("#pPrice", "900000");
+      await pg.selectOption("#pBrand", { index: 1 }); await pg.fill("#pModel", "Deneme"); await pg.fill("#pYear", "2016"); await pg.fill("#pKm", "120000");
+      const prev = async () => { await pg.locator("#toPreview").scrollIntoViewIfNeeded(); await pg.click("#toPreview"); await sleep(900); return errOf(); };
+      e = await prev(); assert.ok(e.length === 1 && e[0].f === "kf_plaka" && /zorunlu/.test(e[0].text), "boş plaka geçti: " + JSON.stringify(e));
+      await pg.fill("#kf_plaka", "abc");
+      e = await prev(); assert.ok(e.length === 1 && e[0].f === "kf_plaka" && /geçersiz/.test(e[0].text), "'abc' plaka geçti: " + JSON.stringify(e));
+      await pg.fill("#kf_plaka", "07 abc 123"); await pg.fill("#pKm", "99999999");
+      e = await prev(); assert.ok(e.length === 1 && e[0].f === "pKm" && /arasında/.test(e[0].text), "sınır dışı km geçti: " + JSON.stringify(e));
+      await pg.fill("#pKm", "");
+      e = await prev(); assert.ok(e.length === 1 && e[0].f === "pKm", "boş km: " + JSON.stringify(e));
+      await pg.fill("#pKm", "120000");
+      e = await prev(); assert.deepStrictEqual(e, []); assert.ok(await pg.locator("#ivPreview").isVisible(), "geçerli araç formu önizlemeye geçmedi");
+      assert.deepStrictEqual(pg.__errs, []); await ctx.close();
+    });
+    await t("ilan detayı (360×740): mesaj yazarken iletişim çubuğu çekilir, telefon 'abc' reddedilir, gönderim sonucu çubukların üstünde görünür; yan karttaki yinelenen düğmeler telefonda gizli", async () => {
+      const { ctx, pg } = await phone(360, 740);
+      await pg.goto(BASE + "ilan.html?id=" + shareId, { waitUntil: "load" }); await sleep(900);
+      assert.deepStrictEqual(await pg.evaluate(() => ["#callBtn", ".sc-seller .sc-dup", ".sc-seller .share-group", "#printBtn"].map((q) => { const el = document.querySelector(q); return !!el && el.offsetParent !== null; })), [false, false, false, false], "yan karttaki yinelenen düğmeler telefonda açık");
+      assert.ok(await pg.locator("#shareTop").isVisible(), "fiyatın altındaki Paylaş yok");
+      await pg.click("#barMsg"); await sleep(500);
+      await pg.fill("#mName", "Deneme Kişi"); await pg.fill("#mPhone", "abc"); await pg.fill("#mText", "İlan duruyor mu?");
+      assert.strictEqual(await pg.evaluate(() => getComputedStyle(document.querySelector("#actBar")).display), "none", "mesaj yazılırken iletişim çubuğu açık");
+      const btn = await pg.evaluate(() => { document.querySelector("#msgSend").scrollIntoView({ block: "center", behavior: "instant" }); const r = document.querySelector("#msgSend").getBoundingClientRect(), tb = document.querySelector(".tabbar").getBoundingClientRect(); return r.bottom <= tb.top; });
+      assert.ok(btn, "Mesajı Gönder alt çubuğun arkasında");
+      await pg.click("#msgSend"); await sleep(300);
+      assert.ok(/geçersiz/.test(await pg.locator("#mPhone + .field-err").innerText()), "telefon 'abc' kabul edildi");
+      await pg.fill("#mPhone", "0533 444 55 66"); await pg.click("#msgSend");
+      await pg.waitForFunction(() => /iletildi/.test(document.querySelector("#msgOut").textContent), null, { timeout: 8000 }); await sleep(300);
+      const o = await pg.evaluate(() => { const r = document.querySelector("#msgOut").getBoundingClientRect(), ab = document.querySelector("#actBar"), top = ab && ab.offsetParent !== null ? ab.getBoundingClientRect().top : document.querySelector(".tabbar").getBoundingClientRect().top;
+        return { ok: r.top >= document.querySelector(".site-header").getBoundingClientRect().bottom && r.bottom <= top, text: document.querySelector("#msgOut").textContent }; });
+      assert.ok(o.ok && /yazdığınız telefondan/.test(o.text) && !/en kısa sürede/.test(o.text), "gönderim sonucu görünmüyor ya da eski söz: " + JSON.stringify(o));
+      assert.deepStrictEqual(pg.__errs, []); await ctx.close();
+      const d = await newCtx({ w: 1280 });
+      await d.pg.goto(BASE + "ilan.html?id=" + shareId, { waitUntil: "load" }); await sleep(800);
+      assert.ok(await d.pg.locator("#callBtn").isVisible() && await d.pg.locator("#printBtn").isVisible() && await d.pg.locator(".sc-seller .share-group").isVisible(), "masaüstünde yan kart düğmeleri kayboldu");
+      await d.ctx.close();
+    });
+    await t("Hesabım (telefon): Aramalarım kart olarak sığar; okunmamış rozeti biçimli; yeni üyede sıfır sayaçlar ve mağaza düğmeleri yok, sekmeler üstte; düzenleme penceresinde Kaydet yapışkan ve eksi fiyat reddedilir", async () => {
+      await post("api/my/searches", { name: "İzmir / Konak · Satılık · Daire · 5.000.000 ₺ altı", qs: "category=satilik&city=%C4%B0zmir" }, U);
+      await post("api/messages", { id: shareId, name: "Rozet Kişi", phone: "0533 444 55 77", message: "Rozet denemesi için mesaj" }, { "X-Forwarded-For": "4.4.9.1" });
+      const { ctx, pg } = await phone(360, 740, { user: true });
+      await pg.goto(BASE + "hesap.html", { waitUntil: "load" }); await sleep(1100);
+      await pg.click('#myTabs [data-tab="searches"]'); await sleep(250);
+      const sr = await pg.evaluate(() => { const row = document.querySelector("#mySearchTable .ss-row"), r = row.getBoundingClientRect();
+        return { over: document.documentElement.scrollWidth - document.documentElement.clientWidth, disp: getComputedStyle(row).display, w: Math.round(r.width), vw: innerWidth, head: getComputedStyle(document.querySelector("#mySearchTable .ss-head")).display,
+          inView: [...row.querySelectorAll(".btn, input")].every((b) => { const x = b.getBoundingClientRect(); return x.left >= 0 && x.right <= innerWidth; }), text: row.innerText }; });
+      assert.ok(sr.over === 0 && sr.disp === "grid" && sr.w <= sr.vw && sr.head === "none" && sr.inView && /İlanları gör/.test(sr.text) && /Sil/.test(sr.text) && /e-postayla bildir/.test(sr.text), "arama kartı: " + JSON.stringify(sr));
+      assert.deepStrictEqual(await small(pg, "#mySearchTable .btn"), [], "44 px altı hedef");
+      // rozet: sekme çubuğunda ve (masaüstünde) menüde daire biçiminde
+      const badge = (q) => pg.evaluate((sel) => { const b = document.querySelector(sel); if (!b) return null; const c = getComputedStyle(b); return { r: c.borderRadius, bg: c.backgroundColor, n: b.textContent.trim() }; }, q);
+      const tb = await badge(".tabbar .nav-badge"); assert.ok(tb && tb.r !== "0px" && +tb.n >= 1, "sekme çubuğu rozeti: " + JSON.stringify(tb));
+      // düzenleme penceresi
+      await pg.click('#myTabs [data-tab="listings"]'); await sleep(150);
+      await pg.locator('#myList .my-row [data-my="edit"]').first().click(); await sleep(500);
+      await pg.evaluate(RANGES);
+      const ed = await pg.evaluate(() => { const a = document.querySelector("#editModal .edit-actions"), r = document.querySelector("#eSave").getBoundingClientRect(); return { pos: getComputedStyle(a).position, inView: r.top >= 0 && r.bottom <= innerHeight, tall: document.querySelector("#editBack .modal-card").scrollHeight > innerHeight * 2 }; });
+      assert.ok(ed.pos === "sticky" && ed.inView && ed.tall, "Kaydet ilk ekranda değil: " + JSON.stringify(ed));
+      await pg.fill("#ePrice", "-5"); await pg.click("#eSave"); await sleep(300);
+      assert.ok(/arasında/.test(await pg.locator("#ePrice + .field-err").innerText()) && await pg.locator("#editBack").count() === 1, "eksi fiyat kaydedildi");
+      assert.deepStrictEqual(pg.__errs, []); await ctx.close();
+      const m = await newCtx({ w: 1280, user: true });
+      await m.pg.goto(BASE + "index.html", { waitUntil: "load" }); await sleep(900);
+      const nb = await m.pg.evaluate(() => { const b = document.querySelector("#mainNav .nav-badge"); if (!b) return null; const c = getComputedStyle(b); return { r: c.borderRadius, bg: c.backgroundColor, color: c.color, h: Math.round(b.getBoundingClientRect().height) }; });
+      assert.ok(nb && nb.r !== "0px" && nb.bg !== "rgba(0, 0, 0, 0)" && nb.h === 18, "menü rozeti biçimsiz (style.css'te fazladan '}' kuralı düşürüyordu): " + JSON.stringify(nb));
+      await m.ctx.close();
+      // yeni üye: ilanı yok
+      const nu = await post("api/auth/register", { name: "Sıfır Üye", email: "sifir" + Date.now() + "@ex.com", phone: "05351112299", password: "Sifre12345!", consent: true, userType: "bireysel" }, { "X-Forwarded-For": "4.4.9.2" });
+      const n = await phone(390, 844, { sess: { token: nu.token, user: nu.user } });
+      await n.pg.goto(BASE + "hesap.html", { waitUntil: "load" }); await sleep(1100);
+      const z = await n.pg.evaluate(() => ({ stats: document.querySelector("#myStats").offsetParent !== null, shop: ["#shopCopy", "#shopQr"].map((q) => document.querySelector(q).offsetParent !== null), tabs: Math.round(document.querySelector("#myTabs").getBoundingClientRect().top), empty: document.querySelector("#myList").innerText }));
+      assert.ok(!z.stats && !z.shop[0] && !z.shop[1] && z.tabs < 320 && /Henüz ilanınız yok/.test(z.empty), "yeni üye Hesabım: " + JSON.stringify(z));
+      assert.deepStrictEqual(n.pg.__errs, []); await n.ctx.close();
+    });
+    await t("durum çipi düğmeyle aynı eksik adımı söyler (telefon doğrulanmamış üyede 'Telefon doğrulaması gerekli'); ERR-400 Hesap Bilgileri'ne götürür; gönderildi ekranı tutarlı", async () => {
+      const { ctx, pg } = await newCtx({ user: true });
+      await pg.goto(BASE + "eids.html", { waitUntil: "load" }); await sleep(300);
+      const r = await pg.evaluate(() => {
+        const LS = EMLAK.app.listingState, E = EMLAK.config.eids;
+        const none = { phoneVerified: false, eids: { verified: false } }, ph = { phoneVerified: true, eids: { verified: false } }, full = { phoneVerified: true, eids: { verified: true } };
+        const L = (st, x) => Object.assign({ id: "EA1", segment: "emlak", status: "pending", seller: { type: "sahibinden" }, eidsCheck: st ? { state: st, message: "e-Devlet doğrulamanızın yenilenmesi gerekiyor." } : null }, x || {});
+        const row = (l, u) => { const s = LS(l, { user: u, publishEnabled: true }); return [s.key, s.label, s.action, s.actionLabel, s.text].join("|"); };
+        return { a: row(L("KULLANICI_KODU_GEREKLI"), none), b: row(L("KULLANICI_KODU_GEREKLI"), ph), c: row(L(null), none), d: row(L(null), ph), e: row(L(null), full),
+          f: row(L("HATALI_ALAN", { eidsCheck: { state: "HATALI_ALAN", message: "Vergi no", lastCode: "ERR-400" } }), full), g: row(L("HATALI_ALAN"), full), T: E.states.TELEFON_GEREKLI, K: E.states.KULLANICI_KODU_GEREKLI, A: E.actions };
+      });
+      assert.strictEqual(r.a, ["KULLANICI_KODU_GEREKLI", r.T.label, "telefon", r.A.telefon, r.T.hint].join("|"));
+      assert.strictEqual(r.b, ["KULLANICI_KODU_GEREKLI", r.K.label, "kimlik", r.A.kimlik, "e-Devlet doğrulamanızın yenilenmesi gerekiyor."].join("|"));
+      assert.ok(r.c.startsWith("SORGU_GEREKLI|" + r.T.label + "|telefon|") && r.d.startsWith("SORGU_GEREKLI|" + r.K.label + "|kimlik|") && r.e.startsWith("SORGU_GEREKLI|Yetki sorgusu yapılmadı|sorgu|"), JSON.stringify([r.c, r.d, r.e]));
+      assert.ok(r.f.startsWith("HATALI_ALAN|Bilgiyi düzeltin|hesap|" + r.A.hesap) && r.g.startsWith("HATALI_ALAN|Bilgiyi düzeltin|duzelt|"), JSON.stringify([r.f, r.g]));
+      assert.ok(/Telefon/.test(r.T.label) && /telefon/.test(r.T.hint) && r.T.family === "sizde");
+      await ctx.close();
+      // gerçek akış: telefonu doğrulanmamış üyenin ilanı — Hesabım satırında çip ve düğme aynı adımı söyler
+      const nu = await post("api/auth/register", { name: "Telefonsuz Üye", email: "tlf" + Date.now() + "@ex.com", phone: "05351112288", password: "Sifre12345!", consent: true, userType: "bireysel" }, { "X-Forwarded-For": "4.4.9.3" });
+      const mk = await post("api/listings", { segment: "emlak", category: "satilik", kind: "daire", kindLabel: "Daire", city: "İzmir", district: "Konak", price: 3000000, m2: 100, rooms: "2+1", title: "Telefonsuz üyenin ilanı", desc: "x", photos: [], seller: { name: "T", type: "sahibinden" }, details: { tasinmazNo: "303555719" } }, { "X-User-Token": nu.token, "X-Forwarded-For": "4.4.9.3" });
+      assert.ok(mk.id, JSON.stringify(mk));
+      const n = await phone(360, 740, { sess: { token: nu.token, user: nu.user } });
+      await n.pg.goto(BASE + "hesap.html", { waitUntil: "load" }); await sleep(1100);
+      const row = await n.pg.evaluate(() => { const x = document.querySelector("#myList .my-row"); return { chip: x.querySelector(".state-chip").textContent.trim(), btn: x.querySelector(".my-acts > .btn:not(.ghost)").textContent.trim(), why: x.querySelector(".my-why").textContent }; });
+      assert.deepStrictEqual([row.chip, row.btn], ["Telefon doğrulaması gerekli", "Telefonu doğrula"], JSON.stringify(row)); assert.ok(/telefon/.test(row.why), row.why);
+      await n.ctx.close();
+    });
+    await t("sunucunun yazdığı başlık / açıklama / og etiketleri istemcide değişmez (ilan: fiyatlı başlık; mağaza: ilan sayılı başlık)", async () => {
+      const { ctx, pg } = await newCtx({ w: 1280 });
+      for (const u of ["ilan.html?id=" + shareId, "magaza.html?u=" + reg.user.uid]) {
+        await pg.goto(BASE + u, { waitUntil: "load" }); await sleep(1200);
+        const r = await pg.evaluate(async () => {
+          const doc = new DOMParser().parseFromString(await (await fetch(location.href)).text(), "text/html");
+          const pick = (d) => ({ title: d.title, desc: (d.querySelector('meta[name="description"]') || {}).content, ogt: (d.querySelector('meta[property="og:title"]') || {}).content, ogd: (d.querySelector('meta[property="og:description"]') || {}).content, can: (d.querySelector('link[rel="canonical"]') || {}).href });
+          return { srv: pick(doc), now: pick(document) };
+        });
+        assert.deepStrictEqual(r.now, r.srv, u + ": istemci sunucunun başlık/açıklamasını değiştirdi");
+        assert.ok(!/AI değerleme/.test(r.now.desc || ""), "açıklamada 'AI değerleme' sözü");
+        if (/^ilan/.test(u)) assert.ok(/₺/.test(r.now.title), "ilan başlığında fiyat yok: " + r.now.title);
+      }
+      assert.deepStrictEqual(pg.__errs, []); await ctx.close();
     });
   } finally {
     try { if (browser) await browser.close(); } catch (e) { /* kapalı */ }

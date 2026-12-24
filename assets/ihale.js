@@ -259,13 +259,22 @@
     const u = A && A.user && A.user();
     if (!u) { root.innerHTML = '<div class="home-empty"><b>İhale açmak için giriş yapın</b><a class="btn" href="giris.html?next=ihale-olustur.html">Giriş yap</a></div>'; return; }
     const j = await api("api/my/listings");
-    const ls = (j.listings || []).filter((l) => l.status === "active");
-    if (!ls.length) { root.innerHTML = '<div class="home-empty"><b>Yayında ilanınız yok</b><span>İhaleye çıkarmak için önce bir ilan verin ve onaylanmasını bekleyin.</span><a class="btn" href="ilan-ver.html">İlan ver</a></div>'; return; }
+    // Açık (bitmemiş, iptal edilmemiş) ihalesi olan ilan yeniden ihaleye çıkarılamaz: seçenekte gösterilmez, yerine o ihalenin
+    // bağlantısı verilir (belge yükleme oradadır). Kiralık ilan ihaleye çıkarılmaz.
+    const mine = await api("api/my/auctions");
+    const open = {};
+    (mine.owned || []).forEach((x) => { if (x.listingId && x.aid && x.state !== "ended" && x.state !== "cancelled") open[x.listingId] = x; });
+    const live = (j.listings || []).filter((l) => l.status === "active" && l.category !== "kiralik");
+    const ls = live.filter((l) => !open[l.id]);
+    const manage = (x) => '<a class="btn ghost sm" href="ihale.html?id=' + encodeURIComponent(x.aid) + '">' + (x.state === "pending" ? "İhaleyi yönet / belgeleri yükle" : "İhaleyi gör") + "</a>";
+    const openHtml = live.filter((l) => open[l.id]).map((l) => '<p class="auc-open"><span><b>' + esc(l.title) + "</b> için açık bir ihaleniz var.</span> " + manage(open[l.id]) + "</p>").join("");
+    if (!ls.length && openHtml) { root.innerHTML = '<div class="home-empty"><b>İhaleye çıkarılabilecek başka ilanınız yok</b></div>' + openHtml; return; }
+    if (!ls.length) { root.innerHTML = '<div class="home-empty"><b>Yayında ilanınız yok</b><span>İhaleye çıkarmak için önce satılık bir ilan verin ve yayına girmesini bekleyin.</span><a class="btn" href="ilan-ver.html">İlan ver</a></div>'; return; }
     const pre = qs.get("ilan");
     const lt = (d) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
     const start0 = new Date(Date.now() + 3600000); start0.setMinutes(0, 0, 0);
     const end0 = new Date(start0.getTime() + 3 * 86400000);
-    root.innerHTML =
+    root.innerHTML = openHtml +
       '<div class="form-grid">' +
       '<div class="full"><label for="aListing">İhaleye çıkacak ilan</label><select id="aListing">' + ls.map((l) => '<option value="' + esc(l.id) + '" data-price="' + (l.price || 0) + '"' + (l.id === pre ? " selected" : "") + ">" + esc(l.title) + " — " + money(l.price) + "</option>").join("") + "</select></div>" +
       '<div><label for="aMarket">Ürünün değeri — sizin beyanınız (₺)</label><input id="aMarket" type="text" inputmode="numeric"><small id="aDisc" class="muted"></small><small class="muted">Yönetici bu değeri sitedeki emsal ilanlara bakarak onaylar; yayınlanan değer onaylı değerdir.</small></div>' +
@@ -315,7 +324,15 @@
         declare: $("#aDecl").checked, marketValue: num("#aMarket"), valueBasis: $("#aBasis").value,
         vatPct: $("#aVat").value.trim(), deedPct: $("#aDeed").value.trim(), commissionPct: $("#aComm").value.trim(), reservePrice: num("#aRes") || 0, startsAt: new Date($("#aFrom").value).toISOString(), endsAt: endOf().toISOString(),
       });
-      if (!r.__ok) { err.textContent = r.error || "İhale oluşturulamadı."; err.hidden = false; return; }
+      if (!r.__ok) {
+        err.textContent = r.error || "İhale oluşturulamadı."; err.hidden = false;
+        if (r.__status === 409) {            // bu ilan için açık ihale var: üyeyi o ihaleye götür
+          const m2 = await api("api/my/auctions");
+          const hit = (m2.owned || []).find((x) => x.listingId === $("#aListing").value && x.state !== "ended" && x.state !== "cancelled");
+          if (hit) err.insertAdjacentHTML("beforeend", " " + manage(hit));
+        }
+        return;
+      }
       root.innerHTML = '<div class="home-empty"><b>İhaleniz oluşturuldu — şimdi belgeleri yükleyin</b><span>Zorunlu belgeler yüklenip yönetici onayladığında ihale yayına girer.</span><a class="btn" href="ihale.html?id=' + encodeURIComponent(r.aid) + '">Belgeleri yükle</a></div>';
     };
   }

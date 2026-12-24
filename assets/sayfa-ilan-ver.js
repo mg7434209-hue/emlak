@@ -10,7 +10,7 @@
     floorPosOf, renderKindFields, collectKindFields, fillKindSelect, UPC, UP_MAX, UP_TYPES, UP_LABEL, UP_MAX_MB,
     photoAccept, photoRuleText, addPhotoFiles, fillCitySelect, fillDistrictSelect, siteStatus, listingState, stateChipHTML,
     journeySteps, journeyHTML, journeySummary, createOtp, openOwnerNote, ilanDraft
-  } = EMLAK.app;
+  , clearFieldErrors, showFieldError, rangeError } = EMLAK.app;
   const EJ = C.eids || {};
 
   // ── İlan ver ────────────────────────────────────────────────────────────
@@ -154,6 +154,7 @@
         const wp = $("#warnPhone"); if (wp) wp.addEventListener("click", () => { const c = $("#yolCard"); if (c) c.scrollIntoView({ behavior: "smooth", block: "start" }); const b = $("#otpSend"); if (b) { try { b.focus({ preventScroll: true }); } catch (e) { /* odak yok */ } } });
       }
     }
+    { const me = A.user(); if (me && (me.userType === "emlak_isletmesi" || me.userType === "galeri")) $("#pSellerType").value = "ofis"; }
     $("#pSellerType").addEventListener("change", syncLicense);
     $("#pSeg").addEventListener("change", syncLicense);
     $("#pLicense").addEventListener("change", () => { try { localStorage.setItem("emlakai.license", $("#pLicense").value.replace(/\D/g, "")); } catch (e) { /* depolama kapalı */ } });
@@ -532,7 +533,7 @@
         return Object.assign(base, {
           kind: vKind, kindLabel: (D.kinds.find((k) => k.kind === vKind) || {}).label || "Otomobil",
           brand: brandValue(), model: $("#pModel").value.trim(),
-          year: +$("#pYear").value || 0, km: +$("#pKm").value || 0,
+          year: +$("#pYear").value || 0, km: $("#pKm").value.trim() === "" ? null : +$("#pKm").value,
           fuel: $("#pFuel").value, gear: $("#pGear").value,
           m2: null, rooms: null, bath: null, age: null,
           floorPos: null, floor: null, totalFloors: null, heating: null,
@@ -556,7 +557,7 @@
         rooms: LAND.indexOf(kind) >= 0 ? null : $("#pRooms").value || null,
         // Boş bırakılan bina yaşı null kalır ("Sıfır bina" varsayılmaz,
         // değerlemeye yaş katsayısı uygulanmaz)
-        age: LAND.indexOf(kind) >= 0 || $("#pAge").value === "" ? null : Math.max(0, +$("#pAge").value || 0),
+        age: LAND.indexOf(kind) >= 0 || $("#pAge").value === "" ? null : (+$("#pAge").value || 0),
         // Banyo, ısıtma ve kat bilgisi türe özel alanlardan (details) gelir;
         // varsayılan DEĞER UYDURULMAZ. Değerleme kat konumu katsayısını
         // kullandığı için "Bulunduğu Kat" seçimi floorPos'a çevrilir.
@@ -576,7 +577,10 @@
       bad = null;
       if (!l.city) return fail("Lütfen il seçin.", "#pCity");
       if (!l.district) return fail("Lütfen ilçe seçin.", "#pDistrict");
-      if (!l.price && !soft) return fail("Fiyat girin (ya da “AI fiyat önerisi al”ı kullanın).", "#pPrice");
+      if ((!l.price || l.price < 0) && !soft) return fail(l.price < 0 ? "Fiyat sıfırdan küçük olamaz." : "Fiyat girin.", "#pPrice");
+      // Sayı sınırları (config.limits.ranges; tanımlı değilse denetlenmez — sunucu aynı sınırı ayrıca zorlar)
+      const lim = (key, v, sel) => { const m = rangeError(key, v); return m ? fail(m, sel) : null; };
+      if (!soft && l.price) { const e = lim("price", l.price, "#pPrice"); if (e) return e; }
       if (l.segment === "diger") {
         if ($("#pPhone").value.trim() && !l.phone) return fail("Telefon numarası geçersiz görünüyor (örn. 05XX XXX XX XX).", "#pPhone");
         return null;   // sade form: başlık/fiyat/konum yeterli
@@ -585,10 +589,23 @@
         if (!l.brand) return fail("Aracın markasını seçin.", $("#pBrand").value === DIGER ? "#pBrandOther" : "#pBrand");
         if (!l.model) return fail("Aracın modelini yazın.", "#pModel");
         if (!l.year || l.year < C.vehicles.minYear || l.year > new Date().getFullYear() + 1) return fail("Geçerli bir model yılı girin.", "#pYear");
-        if (l.km == null || l.km < 0) return fail("Geçerli bir kilometre girin.", "#pKm");
+        if (l.km == null || !(l.km >= 0)) return fail("Kilometreyi girin (sıfır araçta 0 yazın).", "#pKm");
+        { const e = lim("km", l.km, "#pKm"); if (e) return e; }
+        if (soft) return null;
+        // ZORUNLU ALANLAR (config.fieldDefs[].required): plaka. Kalıp stüdyonun kullandığıyla AYNI (studio.js normalizePlaka).
+        for (const f of D.requiredFields(l.kind)) {
+          const el = $("#kf_" + f.key);
+          const raw = el ? (el.value || "").trim() : "";
+          if (!raw) return fail(`${f.label} zorunludur. ${f.hint ? f.hint.split(".")[0] + "." : ""}`, "#kf_" + f.key);
+          if (f.key === "plaka" && EMLAK.studio && !EMLAK.studio.normalizePlaka(raw)) {
+            return fail("Plaka geçersiz görünüyor (örn. 07 ABC 123).", "#kf_plaka");
+          }
+        }
       } else {
         if (!l.m2 || l.m2 < 10) return fail(LAND.indexOf(l.kind) >= 0 ? "Geçerli bir yüz ölçümü (m²) girin." : "Geçerli bir m² girin.", "#pM2");
         if (l.m2Net && l.m2Net > l.m2) return fail("Net alan brüt alandan büyük olamaz.", "#pM2Net");
+        if (l.age != null && l.age < 0) return fail("Bina yaşı sıfırdan küçük olamaz.", "#pAge");
+        { const e = lim("m2", l.m2, "#pM2") || lim("m2", l.m2Net, "#pM2Net") || lim("age", l.age, "#pAge"); if (e) return e; }
         if (soft) return null;
         // ZORUNLU ALANLAR (config.fieldDefs[].required): taşınmaz numarası vb.
         for (const f of D.requiredFields(l.kind)) {
@@ -611,12 +628,13 @@
     // Hata gösterimi: kırmızı bant + ilgili alan işaretlenip odaklanır
     function showError(msg, box) {
       const el = $(box || "#ivError");
-      $$(".invalid").forEach((x) => x.classList.remove("invalid"));
+      clearFieldErrors();
       el.className = "iv-error";
       el.textContent = msg;
       el.hidden = false;
       const f = bad ? $(bad) : null;
-      if (f) { f.classList.add("invalid"); try { f.focus({ preventScroll: true }); } catch (e) { /* odak yok */ } }
+      // Telefonda bant alanın çok üstünde kalır: ileti alanın HEMEN ALTINA da yazılır (alan değişince kalkar)
+      if (f) { showFieldError(f, msg); try { f.focus({ preventScroll: true }); } catch (e) { /* odak yok */ } }
       (f || el).scrollIntoView({ behavior: "smooth", block: "center" });
     }
     function ivNote(html) {            // olumlu bilgi bandı (stüdyodan aktarıldı vb.)
@@ -760,6 +778,7 @@
           <div class="verify-act"><button class="btn sm" id="ivDoneEids" type="button"${vknMissing(u) ? " disabled" : ""}>${EMLAK.icon("shield")} ${esc(ls.actionLabel)}</button>
             <a href="eids.html" target="_blank" rel="noopener">Nasıl çalışır?</a></div>
           ${vknMissing(u) ? `<p>${EMLAK.icon("info")} Tüzel kişi hesabında önce vergi kimlik numaranızı kaydedin: <a href="hesap.html#profil">Hesabım › Doğrulamalar</a></p>` : ""}`;
+      else if (ls.action === "hesap") act = `<div class="verify-act"><a class="btn sm" href="hesap.html#profil">${esc(ls.actionLabel)}</a></div><p>Vergi numaranızı Hesabım › Hesap Bilgileri › Doğrulamalar'da düzeltebilirsiniz.</p>`;
       else if (ls.action === "duzelt") act = `<div class="verify-act"><a class="btn sm" href="hesap.html">${esc(ls.actionLabel)}</a></div><p>Düzeltmeyi Hesabım › İlanlarım'da yapabilirsiniz.</p>`;
       else if (ls.action === "yardim") act = `<div class="verify-act"><a class="btn sm" href="rehber.html">${esc(ls.actionLabel)}</a></div>`;
       else if (ls.action) act = `<div class="verify-act"><button class="btn sm" id="ivDoneQuery" type="button">${esc(ls.actionLabel)}</button></div>`;
@@ -884,7 +903,7 @@
         details: det, features: (b.features || []).slice(), phone: b.phone || "",
         bath: det.banyoSayisi || null, heating: det.isitma || null,
         floorPos: floorPosOf(det.katNo), totalFloors: det.binaKat || null,
-        notes: b.notes || [],
+        notes: b.notes || [], subject: b.subject || "",
       };
     }
     function stSelected() { return stItems.filter((it) => it.selected).sort((a, b) => a.pos - b.pos); }
@@ -979,7 +998,7 @@
         stWarn = [];
         try {
           prog(4, "Metin çözümleniyor…");
-          stBase = keepSeg(ST.analyzeText(text));
+          stBase = keepSeg(ST.analyzeText(text, { segment: startSeg }));
           stItems = [];
           const skipped = [];
           for (let i = 0; i < stIn.length; i++) {
@@ -1055,10 +1074,11 @@
       }
 
       // Başlık/açıklama üretimi (rewrite=true: kullanıcının düzenlemesini ezer)
+      const stAuto = { title: "", desc: "" };   // stüdyonun son yazdığı metin: üye dokunmadıysa kategori değişince yeniden yazılabilir
       function stCompose(rewrite) {
         const l = stDraft();
-        if (rewrite || !$("#stTitle").value.trim()) $("#stTitle").value = stBase.aiTitle || ST.title(l);
-        if (rewrite || !$("#stDesc").value.trim()) $("#stDesc").value = stBase.aiDescription || ST.description(l, l.notes);
+        if (rewrite || !$("#stTitle").value.trim()) { $("#stTitle").value = stBase.aiTitle || ST.title(l); stAuto.title = $("#stTitle").value.trim(); }
+        if (rewrite || !$("#stDesc").value.trim()) { $("#stDesc").value = stBase.aiDescription || ST.description(l, l.notes); stAuto.desc = $("#stDesc").value.trim(); }
         stRender();
       }
 
@@ -1132,7 +1152,7 @@
               ${it.selected ? `<button type="button" data-a="mv" data-d="-1" data-id="${it.id}"${i <= 0 ? " disabled" : ""} aria-label="Öne al">◀</button>
               ${it.cover ? "" : `<button type="button" data-a="cv" data-id="${it.id}">${EMLAK.icon("star")} Kapak</button>`}
               <button type="button" data-a="mv" data-d="1" data-id="${it.id}"${i === sel.length - 1 ? " disabled" : ""} aria-label="Geri al">▶</button>` : ""}
-              ${it.fixed ? `<button type="button" data-a="ba" data-id="${it.id}">${it.useFixed ? "Önce" : "Sonra"}</button>`
+              ${it.fixed ? `<button type="button" data-a="ba" data-id="${it.id}">${it.useFixed ? "Düzeltmeden önce" : "Düzeltilmiş"}</button>`
                 : it.selected ? `<button type="button" data-a="fx" data-id="${it.id}">${EMLAK.icon("sparkle")} Düzelt</button>` : ""}
               <button type="button" data-a="tg" data-id="${it.id}">${it.selected ? "Çıkar" : "Dahil et"}</button>
             </div></figure>`;
@@ -1179,6 +1199,8 @@
         const l = stDraft();
         l.title = $("#stTitle").value.trim();
         l.desc = $("#stDesc").value.trim();
+        l.autoTitle = !!l.title && l.title === stAuto.title;
+        l.autoDesc = !!l.desc && l.desc === stAuto.desc;
         l.files = stSelected().map((it) => (it.useFixed && it.fixed ? it.fixed : it.file));
         if (l.segment && l.kind && l.category && wizardApi) {
           pendingStudio = l;
@@ -1232,6 +1254,13 @@
     // Stüdyo sonucunu forma yazar (kategori formaGec ile zaten ayarlanmıştır).
     async function applyStudio(l) {
       const setVal = (sel, v) => { const el = $(sel); if (el && v != null && v !== "" && v !== 0) el.value = v; };
+      // Kategori sihirbazda değiştiyse (stüdyo "Kiralık" sanmıştı, üye "Satılık" seçti) üyenin dokunmadığı başlık/açıklama yeniden yazılır
+      { const fin = { segment: $("#pSeg").value, kind: $("#pKind").value, category: $("#pCat").value };
+        if (EMLAK.studio && (fin.segment !== l.segment || fin.kind !== l.kind || fin.category !== l.category)) {
+          const l2 = Object.assign({}, l, fin, { kindLabel: EMLAK.studio.kindLabel(fin.kind) || l.kindLabel });
+          if (l.autoTitle) l.title = EMLAK.studio.title(l2);
+          if (l.autoDesc) l.desc = EMLAK.studio.description(l2, l.notes);
+        } }
       if (l.city && C.market.cities[l.city]) {
         $("#pCity").value = l.city;
         fillDistrictSelect($("#pDistrict"), l.city, false);
@@ -1278,7 +1307,7 @@
         return;
       }
       ivNote(`<b>${EMLAK.icon("sparkle")} Stüdyodan aktarıldı.</b> Bilgileri ve fotoğraf sırasını kontrol edin; eksik alanları tamamlayıp <b>Önizleme</b>'ye geçin.` +
-        (l.price ? "" : " Fiyat girilmedi — “AI fiyat önerisi al” ile bant görebilirsiniz."));
+        (l.price ? "" : " Fiyat girilmedi; fiyatı yazmayı unutmayın."));
     }
   }
 

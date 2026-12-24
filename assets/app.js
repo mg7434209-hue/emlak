@@ -114,7 +114,7 @@
       t.innerHTML = `${EMLAK.icon(kind === "error" ? "warn" : "info")} <span>${esc(text)}</span> <button type="button" aria-label="Kapat">${EMLAK.icon("close")}</button>`;
       document.body.appendChild(t);
       $("button", t).addEventListener("click", () => t.remove());
-      setTimeout(() => t.remove(), kind === "error" ? 9000 : 6000);
+      setTimeout(() => t.remove(), kind === "error" ? 7000 : 4000);
     }
     function dialog(o) {
       return new Promise((resolve) => {
@@ -275,14 +275,55 @@
       else if (!idOk) action = "kimlik";
       else if (action === "kimlik") action = "sorgu";
     }
+    // Hesaptaki bilgiden kaynaklanan alan hatası (ör. vergi no uyuşmuyor): düzeltilecek yer ilan değil Hesap Bilgileri'dir
+    if (d.accountAction && ec && (d.accountCodes || []).indexOf(ec.lastCode) >= 0) action = d.accountAction;
+    // Çip ve neden, düğmeyle AYNI eksik adımı söyler: sorgu bekleyen ilanda eylem telefona / e-Devlet'e döndüyse etiket de döner
+    // (telefonu doğrulanmamış üyede çip "e-Devlet doğrulaması gerekli", düğme "Telefonu doğrula" diyordu).
+    let v = d, own = true;
+    if (d.family === "sizde" && (d.action === "kimlik" || d.action === "sorgu")) {
+      const k2 = action === "telefon" ? "TELEFON_GEREKLI" : action === "kimlik" ? "KULLANICI_KODU_GEREKLI" : "";
+      if (k2 && k2 !== key && S[k2]) { v = S[k2]; own = false; }
+    }
     return {
-      key, family: d.family, label: d.label, action, actionLabel: action ? ((EJ.actions || {})[action] || "") : "",
-      text: (key === st && ec && ec.message) ? String(ec.message) : (d.hint || ""),
+      key, family: v.family, label: v.label, action, actionLabel: action ? ((EJ.actions || {})[action] || "") : "",
+      text: (own && key === st && ec && ec.message) ? String(ec.message) : (v.hint || ""),
       owner: !!d.owner && seg === "emlak" && !!(l.seller && l.seller.type === "ofis"),
       until: key === "YAYINDA" ? fmtDay(ec && ec.publishUntil) : "",
     };
   }
   const stateChipHTML = (ls) => (ls ? EMLAK.chip(ls.family, ls.label) : "");
+
+  // ── Alan altı hata iletisi (İlan Ver formu, düzenleme penceresi) ──────────────────────────────────────
+  // Hata, ilgili alanın HEMEN ALTINDA role="alert" satırı olarak yazılır (telefonda üstteki bant ekran dışında kalıyordu);
+  // alan değişince kendiliğinden kalkar.
+  function clearFieldErrors(scope) {
+    $$(".field-err", scope || document).forEach((x) => x.parentNode && x.parentNode.removeChild(x));
+    $$(".invalid", scope || document).forEach((x) => { x.classList.remove("invalid"); x.removeAttribute("aria-invalid"); });
+  }
+  function showFieldError(el, msg) {
+    if (!el) return;
+    const id = "err_" + (el.id || "alan");
+    const old = document.getElementById(id); if (old && old.parentNode) old.parentNode.removeChild(old);
+    const p = document.createElement("p");
+    p.className = "field-err"; p.id = id; p.setAttribute("role", "alert"); p.textContent = msg;
+    el.classList.add("invalid"); el.setAttribute("aria-invalid", "true"); el.setAttribute("aria-describedby", id);
+    el.insertAdjacentElement("afterend", p);
+    const off = () => {
+      if (p.parentNode) p.parentNode.removeChild(p);
+      el.classList.remove("invalid"); el.removeAttribute("aria-invalid");
+      el.removeEventListener("input", off); el.removeEventListener("change", off);
+    };
+    el.addEventListener("input", off); el.addEventListener("change", off);
+  }
+  // Sayı sınırları: config.limits.ranges = { price: [en az, en çok], m2, age, km }. Sınır tanımlı değilse o alan denetlenmez;
+  // boş değer denetlenmez (zorunluluk ayrı kuraldır). Sunucu aynı sınırları ayrıca zorlar.
+  const RANGE_LABEL = { price: "Fiyat", m2: "Alan (m²)", age: "Bina yaşı", km: "Kilometre" };
+  function rangeError(key, v) {
+    const r = ((C.limits && C.limits.ranges) || {})[key];
+    if (!r || v == null || v === "") return "";
+    const n = +v;
+    return Number.isFinite(n) && n >= r[0] && n <= r[1] ? "" : `${RANGE_LABEL[key] || "Değer"} ${fmt(r[0])} ile ${fmt(r[1])} arasında olmalı.`;
+  }
   /**
    * Beş adımın durumu. ctx: { user, listing (yoksa ilan henüz gönderilmedi), state (hazırsa listingState sonucu), publishEnabled }
    * Adım durumu: done | now (sıra üyede) | busy (sürüyor) | wait | stop | off (yayın kapalı). Simge + sözcük config.eids.stepWords.
@@ -913,10 +954,10 @@
             <input id="ePhotoFile" type="file" accept="${photoAccept()}" multiple>
             <div class="notice" id="ePhotoStatus" style="margin-top:8px"></div>
           </div>
-          <div class="full" style="display:flex;gap:10px;flex-wrap:wrap">
+          <div class="full edit-actions">
             <button class="btn" id="eSave" type="button">Değişiklikleri Kaydet</button>
             <button class="btn ghost" id="eCancel" type="button">Vazgeç</button>
-            <span class="notice" id="eOut" style="flex:1"></span>
+            <span class="notice" id="eOut"></span>
           </div>
         </div>
       </div></div>`;
@@ -1007,6 +1048,16 @@
         phone: val("ePhone") ? normPhone(val("ePhone")) : null,
       };
       if (val("ePhone") && !patch.phone) { $("#eOut").innerHTML = '<span style="color:var(--over)">Telefon numarası geçersiz.</span>'; return; }
+      clearFieldErrors(modal);
+      for (const [id, key] of [["ePrice", "price"], ["eM2", "m2"], ["eM2Net", "m2"], ["eAge", "age"], ["eKm", "km"]]) {
+        const el = $("#" + id), msg = el ? rangeError(key, val(id)) : "";
+        if (msg) {
+          showFieldError(el, msg);
+          el.scrollIntoView({ block: "center" }); try { el.focus({ preventScroll: true }); } catch (e) { /* odak yok */ }
+          $("#eOut").innerHTML = `<span style="color:var(--over)">${esc(msg)}</span>`;
+          return;
+        }
+      }
       if (seg === "diger") {
         const kind = $("#eKind").value;
         Object.assign(patch, {
@@ -1404,6 +1455,7 @@
   // kendini EMLAK.app.pages[<body data-page>] olarak kaydeder. Birden çok sayfanın kullandığı kod
   // çekirdekte kalır; bir sayfa dosyası yeni bir çekirdek yardımcısına ihtiyaç duyarsa buraya ekle.
   EMLAK.app = {
+    clearFieldErrors, showFieldError, rangeError,
     C, D, AI, A, $, $$, fmt, priceSuffix, fmtPrice, MD, favs, toggleFav, adminTokKey, adminLogoutKey, adminToken,
     recentIds, pushRecent, bumpViews, safePhoto, thumbHTML, esc, UI, safeJson, userPost, EIDS_BADGE_TEXT, fmtDay,
     eidsStateInfo, eidsStateHTML, eidsStart, siteStatus, listingState, stateChipHTML, journeySteps, journeyHTML, journeySummary,

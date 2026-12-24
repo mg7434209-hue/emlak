@@ -36,7 +36,7 @@
     // Yalnızca ?q= ile gelinirse (arama motoru SearchAction / dış bağlantı)
     // doğal dil sorgusunu ayrıştırıp filtrelere dönüştür; açık paramlar önceliklidir.
     if (rawQ) {
-      const parsed = AI.parseQuery(rawQ);
+      const parsed = AI.parseQuery(rawQ, f.segment);   // adresteki bölüm (ana sayfada seçilen sekme) ipucudur
       ["segment", "category", "kind", "city", "district", "rooms", "feature", "minPrice", "maxPrice", "brand", "model", "minYear", "maxKm", "fuel", "gear"].forEach((k) => {
         if (f[k] == null && parsed[k] != null) f[k] = parsed[k];
       });
@@ -119,10 +119,14 @@
       if (f.brand) human.push(f.brand + (f.model ? " " + f.model : ""));
       if (f.minYear) human.push(f.minYear + " ve üzeri model");
       if (f.maxKm != null) human.push(fmt(f.maxKm) + " km altı");
-      $("#aiNote").style.display = "block";
-      $("#aiNote").innerHTML = `<b>AI aramanızı anladı:</b> "${esc(rawQ)}"` +
-        (human.length ? ` → <b>${human.map(esc).join("</b> · <b>")}</b>` : "") +
-        `. Filtreleri dilediğiniz gibi değiştirebilirsiniz.`;
+      if (f.fuel) human.push(f.fuel);
+      if (f.gear) human.push(f.gear);
+      // Sorgudan hiçbir ölçüt çıkmadıysa "anladı" denmez (liste zaten süzülmemiştir)
+      if (human.length) {
+        $("#aiNote").style.display = "block";
+        $("#aiNote").innerHTML = `<b>AI aramanızı anladı:</b> "${esc(rawQ)}" → <b>${human.map(esc).join("</b> · <b>")}</b>` +
+          `. Filtreleri dilediğiniz gibi değiştirebilirsiniz.`;
+      }
     }
 
     function currentFilters() {
@@ -183,7 +187,7 @@
           `<button class="chip" data-chip="all" type="button" style="border-color:var(--over);color:var(--over)">Tümünü temizle</button>`
         : "";
       $$("#activeChips [data-chip]").forEach((b2) => b2.addEventListener("click", () => {
-        if (b2.dataset.chip === "all") { location.href = "ilanlar.html?segment=" + $("#fSeg").value; return; }
+        if (b2.dataset.chip === "all") { clearAll(); return; }
         chips[+b2.dataset.chip].clear();
         run();
       }));
@@ -225,9 +229,27 @@
       const segCount = D.all().filter((x) => (x.segment || "emlak") === seg).length;
       renderChips();
       renderPager(pages);
+      syncUrl();
       renderCards($("#grid"), slice, segCount === 0
-        ? (seg === "vasita" ? "Araç" : "Taşınmaz") + " segmentinde henüz yayında ilan yok. Yayınlanan ilanlar geldikçe burada listelenir."
+        ? ((D.segments.find((x) => x.segment === seg) || {}).label || "Bu") + " bölümünde henüz yayında ilan yok. Yayınlanan ilanlar geldikçe burada listelenir."
         : "Bu kriterlere uygun ilan bulunamadı. Filtreleri genişletmeyi deneyin.");
+    }
+    // Süzgeçler ve sayfa numarası adreste tutulur (geri / yenile aynı listeyi açar). Kategori rotasında (/manavgat-satilik-villa)
+    // rotanın kendi süzgeçleri adrese yazılmaz. canonical sunucudan gelir, dokunulmaz.
+    function syncUrl() {
+      if (!history.replaceState) return;
+      const g = currentFilters(); g.sort = $("#fSort").value === "new" ? "" : $("#fSort").value;
+      const p = new URLSearchParams(AI.filtersToQS(g));
+      if (page > 1) p.set("sayfa", page);
+      if (seoMeta) seoQs.forEach((v, k) => { if (p.get(k) === v) p.delete(k); });
+      else if (p.get("segment") === "emlak") p.delete("segment");   // varsayılan bölüm
+      const s = p.toString();
+      try { history.replaceState(null, "", location.pathname + (s ? "?" + s : "") + location.hash); } catch (e) { /* file:// */ }
+    }
+    // "Temizle": bölüm dışındaki her süzgeç ve arama sorgusu kalkar (kategori rotasında düz listeye dönülür)
+    function clearAll() {
+      const seg = $("#fSeg").value;
+      location.href = "ilanlar.html" + (seg && seg !== "emlak" ? "?segment=" + encodeURIComponent(seg) : "");
     }
     // Sayfalama düğmeleri: ‹ önceki · 1 2 3 … · sonraki ›
     function renderPager(pages) {
@@ -281,9 +303,18 @@
         ssBtn.disabled = !(r && r.error);
       });
     }
-    $("#applyBtn").addEventListener("click", () => run());
+    // "Uygula": dar ekranda süzgeç kutusu kapanır ve sonuç sayısına kaydırılır (kutunun altında kalan sonuçlar görünsün)
+    $("#applyBtn").addEventListener("click", () => {
+      run();
+      const box = $(".filters");
+      if (box.classList.contains("open")) {
+        box.classList.remove("open");
+        if (ft) ft.setAttribute("aria-expanded", "false");
+        $("#count").scrollIntoView({ block: "start" });
+      }
+    });
     $("#fSort").addEventListener("change", () => run());
-    $("#clearBtn").addEventListener("click", () => { location.href = "ilanlar.html?segment=" + $("#fSeg").value; });
+    $("#clearBtn").addEventListener("click", clearAll);
     ["fCat", "fCity", "fDistrict", "fKind", "fRooms", "fBrand", "fModel", "fFuel", "fGear"].forEach((id) => $("#" + id).addEventListener("change", () => run()));
     run(true);
     renderRecent();
