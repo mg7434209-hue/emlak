@@ -2735,7 +2735,8 @@ function sendHtml(req, res, html) {
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "X-Frame-Options": "DENY",
   };
-  if (/<meta name="robots" content="noindex/i.test(html)) headers["X-Robots-Tag"] = "noindex, follow";
+  { const rm = /<meta name="robots" content="(noindex[^"]*)"/i.exec(html);   // başlık, sayfadaki etiketle AYNI şeyi söyler (hesap.html: nofollow)
+    if (rm) headers["X-Robots-Tag"] = /nofollow/i.test(rm[1]) ? "noindex, nofollow" : "noindex, follow"; }
   if (req.headers["x-forwarded-proto"] === "https") {
     headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
   }
@@ -3431,6 +3432,11 @@ const server = http.createServer((req, res) => {
     // Tarayıcılar ve arama motorları /favicon.ico'yu sorar (sitede yalnız SVG var; eskiden 404 dönüyordu)
     if (req.url.split("?")[0] === "/favicon.ico" && (req.method === "GET" || req.method === "HEAD")) {
       res.writeHead(301, { Location: "/assets/img/favicon.svg", "Cache-Control": "public, max-age=86400" });
+      return res.end();
+    }
+    // Tek ana sayfa adresi: menüdeki "Ana Sayfa" bağlantısı index.html'e gider, kanonik adres "/"dir.
+    if (req.url.split("?")[0] === "/index.html" && (req.method === "GET" || req.method === "HEAD")) {
+      const q = req.url.indexOf("?"); res.writeHead(301, { Location: "/" + (q >= 0 ? req.url.slice(q) : ""), "Cache-Control": "public, max-age=3600" });
       return res.end();
     }
     if (xfp === "http" && HOST_OK.test(host) && !/^(localhost|127\.|0\.0\.0\.0)/.test(host)) {
