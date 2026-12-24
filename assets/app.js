@@ -460,8 +460,34 @@
    * VİTRİN penceresi (ORTAK): Hesabım'da üye talep eder, yönetim panelinde yönetici başlatır/kaldırır.
    * opts: { admin, submit(value) → Promise<{error?}> }. Paketler ve süreler config.vitrin'den; fiyat yazılmaz.
    */
+  // ── İŞLETMECİ REKLAMI (config.promo.ges): sitenin işletmecisinin kendi reklam kutusu ───────────────────
+  // Yalnız eşleşen ilanda (bölüm + satılık/kiralık + il) ve yalnız config'teki metinle; ilk satır bunun reklam olduğunu ve
+  // kime ait olduğunu açıkça yazar. Dış kaynak yüklenmez (yalnız bağlantı, rel="sponsored"). owner: ilan sahibine giden sürüm.
+  function promoBoxHTML(l, o) {
+    const P = (C.promo || {}).ges, has = (a, v) => Array.isArray(a) && a.indexOf(v) >= 0;
+    if (!P || !P.enabled || !l || !has(P.segments, l.segment || "emlak") || !has(P.categories, l.category) || !has(P.cities, l.city)) return "";
+    const own = !!(o && o.owner), title = (own && P.ownerTitle) || P.title || "", url = (own && P.ownerUrl) || P.url || "";
+    if (!title || !/^https:\/\/[^\s"'<>]+$/.test(url)) return "";
+    return `<aside class="promo-box" aria-label="${esc(P.tag || "Reklam")}">
+      <p class="promo-by">${esc(P.tag || "Reklam")}${P.by ? " · " + esc(P.by) : ""}</p>
+      <b class="promo-title">${esc(title)}</b>
+      ${P.text ? `<p class="promo-text">${esc(P.text)}</p>` : ""}
+      <a class="btn ghost sm" href="${esc(url)}" target="_blank" rel="sponsored noopener">${esc(P.cta || "Siteye git")}</a></aside>`;
+  }
+
+  // ── VİTRİN ÜCRETİ (config.vitrin.prices; ödeme bu sitede ALINMAZ) ────────────────────────────────────
+  // Fiyat tanımlı değilse (hepsi null) tanıtım dönemi sürer: hiçbir yerde tutar yazılmaz. Ödeme adresi TEK yerde kurulur.
+  const vitrinPrice = (id, w) => { const v = ((((C.vitrin || {}).prices || {})[id]) || {})[w]; return typeof v === "number" && v > 0 ? v : null; };
+  const vitrinPaid = () => { const P = (C.vitrin || {}).prices || {}; return Object.keys(P).some((id) => Object.keys(P[id] || {}).some((w) => vitrinPrice(id, w) != null)); };
+  function vitrinPayUrl(l) {
+    const V = C.vitrin || {}, amount = l && l.vitrinReq && Number(l.vitrinReq.amount);
+    if (!amount || !(amount > 0) || !/^https:\/\//.test(V.payUrl || "")) return "";
+    return V.payUrl + "?t=" + amount + "&a=" + encodeURIComponent("İlan AI Vitrin " + l.id) + "&s=" + encodeURIComponent(l.id) + "&tek=1";
+  }
+
   function openVitrin(l, opts) {
     const V = C.vitrin || {}, admin = !!(opts && opts.admin), req = l.vitrinReq || null, cur = l.vitrin || {};
+    const paid = vitrinPaid();
     const old = $("#vitrinDlg"); if (old) old.remove();
     const host = document.createElement("div");
     host.className = "modal-back ui-dialog"; host.id = "vitrinDlg";
@@ -471,13 +497,15 @@
     host.innerHTML = `<div class="modal-card modal-note" role="dialog" aria-modal="true" aria-label="${esc(V.name || "Vitrin")}">
       <div class="modal-head"><b>${EMLAK.icon("star")} ${admin ? "Vitrin: " + esc(l.title) : "İlanı vitrine çıkar"}</b>
         <button class="icon-btn" id="vtClose" type="button" aria-label="Kapat">${EMLAK.icon("close")}</button></div>
-      ${admin && req ? `<p class="notice">Üye talebi: <b>${esc(names(req.pkgs))}</b> · ${esc(String(req.weeks))} hafta · ${esc(day(req.at))}</p>` : ""}
+      ${admin && req ? `<p class="notice">Üye talebi: <b>${esc(names(req.pkgs))}</b> · ${esc(String(req.weeks))} hafta · ${esc(day(req.at))}${Number(req.amount) > 0
+        ? `<br>Talep tutarı: <b>${fmt(Number(req.amount))} ₺</b> · ödemeyi ödeme e-postasından ilan numarasıyla doğrulayın` : ""}</p>` : ""}
       <div class="vt-list">${(V.packages || []).map((p) => `<label class="vt-opt">
         <input type="checkbox" value="${esc(p.id)}" ${req ? ((req.pkgs || []).indexOf(p.id) >= 0 ? "checked" : "") : (live(p.id) ? "" : "checked")}>
         <span class="vt-txt"><b>${esc(p.title)}</b>${live(p.id) ? ` <small class="vt-on">vitrinde · bitiş ${esc(day(cur[p.id]))}</small>` : ""}<br><small>${esc(p.desc)}</small></span>
-        <span class="vt-free">${esc(V.freeNote || "")}</span></label>`).join("")}</div>
+        <span class="vt-free" data-vt-price="${esc(p.id)}">${paid ? "" : esc(V.freeNote || "")}</span></label>`).join("")}</div>
       <label for="vtWeeks">Süre</label>
       <select id="vtWeeks">${(V.weeks || []).map((w) => `<option value="${w}" ${req && +req.weeks === w ? "selected" : ""}>${w} hafta</option>`).join("")}</select>
+      ${paid ? '<p class="vt-total" id="vtTotal"></p>' : ""}
       ${admin ? "" : `<p class="kf-hint">${esc(V.note || "")}</p>`}
       <p class="notice" id="vtOut" role="alert" hidden></p>
       <div class="cf-actions">
@@ -498,8 +526,35 @@
       try { r = await opts.submit(value); } catch (e) { r = { error: "İşlem tamamlanamadı. Biraz sonra tekrar deneyin." }; }
       btn.disabled = false;
       if (r && r.error) { out.textContent = r.error; out.hidden = false; return; }
+      if (!admin && r && r.pay && Number(r.pay.amount) > 0 && /^https:\/\//.test(r.pay.url || "")) return showPay(r.pay);
       close();
     };
+    // Ücretli dönem: paket fiyatı seçilen süreye göre yazılır, toplam gösterilir; o sürede fiyatı olmayan paket seçilemez
+    const syncPrice = () => {
+      if (!paid) return;
+      const w = +$("#vtWeeks", host).value; let total = 0;
+      $$(".vt-opt", host).forEach((row) => {
+        const cb = $("input", row), tag = $("[data-vt-price]", row), pr = vitrinPrice(cb.value, w);
+        cb.disabled = pr == null; if (pr == null) cb.checked = false;
+        row.classList.toggle("vt-off", pr == null);
+        tag.textContent = pr == null ? "Bu süre için sunulmuyor" : fmt(pr) + " ₺";
+        if (cb.checked && pr != null) total += pr;
+      });
+      $("#vtTotal", host).innerHTML = `Toplam: <b>${fmt(total)} ₺</b> <small>(KDV dahil)</small>`;
+    };
+    if (paid) { $("#vtWeeks", host).addEventListener("change", syncPrice); $$(".vt-opt input", host).forEach((x) => x.addEventListener("change", syncPrice)); syncPrice(); }
+    // Talep alındı, ödeme bekleniyor: ödeme bu sitede alınmaz; üye ödeme sayfasına gider, vitrin ödeme görülünce başlatılır
+    function showPay(pay) {
+      const card = $(".modal-card", host);
+      card.innerHTML = `<div class="modal-head"><b>${EMLAK.icon("star")} Vitrin talebiniz alındı</b>
+          <button class="icon-btn" id="vtClose" type="button" aria-label="Kapat">${EMLAK.icon("close")}</button></div>
+        <p class="vt-total">Toplam: <b>${fmt(Number(pay.amount))} ₺</b></p>
+        ${V.payNote ? `<p class="kf-hint">${esc(V.payNote)}</p>` : ""}
+        <div class="cf-actions"><a class="btn" id="vtPay" href="${esc(pay.url)}" target="_blank" rel="noopener">Ödeme sayfasına git</a>
+          <button class="btn ghost" id="vtDone" type="button">Kapat</button></div>
+        <p class="notice">Vitrin, ödemeniz görüldükten sonra yönetim tarafından başlatılır.</p>`;
+      $("#vtClose", host).addEventListener("click", close); $("#vtDone", host).addEventListener("click", close);
+    }
     $("#vtOk", host).addEventListener("click", (e) => {
       const pkgs = $$(".vt-opt input:checked", host).map((x) => x.value);
       if (!pkgs.length) { out.textContent = "En az bir paket seçin."; out.hidden = false; return; }
@@ -1455,7 +1510,7 @@
   // kendini EMLAK.app.pages[<body data-page>] olarak kaydeder. Birden çok sayfanın kullandığı kod
   // çekirdekte kalır; bir sayfa dosyası yeni bir çekirdek yardımcısına ihtiyaç duyarsa buraya ekle.
   EMLAK.app = {
-    clearFieldErrors, showFieldError, rangeError,
+    clearFieldErrors, showFieldError, rangeError, promoBoxHTML, vitrinPayUrl, vitrinPaid,
     C, D, AI, A, $, $$, fmt, priceSuffix, fmtPrice, MD, favs, toggleFav, adminTokKey, adminLogoutKey, adminToken,
     recentIds, pushRecent, bumpViews, safePhoto, thumbHTML, esc, UI, safeJson, userPost, EIDS_BADGE_TEXT, fmtDay,
     eidsStateInfo, eidsStateHTML, eidsStart, siteStatus, listingState, stateChipHTML, journeySteps, journeyHTML, journeySummary,

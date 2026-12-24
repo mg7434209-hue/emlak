@@ -1358,3 +1358,21 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   /* eids.html: sıra numaraları dar ekranda kesilmesin (liste iç payı sıfırlanmıştı) */
   .art:not(.ag-art) ol, .art:not(.ag-art) ul { padding-left: 24px; }   /* .ag-art kendi payını verir */
 }
+
+/* İşletmeci reklamı (config.promo.ges): düşük ağırlıklı kutu; ilk satır "Reklam · kimin" — yeşil/turuncu/mor kullanılmaz */
+.promo-box { display: grid; gap: 6px; justify-items: start; padding: 12px 14px; border: 1px dashed var(--border-strong); border-radius: 12px;
+  background: var(--surface-2); font-size: .86rem; text-align: left; }
+.promo-by { font-size: .78rem; color: var(--muted); }
+.promo-title { color: var(--text); font-size: .95rem; }
+.promo-text { color: var(--muted); line-height: 1.45; }
+.iv-done .promo-box { margin-top: 16px; }
+/* Vitrin: ücretli dönemde paket fiyatı ve toplam (üstü çizili fiyat YOK) */
+.vt-total { font-size: .95rem; color: var(--text); }
+.vt-total small { color: var(--muted); }
+.vt-opt.vt-off { opacity: .6; cursor: default; }
+.my-pay { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: .86rem; color: var(--text); }
+@media screen and (max-width: 760px) {
+  .sc-promo { order: 8; background: none; border: 0; border-radius: 0; padding: 0; }   /* telefonda mesaj formundan sonra (DOM sırası: #msgCard önce) */
+  .promo-box, .promo-text, .my-pay { font-size: 0.875rem; }
+  .promo-by { font-size: 0.75rem; }
+}

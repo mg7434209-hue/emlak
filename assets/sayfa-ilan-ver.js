@@ -796,6 +796,7 @@
           ${note ? `<p class="kf-hint">${esc(note)}</p>` : ""}
         </div>
         ${doneInfo.photoWarning ? `<p class="iv-error">${EMLAK.icon("warn")} ${esc(doneInfo.photoWarning)}</p>` : ""}
+        ${l.ownerless ? "" : EMLAK.app.promoBoxHTML(l, { owner: true })}
         <div class="iv-actions" style="justify-content:center">
           <a class="btn${act ? " ghost" : ""}" href="hesap.html">İlanlarım</a>
           <a class="btn ghost" href="ilan.html?id=${encodeURIComponent(l.id)}">İlanı ${live ? "gör" : "önizle"}</a>

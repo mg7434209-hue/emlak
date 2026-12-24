@@ -324,6 +324,7 @@
             <div class="notice" id="reportOut"></div>
           </div>
           </div>
+          ${preview ? "" : (() => { const h = EMLAK.app.promoBoxHTML(l); return h ? `<div class="sc-group sc-promo">${h}</div>` : ""; })()}
           ${MD && l.category === "satilik" && l.segment !== "diger" ? (() => {
             const cr = l.segment === "vasita" ? C.credit.vehicle : C.credit;
             return `<div class="sc-group sc-credit"><div class="est-box">

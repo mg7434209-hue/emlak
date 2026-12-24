@@ -280,9 +280,10 @@
           .concat(l.favCount > 0 ? [`${EMLAK.icon("heart")} ${fmt(l.favCount)} favori`] : [])       // favori sayısı yalnız sunucuda varsa
           .concat([(l.photos || []).length ? `${EMLAK.icon("camera")} ${l.photos.length} fotoğraf` : "fotoğrafsız"])
           .concat(l.featured ? [EMLAK.icon("star") + " vitrinde"] : [])
-          .concat(l.vitrinReq && !l.featured ? [EMLAK.icon("star") + " vitrin talebi iletildi"] : []);
+          .concat(l.vitrinReq && !l.featured && !(Number(l.vitrinReq.amount) > 0) ? [EMLAK.icon("star") + " vitrin talebi iletildi"] : []);
         const steps = (l.segment || "emlak") === "diger" ? null : journeySteps({ user: u, listing: l, state: ls, publishEnabled: site.publishEnabled });
         const auc = myAuctions[l.id];
+        const payUrl = l.vitrinReq && !l.featured ? EMLAK.app.vitrinPayUrl(l) : "";   // ücretli vitrin talebi: ödeme bu sitede alınmaz
         const act = ls.action === "yardim"
           ? `<a class="btn sm" href="rehber.html">${esc(ls.actionLabel)}</a>`
           : ls.action ? `<button class="btn sm" data-act="${esc(ls.action)}" data-id="${esc(l.id)}" type="button">${esc(ls.actionLabel)}</button>` : "";
@@ -296,6 +297,7 @@
           <div class="my-status">
             <p>${stateChipHTML(ls)}${ls.until ? ` <small>bitiş: ${esc(ls.until)}</small>` : ""}</p>
             ${ls.text ? `<p class="my-why">${esc(ls.text)}</p>` : ""}
+            ${payUrl ? `<p class="my-pay">${EMLAK.icon("star")} Vitrin ödemesi bekleniyor · <b>${fmt(Number(l.vitrinReq.amount))} ₺</b> <a class="btn ghost sm" href="${esc(payUrl)}" target="_blank" rel="noopener">Öde</a></p>` : ""}
             ${steps ? `<p class="my-line">${journeyHTML(steps, { compact: true })} <small>${esc(journeySummary(steps))}</small></p>` : ""}
           </div>
           <div class="my-acts">
@@ -338,7 +340,7 @@
         const l = byId(b.dataset.vitrin); if (!l) return;
         openVitrin(l, { submit: async (value) => {
           const r = await A.myAction(l.id, "vitrin-request", value);
-          if (!r || !r.error) { UI.notice("Vitrin talebiniz iletildi. Başlatıldığında bildirim alacaksınız."); refresh(); }
+          if (!r || !r.error) { if (!(r && r.pay)) UI.notice("Vitrin talebiniz iletildi. Başlatıldığında bildirim alacaksınız."); refresh(); }
           return r;
         } });
       }));

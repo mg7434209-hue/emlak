@@ -1167,6 +1167,75 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
       }
       assert.deepStrictEqual(pg.__errs, []); await ctx.close();
     });
+    // config.js'e deneme ayarı ekler (sunucudaki dosyaya dokunmadan): işletmeci reklamı ve Vitrin fiyatları config'e sonradan gelecek
+    const withConfig = (pg, code) => pg.route(/assets\/config\.js/, async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, body: (await r.text()) + "\n;(function(){var C=EMLAK.config;" + code + "})();" }); });
+    await t("işletmeci reklamı (GES): eşleşen ilanda tek kutu ('Reklam · kimin', rel=sponsored), telefonda mesaj formundan sonra ve taşmasız; araçta, kiralıkta, başka ilde ve önizlemede yok", async () => {
+      const L = (await (await fetch(BASE + "api/listings")).json()).listings.find((x) => x.id === shareId);
+      const promo = (cities) => "C.promo={ges:{enabled:true,tag:'Reklam',by:'Gespa Enerji · bu sitenin işletmecisi',title:'Çatınıza güneş paneli',text:'Keşif için bize yazın.',cta:'Bilgi al',url:'https://www.gespaenerji.com/',segments:['emlak'],categories:['satilik'],cities:" + JSON.stringify(cities) + ",ownerTitle:'İlanınıza GES notu',ownerUrl:'https://www.gespaenerji.com/iletisim.html'}};";
+      for (const w of [390, 1280]) {
+        const { ctx, pg } = await newCtx({ w, h: w === 390 ? 844 : 900 });
+        await withConfig(pg, promo([L.city]));
+        await pg.goto(BASE + "ilan.html?id=" + shareId, { waitUntil: "load" }); await sleep(900);
+        const r = await pg.evaluate(() => { const b = document.querySelectorAll(".promo-box"), a = b[0] && b[0].querySelector("a"), m = document.querySelector("#msgCard"), s = document.querySelector(".sc-safety");
+          return { n: b.length, by: b[0] && b[0].querySelector(".promo-by").textContent, rel: a && a.rel, target: a && a.target, href: a && a.href, links: b[0] && b[0].querySelectorAll("a").length, cls: a && a.className,
+            afterMsg: b[0] && m && b[0].getBoundingClientRect().top >= m.getBoundingClientRect().bottom - 1, afterSafety: b[0] && s && !!(s.compareDocumentPosition(b[0]) & 4), inBars: !!document.querySelector(".actbar .promo-box, .tabbar .promo-box"),
+            over: document.documentElement.scrollWidth - document.documentElement.clientWidth, ext: [...document.querySelectorAll("img, script, iframe, link")].some((e) => /gespaenerji/.test(e.src || e.href || "")) }; });
+        assert.ok(r.n === 1 && r.by === "Reklam · Gespa Enerji · bu sitenin işletmecisi" && /sponsored/.test(r.rel) && /noopener/.test(r.rel) && r.target === "_blank" && r.href === "https://www.gespaenerji.com/" && r.links === 1 && /btn ghost/.test(r.cls), w + " px kutu: " + JSON.stringify(r));
+        assert.ok(r.afterSafety && !r.inBars && r.over === 0 && !r.ext && (w !== 390 || r.afterMsg), w + " px yer: " + JSON.stringify(r));
+        // eşleşmeyenler (aynı yardımcı): araç, kiralık, başka il, kapalı; ilan sahibine giden sürüm kendi başlık ve adresini kullanır
+        const m = await pg.evaluate((l) => { const P = EMLAK.app.promoBoxHTML, v = (x) => !!P(Object.assign({}, l, x));
+          const own = P(l, { owner: true }); EMLAK.config.promo.ges.enabled = false; const off = !!P(l); EMLAK.config.promo.ges.enabled = true;
+          return [v({}), v({ segment: "vasita" }), v({ category: "kiralik" }), v({ city: "Başkaşehir" }), off, /İlanınıza GES notu/.test(own) && /iletisim\.html/.test(own) && /rel="sponsored noopener"/.test(own), /<s>|<del|line-through|%|\d/.test(P(l).replace(/href="[^"]+"/, ""))]; }, { segment: L.segment, category: L.category, city: L.city });
+        assert.deepStrictEqual(m, [true, false, false, false, false, true, false]);
+        assert.deepStrictEqual(pg.__errs, [], w + " px"); await ctx.close();
+      }
+      const o = await newCtx({ w: 390, h: 844 });   // başka il: kutu yok
+      await withConfig(o.pg, promo(["Başkaşehir"]));
+      await o.pg.goto(BASE + "ilan.html?id=" + shareId, { waitUntil: "load" }); await sleep(800);
+      assert.strictEqual(await o.pg.locator(".promo-box").count(), 0); await o.ctx.close();
+      const src = fs.readFileSync(path.join(ROOT, "assets/sayfa-ilan.js"), "utf8") + fs.readFileSync(path.join(ROOT, "assets/sayfa-ilan-ver.js"), "utf8");
+      assert.ok(/preview \? "" : \(\(\) => \{ const h = EMLAK\.app\.promoBoxHTML\(l\)/.test(src) && /promoBoxHTML\(l, \{ owner: true \}\)/.test(src), "önizlemede gizleme / gönderildi ekranı bağlantısı");
+    });
+    await t("Vitrin: fiyat tanımlı değilken pencere bugünkü gibi (hiç ₺ yok); fiyat tanımlıyken paket fiyatı + toplam, üstü çizili fiyat yok, fiyatsız süre seçilemez; talep sonrası ödeme adımı; ödeme adresi tek yerde", async () => {
+      const open = async (pg) => { await pg.goto(BASE + "hesap.html", { waitUntil: "load" }); await sleep(1100);
+        const row = pg.locator('#myList .my-row[data-id="' + shareId + '"]'); await row.locator(".my-more > summary").click(); await row.locator("[data-vitrin]").click(); await sleep(250); };
+      const a = await newCtx({ w: 1280, user: true });
+      await open(a.pg);
+      const free = await a.pg.evaluate(() => ({ text: document.querySelector("#vitrinDlg").innerText, note: EMLAK.config.vitrin.freeNote, total: !!document.querySelector("#vtTotal") }));
+      assert.ok(!/₺/.test(free.text) && free.text.includes(free.note) && !free.total, "ücretsiz dönemde pencere değişmiş: " + free.text);
+      await a.ctx.close();
+      for (const w of [1280, 390]) {
+        const { ctx, pg } = await newCtx({ w, h: w === 390 ? 844 : 900, user: true });
+        await withConfig(pg, "C.vitrin.prices={home:{1:250,2:450,4:null},top:{1:150,2:null,4:500}};C.vitrin.payUrl='https://odeme.example/odeme.html';C.vitrin.payNote='Ödeme deneme notu.';");
+        await pg.route(/api\/my\/action/, async (route) => { const b = route.request().postDataJSON() || {};
+          if (b.action !== "vitrin-request") return route.continue();
+          await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, pay: { amount: 450, url: "https://odeme.example/odeme.html?t=450&s=" + shareId } }) }); });
+        await open(pg);
+        const st = () => pg.evaluate(() => ({ tags: [...document.querySelectorAll("#vitrinDlg [data-vt-price]")].map((x) => x.textContent), total: document.querySelector("#vtTotal").textContent.replace(/\s+/g, " "), dis: [...document.querySelectorAll("#vitrinDlg .vt-opt input")].map((x) => x.disabled),
+          strike: !!document.querySelector("#vitrinDlg s, #vitrinDlg del, #vitrinDlg strike") || [...document.querySelectorAll("#vitrinDlg *")].some((e) => /line-through/.test(getComputedStyle(e).textDecorationLine)), text: document.querySelector("#vitrinDlg").innerText,
+          over: document.documentElement.scrollWidth - document.documentElement.clientWidth }));
+        let s = await st();
+        assert.deepStrictEqual([s.tags, s.dis, s.strike, s.over], [["250 ₺", "150 ₺"], [false, false], false, 0], JSON.stringify(s));
+        assert.ok(/Toplam: 400 ₺/.test(s.total) && !s.text.includes("Tanıtım döneminde ücretsiz"), s.total + " | " + s.text);
+        await pg.selectOption("#vtWeeks", "2"); await sleep(100); s = await st();
+        assert.deepStrictEqual([s.tags, s.dis], [["450 ₺", "Bu süre için sunulmuyor"], [false, true]]); assert.ok(/Toplam: 450 ₺/.test(s.total), s.total);
+        await pg.click("#vtOk"); await sleep(400);
+        const pay = await pg.evaluate(() => { const a = document.querySelector("#vtPay"); return { href: a && a.href, target: a && a.target, rel: a && a.rel, text: document.querySelector("#vitrinDlg").innerText }; });
+        assert.ok(pay.href === "https://odeme.example/odeme.html?t=450&s=" + shareId && pay.target === "_blank" && /noopener/.test(pay.rel) && /450 ₺/.test(pay.text) && /Ödeme deneme notu\./.test(pay.text) && /Ödeme sayfasına git/.test(pay.text) && /Vitrin, ödemeniz görüldükten sonra yönetim tarafından başlatılır\./.test(pay.text), JSON.stringify(pay));
+        const u = await pg.evaluate(() => [EMLAK.app.vitrinPayUrl({ id: "EA1", vitrinReq: { amount: 1100 } }), EMLAK.app.vitrinPayUrl({ id: "EA1", vitrinReq: {} }), EMLAK.app.vitrinPaid()]);
+        assert.deepStrictEqual(u, ["https://odeme.example/odeme.html?t=1100&a=" + encodeURIComponent("İlan AI Vitrin EA1") + "&s=EA1&tek=1", "", true]);
+        assert.deepStrictEqual(pg.__errs, [], w + " px"); await ctx.close();
+      }
+      // Hesabım satırı: tutarlı talep "ödeme bekleniyor" + "Öde" bağlantısı (ödeme adresi yardımcıdan)
+      const { ctx, pg } = await newCtx({ w: 390, h: 844, user: true });
+      await withConfig(pg, "C.vitrin.prices={home:{1:250}};C.vitrin.payUrl='https://odeme.example/odeme.html';");
+      await pg.route(/api\/my\/listings/, async (route) => { const r = await route.fetch(), j = await r.json(); (j.listings || []).forEach((l) => { if (l.id === shareId) l.vitrinReq = { pkgs: ["home"], weeks: 1, at: new Date().toISOString(), amount: 1100 }; }); await route.fulfill({ response: r, body: JSON.stringify(j) }); });
+      await pg.goto(BASE + "hesap.html", { waitUntil: "load" }); await sleep(1100);
+      const p = await pg.evaluate((id) => { const x = document.querySelector('#myList .my-row[data-id="' + id + '"] .my-pay'); return x && { text: x.textContent.replace(/\s+/g, " ").trim(), href: x.querySelector("a").href }; }, shareId);
+      assert.ok(p && /Vitrin ödemesi bekleniyor · 1\.100 ₺ Öde/.test(p.text) && p.href === "https://odeme.example/odeme.html?t=1100&a=" + encodeURIComponent("İlan AI Vitrin " + shareId) + "&s=" + shareId + "&tek=1", JSON.stringify(p));
+      assert.deepStrictEqual(await small(pg, "#myList .my-pay .btn"), [], "44 px altı hedef");
+      assert.deepStrictEqual(pg.__errs, []); await ctx.close();
+    });
   } finally {
     try { if (browser) await browser.close(); } catch (e) { /* kapalı */ }
     try { srv.kill(); } catch (e) { /* kapalı */ }
