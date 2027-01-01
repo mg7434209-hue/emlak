@@ -64,6 +64,10 @@ const answer = (o) => Object.assign({ kind: "daire", category: "satilik", city: 
       ["739 Ada, 3 Parsel", "739 ada 3 parsel", "Ada 739 Parsel 3", "ada no: 739, parsel no: 3", "739 nolu ada 3 nolu parsel", "739/3 ada parsel", "ada/parsel 739/3", "739. ada 3. parsel",
         "Pafta 12 Ada 739 Parsel 3", "ada 739, 3 parsel", "739 ada 3 parsel 634 m2", "634 m2, Ada 739 Parsel 3."].forEach((x) => assert.strictEqual(of(x), "739/3", x));
       assert.strictEqual(of("adada 3 ev"), "/"); assert.strictEqual(of("739 ada"), "739/");
+      // "m²" (üst simgeli yazım) "m2" ile aynı okunur; net / brüt ayrımı da
+      const m2 = (x) => g.EMLAK.studio.analyzeText("Manavgat satılık 3+1 daire " + x + " fiyat 4.750.000 tl");
+      ["140 m²", "140 m2", "140m²", "140 metrekare"].forEach((x) => assert.strictEqual(m2(x).m2, 140, x));
+      assert.strictEqual(m2("brüt 140 m² net 120 m²").m2Net, 120);
     });
     await t("araç markaları: alfabetik, tekrarsız, türe göre; arama sözcük sınırıyla (208 m2 Peugeot değil); EİDS yazımı listeye uyar", async () => {
       const g = { console, Intl }; g.window = g; g.location = { protocol: "http:", search: "", hostname: "x" };

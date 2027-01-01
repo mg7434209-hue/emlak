@@ -26,7 +26,8 @@
 
   const lower = (s) => String(s || "").toLocaleLowerCase("tr-TR");
   const strip = (s) => lower(s).normalize("NFD").replace(/[̀-ͯ]/g, "")
-    .replace(/ı/g, "i").replace(/ş/g, "s").replace(/ğ/g, "g").replace(/ü/g, "u").replace(/ö/g, "o").replace(/ç/g, "c");
+    .replace(/ı/g, "i").replace(/ş/g, "s").replace(/ğ/g, "g").replace(/ü/g, "u").replace(/ö/g, "o").replace(/ç/g, "c")
+    .replace(/²/g, "2");   // "140 m²" = "140 m2" (üst simge sözcük sınırı sayılmadığı için m² hiç okunmuyordu)
   const deThousand = (s) => String(s).replace(/(\d)\.(?=\d{3}(?:\D|$))/g, "$1");
   const fmt = (n) => new Intl.NumberFormat("tr-TR").format(n);
   const capFirst = (s) => (s ? s.charAt(0).toLocaleUpperCase("tr-TR") + s.slice(1) : s);
