@@ -271,6 +271,9 @@ EMLAK.config = {
       "ig-bio": "Instagram profil bağlantısı", "tt-bio": "TikTok profil bağlantısı",
       "ig-reklam": "Instagram reklamı", "fb-reklam": "Facebook reklamı", "tt-reklam": "TikTok reklamı", "google-reklam": "Google arama reklamı",
       yt: "YouTube", brosur: "Broşür", "4taraf": "4taraf alan adı yönlendirmesi",
+      "ig-hikaye": "Instagram hikâyesi", "fb-sayfa": "Facebook sayfası", "fb-grup": "Facebook grubu", afis: "QR afiş",
+      "wa-durum": "WhatsApp durumu", "wa-grup": "WhatsApp grubu", "google-isletme": "Google İşletme Profili",
+      gespa: "gespaenerji.com bağlantısı", gesmarket: "gesmarketim.com bağlantısı",
     },
     maxCodesPerDay: 30,      // günde en çok bu kadar FARKLI k kodu ayrı sayılır; fazlası "diger-kod"
     retainDays: 120,
