@@ -278,6 +278,122 @@ const robotsMeta = (html) => { const m = html.match(/<meta name="robots" content
   const decG = (x) => x.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
   const cfgG = (() => { const keep = [global.window, global.localStorage, global.EMLAK]; global.window = global; global.localStorage = { getItem: () => null, setItem: () => {} };
     new Function(fs.readFileSync(path.join(ROOT, "assets/config.js"), "utf8"))(); const c = global.EMLAK.config; global.window = keep[0]; global.localStorage = keep[1]; global.EMLAK = keep[2]; return c; })();
+
+  // ── Bireysel ilan verenler için açılış sayfası (ucretsiz-ilan-ver.html): emlak-ofisleri.html denetimlerinin karşılığı ──
+  await t("ucretsiz-ilan-ver.html: dizine açık, başlık ≤60 / açıklama 70–160, tek h1, canonical, og + twitter, SSS 5–7 ve FAQPage = görünen metin, BreadcrumbList", async () => {
+    const f = "ucretsiz-ilan-ver.html", r = await get("/" + f);
+    assert.strictEqual(r.s, 200);
+    assert.ok(!/noindex/.test(robotsMeta(r.text)) && !r.h.get("x-robots-tag"), "noindex");
+    const ti = (r.text.match(/<title>([^<]*)<\/title>/) || [])[1] || "", d = (r.text.match(/<meta name="description" content="([^"]*)"/) || [])[1] || "";
+    assert.ok(ti.length > 20 && ti.length <= 60, "başlık " + ti.length);
+    assert.ok(/^Ücretsiz ilan ver/.test(ti) && / \| İlan AI$/.test(ti), "başlık aranan sözle başlamalı, marka sonda olmalı: " + ti);
+    assert.ok(d.length >= 70 && d.length <= 160, "açıklama " + d.length);
+    assert.strictEqual((r.text.match(/<h1[ >]/g) || []).length, 1, "tek h1 değil");
+    assert.ok(r.text.includes('<link rel="canonical" href="https://www.ilanai.info/' + f + '">'), "canonical");
+    const raw = fs.readFileSync(path.join(ROOT, f), "utf8");
+    for (const k of ["og:title", "og:description", "og:url", "og:image", "og:type"]) assert.ok(raw.includes('property="' + k + '"'), k + " yok");
+    assert.ok(raw.includes('name="twitter:card"'), "twitter:card yok");
+    assert.ok(!/(?:src|href)="assets\/[^"]*\?v=/.test(raw), "repoda damga var");
+    assert.ok(!/style="[^"]*(#[0-9a-f]{3,6}|font-size)/i.test(raw.split("<main>")[1].split("</main>")[0]), "sabit renk ya da satır içi yazı boyu");
+    assert.ok(!/footer-social/.test(raw), "sosyal bağlantılar sayfaya elle yazılmış");
+    const vis = [...r.text.matchAll(/<details class="faq-item"><summary>([^<]*)<\/summary>\s*<p>([\s\S]*?)<\/p>\s*<\/details>/g)].map((m) => [decG(m[1]), decG(m[2])]);
+    assert.ok(vis.length >= 5 && vis.length <= 7, "SSS adedi " + vis.length);
+    const ld = [...r.text.matchAll(/<script type="application\/ld\+json">([^<]*)<\/script>/g)].map((m) => JSON.parse(m[1]));
+    const faq = ld.filter((x) => x["@type"] === "FAQPage");
+    assert.strictEqual(faq.length, 1, "tek FAQPage olmalı");
+    assert.deepStrictEqual(faq[0].mainEntity.map((q) => [q.name, q.acceptedAnswer.text]), vis, "şema metni görünen metinden farklı");
+    const bc = ld.find((x) => x["@type"] === "BreadcrumbList");
+    assert.ok(bc && bc.itemListElement[1].item === "https://www.ilanai.info/" + f && bc.itemListElement[1].name === "Ücretsiz ilan ver", "BreadcrumbList");
+    // çağrı düğmesi: kayıt sayfası, kayıttan sonra İlan Ver (turuncu .btn.cta)
+    assert.ok((r.text.match(/<a class="btn cta" href="giris\.html\?kayit=1&amp;next=ilan-ver\.html">/g) || []).length >= 2, "çağrı düğmesi");
+    assert.ok(r.text.includes('<p class="notice" id="agLock" hidden></p>'), "yayın kilidi notu kutusu yok");
+  });
+  await t("ucretsiz-ilan-ver.html: sayılar, adımlar, hazırlık listesi ve notlar config'ten; 'ücretsiz' sözünün dayanağı config'te duruyor; fiyat / üstünlük / rakip sözü yok", async () => {
+    const r = await get("/ucretsiz-ilan-ver.html");
+    const main = r.text.split("<main>")[1].split("</main>")[0], text = decG(main);
+    const span = (k) => decG((main.match(new RegExp('<span data-c="' + k + '">([^<]*)</span>')) || [])[1] || "");
+    const start = (seg) => cfgG.studio.start.find((x) => x.segment === seg);
+    assert.strictEqual(span("emlak-sub"), start("emlak").sub);
+    assert.strictEqual(span("arac-sub"), start("vasita").sub);
+    assert.strictEqual(span("diger-title"), start("diger").title);
+    assert.strictEqual(span("diger-note"), start("diger").note);
+    assert.strictEqual(span("studio-photos"), String(cfgG.studio.maxInputPhotos));
+    assert.strictEqual(span("photos"), String(cfgG.upload.maxPhotos));
+    assert.strictEqual(span("ai-note"), cfgG.studio.aiNote);
+    assert.strictEqual(span("tasinmaz-hint"), cfgG.fieldDefs.tasinmazNo.hint);
+    assert.strictEqual(span("listing-days"), String(cfgG.eids.defaultListingDays));
+    assert.strictEqual(span("vitrin-free-l"), cfgG.vitrin.freeNote.toLocaleLowerCase("tr-TR"));
+    assert.ok(!/data-c="[\w-]+">(—|)<\/span>/.test(main), "doldurulmamış alan");
+    const steps = [...(main.match(/<!--JOURNEY:START-->([\s\S]*?)<!--JOURNEY:END-->/) || [])[1].matchAll(/<li>([^<]*)<\/li>/g)].map((m) => decG(m[1]));
+    assert.deepStrictEqual(steps, cfgG.eids.journey.map((x) => x.label), "beş adım config'ten basılmamış");
+    const prep = [...(main.match(/<!--PREP:START-->([\s\S]*?)<!--PREP:END-->/) || [])[1].matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => decG(m[1]));
+    assert.deepStrictEqual(prep, cfgG.eids.prep.map((x) => (x.todo || x.text) + "." + (x.hint ? " " + x.hint : "")), "hazırlık listesi config'ten basılmamış");
+    // "Ücretsiz" sözünün dayanağı: ilan adedi sınırı yok, Vitrin fiyatı yazılmamış, kullanım koşulları üyeliği ücretsiz sayıyor.
+    // Bunlardan biri değişirse sayfadaki "ücretsiz" / "fiyat yayınlanmamıştır" cümleleri de değiştirilmelidir.
+    assert.ok(Object.values(cfgG.limits.activeListings).every((v) => v == null), "hesap başına ilan sınırı yazılmış: ucretsiz-ilan-ver.html metnini gözden geçirin");
+    assert.ok(Object.values(cfgG.vitrin.prices).every((w) => Object.values(w).every((v) => v == null)), "Vitrin fiyatı yazılmış: sayfadaki 'fiyat yayınlanmamıştır' cümlesini değiştirin");
+    assert.ok(/Üyelik ücretsizdir/.test(fs.readFileSync(path.join(ROOT, "kullanim-kosullari.html"), "utf8")), "kullanım koşullarında 'Üyelik ücretsizdir' yok");
+    assert.ok(/Üyelik ve ilan vermek ücretsizdir/.test(text) && /EİDS yetki doğrulaması olumlu sonuçlanınca yayına girer/.test(text));
+    // sayfada anılan kurallar ve düğme adları üründe var
+    assert.ok(cfgG.fieldDefs.tasinmazNo.required === true && cfgG.fieldDefs.plaka.required === true, "taşınmaz no / plaka zorunluluğu değişmiş");
+    assert.ok(cfgG.vehicleParts.kinds.includes("otomobil"), "boya / değişen beyanı otomobilde sorulmuyor");
+    const src = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
+    assert.ok(src("ilan-ver.html").includes("Konuşarak yaz") && src("ilan-ver.html").includes("İlanımı hazırla"), "İlan Ver düğme adları değişmiş");
+    assert.ok(src("assets/paylas.js").includes("Bağlantıyı kopyala") && /QR kod/.test(src("assets/sayfa-hesap.js")) && />Diğer</.test(src("assets/sayfa-hesap.js")), "Paylaş / QR kod adları değişmiş");
+    for (const w of ["whatsapp", "facebook", "instagram", "x", "telegram"]) assert.ok(cfgG.sources.codes[w], w + " paylaşım seçeneği kalkmış");
+    // fiyat, süre sözü, üstünlük iddiası, rakip adı, kanıtsız sayı yok
+    assert.ok(!/\d+\s*(₺|TL)|ücreti\b|fiyatı:|indirim|kampanya/i.test(text.replace(/fiyat yayınlanmamıştır/g, "")), "sayfada fiyat sözü var");
+    // sözcük sınırı Türkçe harflerle: "ilanında" içindeki "anında" ya da "bilgilidir" içindeki "lider" sayılmaz
+    const BAN = /(^|[^a-zçğıöşüâîû])(en çok tercih\S*|1 numara|bir numara|birinci|binlerce|milyon\S*|müşteri yorum\S*|garanti\S*|%\s*100|en iyi|en hızlı|en büyük|lider\S*|dakikalar içinde|hemen yayın\S*|anında)(?![a-zçğıöşüâîû])/i;
+    assert.ok(!BAN.test(text), "kanıtsız üstünlük / süre sözü: " + (text.match(BAN) || [])[2]);
+    assert.ok(!/sahibinden|hepsiemlak|emlakjet|zingat|arabam|letgo|dolap/i.test(text), "rakip adı");
+    assert.ok(!/\b(19|20)\d\d\b|madde \d|sayılı|kanun|yönetmelik/i.test(text), "tarih / mevzuat sözü");
+    assert.ok(!/şikâyet|[İi]lan numaras|İlan no\b|ilan no\b/.test(text), "yazım");
+  });
+  await t("ucretsiz-ilan-ver.html: site haritası (statik + sunucu), llms.txt, llms-full.txt, her alt bilgide ve build iskeletinde bağlantı; iç bağlantılar geliyor ve çözülüyor", async () => {
+    const f = "ucretsiz-ilan-ver.html";
+    assert.ok((await get("/sitemap.xml", { Accept: "application/xml" })).text.includes("https://www.ilanai.info/" + f), "sunucu site haritası");
+    assert.ok(fs.readFileSync(path.join(ROOT, "sitemap.xml"), "utf8").includes("/" + f), "statik site haritası");
+    assert.ok((await get("/llms.txt", { Accept: "text/plain" })).text.includes("/" + f), "llms.txt");
+    assert.ok((await get("/llms-full.txt", { Accept: "text/plain" })).text.includes("/" + f), "llms-full.txt (sunucu)");
+    assert.ok(fs.readFileSync(path.join(ROOT, "llms-full.txt"), "utf8").includes("/" + f), "llms-full.txt (statik)");
+    for (const p of rootHtml.filter((x) => x !== "404.html" && x !== "admin.html")) {
+      const raw = fs.readFileSync(path.join(ROOT, p), "utf8");
+      if (/class="footer-links"/.test(raw)) assert.ok(raw.includes('<a href="' + f + '">Ücretsiz ilan ver</a>'), p + ": alt bilgide bağlantı yok");
+    }
+    const b = fs.readFileSync(path.join(ROOT, "build-seo.js"), "utf8");
+    assert.ok(b.includes('<a href="' + f + '">Ücretsiz ilan ver</a>') && b.includes('"' + f + '"'), "build-seo iskeleti / sayfa listesi");
+    const srcOf = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
+    for (const from of ["rehber.html", "emlak-ofisleri.html", "ilan-ver.html"]) assert.ok(srcOf(from).split("<main>")[1].split("</main>")[0].includes('href="' + f + '"'), from + " gövdesinde bağlantı yok");
+    const raw = srcOf(f);
+    for (const to of ["emlak-ofisleri.html", "eids.html", "eids-hata-mesajlari.html", "tasinmaz-numarasi.html", "ilan-ver.html", "kvkk.html", "cerez-politikasi.html"]) assert.ok(raw.includes('href="' + to + '"'), f + " → " + to);
+    for (const m of raw.matchAll(/href="([\w-]+\.html)(?:#([\w-]+))?"/g)) {
+      assert.ok(fs.existsSync(path.join(ROOT, m[1])), f + ": " + m[1] + " yok");
+      if (m[2]) assert.ok(srcOf(m[1]).includes('id="' + m[2] + '"'), f + ": " + m[1] + "#" + m[2] + " çapası yok");
+    }
+  });
+  await t("sosyal profiller: config.company.social boşken site şemasında sameAs yok, hiçbir sayfaya elle bağlantı yazılmamış; kural yalnız https + platformun alan adı + profil yolu", async () => {
+    const keep = [global.window, global.localStorage, global.EMLAK];
+    global.window = global; global.localStorage = { getItem: () => null, setItem: () => {} };
+    new Function(fs.readFileSync(path.join(ROOT, "assets/config.js"), "utf8"))();
+    const E = global.EMLAK;                       // EMLAK.socialLinks çağrı anında global EMLAK'ı okur: test sonunda geri alınır
+    try {
+    assert.deepStrictEqual(Object.keys(E.config.company.social), ["instagram", "tiktok", "facebook", "youtube", "x"]);
+    assert.deepStrictEqual(Object.keys(E.SOCIAL), Object.keys(E.config.company.social), "platform tablosu ile config anahtarları aynı olmalı");
+    for (const k of Object.keys(E.SOCIAL)) assert.ok(E.ICONS[E.SOCIAL[k].icon], k + " ikonu EMLAK.ICONS'ta yok");
+    const ok = { instagram: "https://www.instagram.com/ornek.hesap/", tiktok: "https://www.tiktok.com/@ornek.hesap", facebook: "https://www.facebook.com/ornekhesap", youtube: "https://www.youtube.com/@ornekhesap", x: "https://x.com/ornekhesap" };
+    assert.deepStrictEqual(E.socialLinks(ok).map((x) => [x.key, x.url]), Object.entries(ok), "geçerli adresler aynen ve sırayla dönmeli");
+    const bad = ["", "  ", null, 5, "http://www.instagram.com/ornek", "https://www.instagram.com/", "https://instagram.com.evil.example/ornek", "https://evil.example/instagram.com/ornek",
+      "//www.instagram.com/ornek", "javascript:alert(1)", "https://kullanici:sifre@www.instagram.com/ornek", "https://www.instagram.com:8443/ornek", "https://www.tiktok.com/@ornek", "instagram.com/ornek", "https://www.instagram.com/" + "a".repeat(220)];
+    for (const v of bad) assert.deepStrictEqual(E.socialLinks({ instagram: v }), [], "kabul edilmemeliydi: " + v);
+    assert.deepStrictEqual(E.socialLinks({ linkedin: "https://www.linkedin.com/company/ornek" }), [], "tabloda olmayan platform");
+    // varsayılan (boş) durumda: şema değişmez, sayfalarda elle yazılmış sosyal bağlantı yok
+    assert.deepStrictEqual(E.socialLinks(), []);
+    } finally { global.window = keep[0]; global.localStorage = keep[1]; global.EMLAK = keep[2]; }
+    for (const p of ["/", "/rehber.html", "/ucretsiz-ilan-ver.html"]) assert.ok(!/"sameAs"/.test((await get(p)).text), p + ": boşken sameAs yazılmış");
+    for (const p of rootHtml) assert.ok(!/footer-social|rel="me/.test(fs.readFileSync(path.join(ROOT, p), "utf8")), p + ": sosyal bağlantı sayfaya elle yazılmış");
+    assert.ok(/injectSocial\(\);/.test(fs.readFileSync(path.join(ROOT, "assets/app.js"), "utf8")), "app.js initChrome sosyal bağlantıları enjekte etmiyor");
+  });
   await t("EİDS rehberleri: dizine açık, başlık ≤60 / açıklama 70–160, tek h1, canonical, FAQPage = görünen SSS (3+), BreadcrumbList, damgasız, 390 px için sabit renk yok", async () => {
     for (const f of GUIDES) {
       const r = await get("/" + f);

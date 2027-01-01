@@ -113,9 +113,21 @@
       ].map(([k, v]) => `<div class="stat-box"><b>${esc(String(v))}</b><span>${esc(k)}</span></div>`).join("");
     }
 
+    // SUNUCUNUN BASTIĞI ADRES KORUNUR: sunucu bu kartları dizine AÇIK sayfaya bağlar (aynı ilanları veren en özel sayfa;
+    // server.js renderHomeHtml → liveSlugOf). Sabit biçimli adres (/satilik-daire, /konak) eş sayfa olabilir: açılır ama noindex'tir
+    // ve canonical başka sayfayı gösterir. Kartlar burada güncel veriden yeniden çizilirken sunucunun verdiği adres aynen kullanılır;
+    // sunucunun basmadığı kart (statik yayın, sayfa açıldıktan sonra gelen ilan) sabit biçime düşer.
+    const srvHrefs = (el, keyOf) => {
+      const m = {};
+      if (el) $$("a[href]", el).forEach((a) => { const h = a.getAttribute("href") || ""; if (/^\/[a-z0-9-]+$/.test(h)) m[keyOf(a)] = h; });
+      return m;
+    };
+    const textOf = (a, sel) => { const e = $(sel, a); return e ? e.textContent.trim() : ""; };
+
     // Kategori kartları — bağlantılar SEO kategori sayfalarına gider
     const catEl = $("#catGrid");
     if (catEl) {
+      const catSrv = srvHrefs(catEl, (a) => textOf(a, "b"));
       // Üç segment de temsil edilsin (server renderHomeHtml ile AYNI liste).
       const kartlar = [];
       [["satilik", "daire"], ["satilik", "villa"], ["satilik", "mustakil"], ["satilik", "yazlik"],
@@ -126,14 +138,10 @@
       ].forEach(([cat, k]) => {
         const kd = D.kinds.find((x) => x.kind === k);
         if (!kd) return;
-        kartlar.push({
-          href: `/${cat}-${slug(kd.label)}`,
-          // "Diğer" segmentinde "Satılık Hayvanlar Alemi" kulağa tuhaf gelir:
-          // bu segmentte yalnız tür adı yazılır.
-          title: kd.segment === "diger" ? kd.label
-            : `${cat === "satilik" ? "Satılık" : "Kiralık"} ${kd.label}`,
-          n: countOf({ category: cat, kind: k }),
-        });
+        // "Diğer" segmentinde "Satılık Hayvanlar Alemi" kulağa tuhaf gelir:
+        // bu segmentte yalnız tür adı yazılır.
+        const title = kd.segment === "diger" ? kd.label : `${cat === "satilik" ? "Satılık" : "Kiralık"} ${kd.label}`;
+        kartlar.push({ href: catSrv[title] || `/${cat}-${slug(kd.label)}`, title, n: countOf({ category: cat, kind: k }) });
       });
       // Yalnız ilanı olan kategoriler (boş "İlan bekleniyor" kartları ciddi görünmüyordu)
       catEl.innerHTML = kartlar.filter((k) => k.n).map((k) =>
@@ -144,6 +152,7 @@
     // Bölge kartları: ilan sayısı + bölge ₺/m² ve kira tahmini
     const regEl = $("#regionGrid");
     if (regEl) {
+      const regSrv = srvHrefs(regEl, (a) => textOf(a, "small") + "|" + textOf(a, "b"));
       const bolgeler = [];
       D.cities.forEach((city) => {
         D.districtsOf(city).forEach((d) => {
@@ -161,7 +170,7 @@
       const bolgeSlug = (r) => (ilceSayac[r.d] > 1 ? slug(r.city) + "-" + slug(r.d) : slug(r.d));
       // Yalnız ilanı olan bölgeler; ₺/m² ve kira satırı YOK (kaynaksız tahmindi)
       regEl.innerHTML = bolgeler.filter((r) => r.n).slice(0, 12).map((r) =>
-        `<a class="region-card" href="/${bolgeSlug(r)}">
+        `<a class="region-card" href="${regSrv[r.city + "|" + r.d] || "/" + bolgeSlug(r)}">
           <b>${esc(r.d)}</b><small>${esc(r.city)}</small>
           <div class="rc-count">${fmt(r.n)} ilan</div>
         </a>`).join("");

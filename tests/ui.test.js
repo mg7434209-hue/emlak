@@ -61,7 +61,7 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
     await t("sayfalar açık/koyu tema × 1280/390 px: sayfa hatası yok, yatay taşma yok", async () => {
       for (const theme of ["light", "dark"]) for (const w of [1280, 390]) {
         const { ctx, pg } = await newCtx({ theme, w, user: true });
-        for (const p of ["", "ilanlar.html", "ilan-ver.html", "hesap.html", "ihaleler.html", "rehber.html", "eids.html", "eids-hata-mesajlari.html", "tasinmaz-numarasi.html", "emlakci-malik-eids-izni.html", "kvkk.html", "cerez-politikasi.html", "giris.html", "favoriler.html", "stil-rehberi.html"]) {
+        for (const p of ["", "ilanlar.html", "ilan-ver.html", "hesap.html", "ihaleler.html", "rehber.html", "eids.html", "eids-hata-mesajlari.html", "tasinmaz-numarasi.html", "emlakci-malik-eids-izni.html", "ucretsiz-ilan-ver.html", "emlak-ofisleri.html", "kvkk.html", "cerez-politikasi.html", "giris.html", "favoriler.html", "stil-rehberi.html"]) {
           await pg.goto(BASE + p, { waitUntil: "load" }); await sleep(250);
           const over = await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
           assert.ok(over <= 1, `${p || "index"} ${theme} ${w}px yatay taşma ${over}px`);
@@ -93,6 +93,26 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
       assert.ok(/EİDS'den yetki doğrulaması yapıldı/.test(await pg.locator(".eids-badge").first().innerText()));
       await pg.goto(BASE + "ilanlar.html", { waitUntil: "load" }); await sleep(800);
       assert.ok((await pg.locator(".card .eids-mark").count()) >= 1, "listede kalkan yok");
+      assert.deepStrictEqual(pg.__errs, []);
+      await ctx.close();
+    });
+
+    await t("ana sayfa kategori / bölge kartları: istemci sunucunun bastığı dizine açık adresi korur (sabit biçimli eş sayfaya bağlamaz)", async () => {
+      // Tek yayında ilan (Antalya / Manavgat satılık daire): /satilik-daire, /manavgat ve /manavgat-satilik-daire AYNI ilanı verir; dizine açık olan en özel olandır.
+      const raw = await (await fetch(BASE, { headers: { Accept: "text/html" } })).text();
+      const grid = (html, id, endMark) => [...html.split('id="' + id + '">')[1].split(endMark)[0].matchAll(/<a class="(?:cat|region)-card" href="([^"]+)">\s*<b>([^<]*)<\/b>/g)].map((m) => [m[2], m[1]]);
+      const srvCat = grid(raw, "catGrid", 'id="regionGrid"'), srvReg = grid(raw, "regionGrid", "</section>");
+      assert.ok(srvCat.length >= 1 && srvReg.length >= 1, "sunucu kart basmadı: " + JSON.stringify([srvCat, srvReg]));
+      const { ctx, pg } = await newCtx({});
+      await pg.goto(BASE, { waitUntil: "load" }); await sleep(900);
+      const dom = await pg.evaluate(() => { const g = (id) => [...document.querySelectorAll("#" + id + " a")].map((a) => [a.querySelector("b").textContent.trim(), a.getAttribute("href")]); return { cat: g("catGrid"), reg: g("regionGrid") }; });
+      assert.deepStrictEqual(dom.cat, srvCat, "kategori kartı adresi sunucununkinden farklı");
+      assert.deepStrictEqual(dom.reg, srvReg, "bölge kartı adresi sunucununkinden farklı");
+      assert.deepStrictEqual([dom.cat[0], dom.reg[0]], [["Satılık Daire", "/manavgat-satilik-daire"], ["Manavgat", "/manavgat-satilik-daire"]]);
+      // hedef dizine açık; eski sabit biçimli adresler eş sayfadır (noindex)
+      const robots = async (u) => ((await (await fetch(BASE + u.slice(1), { headers: { Accept: "text/html" } })).text()).match(/<meta name="robots" content="([^"]*)"/i) || [])[1] || "";
+      assert.ok(!/noindex/.test(await robots(dom.cat[0][1])), "kartın gittiği sayfa noindex");
+      assert.ok(/noindex/.test(await robots("/satilik-daire")) && /noindex/.test(await robots("/manavgat")), "sabit biçimli adres artık eş sayfa değil: testi güncelleyin");
       assert.deepStrictEqual(pg.__errs, []);
       await ctx.close();
     });
@@ -686,7 +706,7 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
 
     await t("telefon 320/360 px: tüm herkese açık sayfalarda yatay taşma yok; ✉ menü satırı yazılı; düzenleme penceresi kapat düğmesi 44 px; malike ileti düğmesi taşmaz; yeşil yazı gri kutuda ≥ 4,5:1", async () => {
       const pages = ["", "ilanlar.html", "ilanlar.html?q=daire", "ilan.html?id=" + listingId, "ilan-ver.html", "giris.html", "sifre-sifirla.html", "hesap.html", "favoriler.html", "ihaleler.html", "ihale-olustur.html",
-        "rehber.html", "eids.html", "eids-hata-mesajlari.html", "tasinmaz-numarasi.html", "emlakci-malik-eids-izni.html", "kvkk.html", "kullanim-kosullari.html", "cerez-politikasi.html", "404.html", "izmir-satilik-daire"];
+        "rehber.html", "eids.html", "eids-hata-mesajlari.html", "tasinmaz-numarasi.html", "emlakci-malik-eids-izni.html", "ucretsiz-ilan-ver.html", "emlak-ofisleri.html", "kvkk.html", "kullanim-kosullari.html", "cerez-politikasi.html", "404.html", "izmir-satilik-daire"];
       for (const w of [320, 360]) {
         const { ctx, pg } = await newCtx({ w, h: 844, user: true });
         for (const p of pages) {
@@ -995,6 +1015,93 @@ const post = async (p, body, h) => (await fetch(BASE + p, { method: "POST", head
       await pg.goto(BASE + "giris.html?kayit=1&tip=<x>", { waitUntil: "load" }); await sleep(400);
       assert.strictEqual(await pg.locator("#rType").inputValue(), "bireysel", "geçersiz tip bireysel kalmalı");
       await ctx.close();
+    });
+    await t("ucretsiz-ilan-ver.html: açık/koyu × 1280/390 — hata, yatay taşma, 44 px altı hedef, 12 px altı yazı yok; çağrı düğmesi turuncu ve kayıt → İlan Ver; alt bilgi 320 px'te sığar", async () => {
+      for (const [w, theme] of [[1280, "light"], [1280, "dark"], [390, "light"], [390, "dark"], [320, "light"]]) {
+        const { ctx, pg } = await newCtx({ w, h: w === 1280 ? 900 : 844, theme });
+        await pg.goto(BASE + "ucretsiz-ilan-ver.html", { waitUntil: "load" }); await sleep(500);
+        assert.strictEqual(await pg.evaluate(() => typeof EMLAK.app.pages[document.body.dataset.page]), "function", "sayfa dosyası yüklenmedi");
+        assert.strictEqual(await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, w + " " + theme + " taşma");
+        assert.strictEqual(await pg.locator("h1").count(), 1);
+        if (w <= 390) {
+          assert.deepStrictEqual(await small(pg, "main .btn, main summary, main a.btn"), [], "44 px altı hedef");
+          const tp = await tapIn(pg, "main"); assert.ok(tp.n >= 9, "ölçülecek öğe az: " + tp.n); assert.deepStrictEqual([tp.small, tp.tiny], [[], []], w + " px: 44 px altı hedef / 12 px altı yazı");
+          // alt bilgi bağlantıları ekrana sığar (yeni bağlantıyla birlikte)
+          const foot = await pg.evaluate(() => [...document.querySelectorAll(".site-footer a")].filter((a) => a.offsetParent !== null).map((a) => Math.round(a.getBoundingClientRect().right)).filter((r) => r > innerWidth));
+          assert.deepStrictEqual(foot, [], w + " px: alt bilgi bağlantısı ekrandan taşıyor");
+          assert.ok(await pg.locator('.site-footer a[href="ucretsiz-ilan-ver.html"]').isVisible() && await pg.locator("#tabBar").isVisible());
+        }
+        // çağrı düğmesi: turuncu (--cta), ilk ekranda
+        const cta = await pg.evaluate(() => { const a = document.querySelector("main .ag-cta a.btn.cta"), probe = document.createElement("span"); probe.style.background = "var(--cta)"; document.body.appendChild(probe);
+          const r = a.getBoundingClientRect(), out = { href: a.getAttribute("href"), same: getComputedStyle(a).backgroundColor === getComputedStyle(probe).backgroundColor, top: Math.round(r.top), vh: innerHeight }; probe.remove(); return out; });
+        assert.strictEqual(cta.href, "giris.html?kayit=1&next=ilan-ver.html"); assert.ok(cta.same, "çağrı düğmesi --cta renginde değil"); assert.ok(cta.top < cta.vh, "çağrı düğmesi ilk ekranda değil: " + cta.top);
+        assert.ok(await pg.locator("#agLock").isHidden(), "yayın açıkken kilit notu göründü");
+        await shot(pg, "ucretsiz-" + w + "-" + theme);
+        assert.deepStrictEqual(pg.__errs, [], w + " " + theme);
+        if (w === 390 && theme === "light") {
+          await pg.locator("main .ag-cta a.btn.cta").first().click(); await sleep(700);
+          assert.ok(/giris\.html\?kayit=1&next=ilan-ver\.html/.test(pg.url()), pg.url());
+          assert.ok(await pg.locator("#registerForm").isVisible()); assert.strictEqual(await pg.locator("#rType").inputValue(), "bireysel");
+        }
+        await ctx.close();
+      }
+      // iç bağlantılar: rehber ve emlak ofisleri sayfasından gelinir
+      const { ctx, pg } = await newCtx({ w: 390, h: 844 });
+      await pg.goto(BASE + "rehber.html", { waitUntil: "load" }); await sleep(300);
+      await pg.click('main a[href="ucretsiz-ilan-ver.html"]'); await sleep(500);
+      assert.ok(/ucretsiz-ilan-ver\.html$/.test(pg.url()) && /Ücretsiz ilan ver/.test(await pg.locator("h1").innerText()));
+      assert.deepStrictEqual(pg.__errs, []);
+      await ctx.close();
+    });
+    await t("sosyal profil bağlantıları: config boşken alt bilgide hiçbir şey yok; doluyken geçerli adresler ikonlu bağlantı (rel=me noopener, yeni sekme, erişilebilir ad, 44 px), geçersizler çizilmez", async () => {
+      const SOCIAL = { instagram: "https://www.instagram.com/ornek.hesap", tiktok: "https://www.tiktok.com/@ornek.hesap", facebook: "https://www.facebook.com/ornekhesap",
+        youtube: "http://www.youtube.com/@ornekhesap", x: "https://evil.example/x.com/ornek" };                      // son ikisi geçersiz: http ve başka alan adı
+      for (const [w, theme] of [[1280, "light"], [390, "dark"], [320, "light"]]) {
+        const { ctx, pg } = await newCtx({ w, h: w === 1280 ? 900 : 844, theme });
+        // boş (depodaki) config: hiçbir sayfada sosyal bağlantı yok
+        for (const p of ["", "rehber.html", "ucretsiz-ilan-ver.html"]) { await pg.goto(BASE + p, { waitUntil: "load" }); await sleep(300); assert.strictEqual(await pg.locator(".footer-social").count(), 0, p + ": boşken çizildi"); }
+        // dolu config: yalnız bu sekmede assets/config.js yanıtının sonuna sosyal adresler eklenir (üretim koduna test kancası konmadı)
+        await pg.route("**/assets/config.js*", async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, body: (await r.text()) + "\n;EMLAK.config.company.social = " + JSON.stringify(SOCIAL) + ";" }); });
+        for (const p of ["", "rehber.html", "ucretsiz-ilan-ver.html", "ilanlar.html", "giris.html"]) {
+          await pg.goto(BASE + p, { waitUntil: "load" }); await sleep(400);
+          const f = await pg.evaluate(() => ({ n: document.querySelectorAll(".footer-social").length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            label: (document.querySelector(".footer-social") || document.body).getAttribute("aria-label"), prev: ((document.querySelector(".footer-social") || {}).previousElementSibling || {}).className,
+            links: [...document.querySelectorAll(".footer-social a")].map((a) => { const r = a.getBoundingClientRect(); return { key: a.dataset.social, href: a.getAttribute("href"), rel: a.getAttribute("rel"), target: a.getAttribute("target"), name: a.getAttribute("aria-label"),
+              svg: a.querySelectorAll("svg[aria-hidden=true]").length, text: a.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right), vw: innerWidth }; }) }));
+          assert.strictEqual(f.n, 1, p + ": sosyal grup sayısı"); assert.strictEqual(f.prev, "footer-links"); assert.ok(/sosyal medya/.test(f.label || ""), "grup adı yok");
+          assert.deepStrictEqual(f.links.map((x) => [x.key, x.href]), [["instagram", SOCIAL.instagram], ["tiktok", SOCIAL.tiktok], ["facebook", SOCIAL.facebook]], p + ": yalnız geçerli adresler, config sırasıyla");
+          for (const x of f.links) {
+            assert.strictEqual(x.rel, "me noopener"); assert.strictEqual(x.target, "_blank"); assert.strictEqual(x.svg, 1, "ikon yok"); assert.strictEqual(x.text, "", "ikonun yanında yazı / emoji");
+            assert.ok(/^İlan AI (Instagram|TikTok|Facebook) hesabı \(yeni sekmede açılır\)$/.test(x.name), "erişilebilir ad: " + x.name);
+            assert.ok(x.w >= 44 && x.h >= 44, `${p} ${x.key} ${x.w}×${x.h}`); assert.ok(x.right <= x.vw, "ekrandan taşıyor");
+          }
+          assert.strictEqual(f.over, 0, p + " " + w + " px yatay taşma");
+        }
+        // alt bilgisi olmayan sayfada (404) çizilmez
+        await pg.goto(BASE + "boyle-bir-sayfa-yok.html", { waitUntil: "load" }); await sleep(300);
+        assert.strictEqual(await pg.locator(".footer-social").count(), 0);
+        assert.deepStrictEqual(pg.__errs, [], w + " " + theme);
+        await ctx.close();
+      }
+    });
+    await t("yönetim › Kaynaklar: tiktok kovası ve tanıtım kodları okunur adıyla; adı tanımsız kod ham görünür (1280 ve 390 px, taşma yok)", async () => {
+      const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
+      const visit = (p, h) => fetch(BASE + p, { headers: Object.assign({ "User-Agent": UA, Accept: "text/html" }, h || {}) }).then((r) => r.text());
+      await visit("ucretsiz-ilan-ver.html", { Referer: "https://www.tiktok.com/" });
+      for (const k of ["ig-bio", "tt-reklam", "google-reklam", "brosur", "4taraf", "tabela-07"]) await visit("ucretsiz-ilan-ver.html?k=" + k);
+      for (const w of [1280, 390]) {
+        const { ctx, pg } = await newCtx({ admin: true, w, h: w === 390 ? 844 : 900 });
+        await pg.goto(BASE + "admin.html", { waitUntil: "load" }); await sleep(700);
+        if (await pg.locator("#adminPass").isVisible()) { await pg.fill("#adminPass", PASS); await pg.click("#loginBtn"); await sleep(1000); }
+        await pg.click('#adminTabs [data-tab="sources"]'); await pg.waitForSelector("#sourcesAdmin .src-table", { timeout: 8000 });
+        const rows = await pg.evaluate(() => [...document.querySelectorAll("#sourcesAdmin .detail-card")][0].querySelector(".src-table").innerText);
+        for (const name of ["TikTok", "Instagram profil bağlantısı", "TikTok reklamı", "Google arama reklamı", "Broşür", "4taraf alan adı yönlendirmesi", "Kod: tabela-07"]) assert.ok(rows.includes(name), name + " satırı yok:\n" + rows);
+        assert.ok(!/k:ig-bio|k:tabela|undefined/.test(rows), "ham anahtar göründü:\n" + rows);
+        assert.ok(/ig-bio, tt-reklam/.test(await pg.locator("#sourcesAdmin").innerText()), "açıklama tanıtım kodlarını anmıyor");
+        assert.ok((await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 1, w + " px taşma");
+        assert.deepStrictEqual(pg.__errs, [], String(w));
+        await ctx.close();
+      }
     });
     await t("EİDS rehberleri: açık/koyu × 1280/390 — hata, yatay taşma, 44 px hedef yok; mesaj kutusu okunur; #err-004 çapası yapışkan başlığın altında kalmaz", async () => {
       for (const f of ["eids-hata-mesajlari.html", "tasinmaz-numarasi.html", "emlakci-malik-eids-izni.html"]) for (const [w, theme] of [[1280, "light"], [1280, "dark"], [390, "light"], [390, "dark"]]) {

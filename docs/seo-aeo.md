@@ -160,7 +160,8 @@ Yukarıdaki eski bölümlerle çelişen yerde BU bölüm esastır.
   Sunucunun bastığı iç bağlantılar (ilan içerik yolu, ana sayfa kategori/bölge kartları, "ilgili kategoriler") YALNIZ dizine açık sayfaya gider; eş sayfanın
   içerik yolu adımı basılmaz. `/satilik`, `/kiralik`, `/il-kategori` gibi aday olmayan biçimler site haritasına girmez, onlara iç bağlantı da verilmez.
   "İlgili kategoriler" sayfaya göre sıralanır (aynı ilçe > aynı il > aynı tür/marka > aynı kategori; eşitlikte ilanı çok olan); `ilanlar.html`'de ilanı çok olanlar.
-  KALAN İŞ (istemci): `sayfa-anasayfa.js` kartları sabit biçime (`/kategori-tür`, `/ilçe`) bağlar; o adres eş sayfaysa noindex + canonical ile doğru sayfaya gider.
+  İSTEMCİ (1 Oca 2027, eski "kalan iş" kapandı): `sayfa-anasayfa.js` kategori / bölge kartlarını yeniden çizerken SUNUCUNUN BASTIĞI adresi korur (kart başlığıyla eşler; yeni uç yok).
+  Sunucunun basmadığı kart (statik yayın, sayfa açıldıktan sonra gelen ilan) sabit biçime (`/kategori-tür`, `/ilçe`) düşer; o adres eş sayfaysa noindex + canonical ile doğru sayfaya gider. Test: ui "ana sayfa kategori / bölge kartları".
 - **Sayılar tek kaynaktan (`seoStats`):** başlık, giriş cümlesi, açıklama, `#count`, ItemList ve SSS aynı `count`'u yazar. İstatistik GRUP başınadır
   (satılık/kiralık × taşınmaz/araç); bir grupta fiyatı yazılı en az `config.studio.priceHint.min` (3) ilan yoksa o grup için ortanca ve fiyat sorusu YAZILMAZ.
   Ortanca gerçek ortancadır (çift sayıda ortadaki iki fiyatın ortalaması). ₺/m² ve ortalama büyüklük yalnız TEK TÜR taşınmaz sayfasında ve en az 3 ölçülü ilanla.
@@ -181,3 +182,20 @@ Yukarıdaki eski bölümlerle çelişen yerde BU bölüm esastır.
   Aynı segmentten ilan yoksa başlık "Son eklenen ilanlar" olur.
 - **`rehber.html` SSS şeması** artık build ile görünen sorulardan üretilir (`<!--FAQLD:START/END-->`, `faqLd`); şemayı elle yazma. Çerez cümlesi sunucudaki
   `eids_state` süresiyle (10 dk) testte eşlenir. Alt bilgi cümlesi: "İlan bilgileri ilan sahibinin beyanıdır; yapay zekâ yalnızca ilan metnini ve fotoğrafları hazırlamaya yardım eder."
+
+## Açılış sayfası `ucretsiz-ilan-ver.html` ve sosyal profiller (1 Oca 2027; tests/seo.test.js · tests/buyume.test.js · tests/ui.test.js denetler)
+- **Amaç:** "ücretsiz ilan ver / ücretsiz emlak ilanı ver / ücretsiz araba ilanı ver" arayan bireysel kullanıcı ve reklamdan gelen ziyaretçi (reklam bağlantısı `…/ucretsiz-ilan-ver.html?k=<kod>`;
+  kodlar docs/uyelik-yonetim.md "BÜYÜME"). Dizine açık; site haritası (statik + sunucu), llms.txt, llms-full.txt (statik + sunucu), `SOCIAL_PAGES`, TÜM footer'lar + `build-seo.js` iskeleti;
+  iç bağlantı: rehber.html ("İlan vermeye başlayın" kartı), emlak-ofisleri.html, ilan-ver.html üyelik kapısı. Slug YAYINLANDI, değiştirme (değişecekse server.js'e 301).
+- **Üretim:** `build-seo.js hydrateLanding` (emlak-ofisleri ile ORTAK, `LANDING_PAGES`): `<span data-c="…">` (emlak-sub · arac-sub · diger-title · diger-note = `config.studio.start`; studio-photos =
+  `studio.maxInputPhotos`; photos = `upload.maxPhotos`; ai-note = `studio.aiNote`; tasinmaz-hint = `fieldDefs.tasinmazNo.hint`; listing-days = `eids.defaultListingDays`; vitrin-free-l = `vitrin.freeNote`),
+  `<!--JOURNEY:START/END-->` (`eids.journey`), `<!--PREP:START/END-->` (`eids.prep`; `todo` varsa o), FAQPage + BreadcrumbList görünen `details.faq-item` metninden. Kullanılan anahtarın config değeri boşsa build DURUR.
+  Yayın kilidi kapalıyken sayfa JS'i (`sayfa-ucretsiz-ilan-ver.js` → çekirdekteki `lockNote`, emlak-ofisleri ile ortak) `config.launch.notice` gösterir; statik metin kilitten bağımsız doğrudur.
+- **İddia → dayanak** (yeni cümle = önce kodda doğrula, sonra yaz; test fiyat / süre sözü / üstünlük / rakip adı / tarih arar):
+  üyelik ve ilan ücretsiz → `kullanim-kosullari.html` "Üyelik ücretsizdir", ilan oluşturma yolunda ödeme adımı yok (`POST /api/listings`), `limits.activeListings` hepsi null, `vitrin.prices` hepsi null
+  (üçü testte; biri değişirse sayfadaki "ücretsiz" / "fiyat yayınlanmamıştır" cümleleri de değişmeli) · taşınmaz no ve plaka zorunlu → `fieldDefs.*.required` · beş adım, doğrulamadan gönderme →
+  `eids.journey`, docs/ilan-verme.md "YOLCULUK KARTI" · elle yayın yok → `publishIfEligible` · yapay zekâ yardımı, "Konuşarak yaz", "İlanımı hazırla" → `ilan-ver.html`, `assets/studio.js` ·
+  Paylaş seçenekleri ve QR kod → `assets/paylas.js`, `sayfa-hesap.js` ("Diğer" menüsü) · ad / telefon gizleme, site içi mesaj → `pub()`, docs/uyelik-yonetim.md "SATICI GİZLİLİĞİ" ·
+  taşınmaz no son 3 hane, plaka maskeli → `fieldDefs` ipuçları, `pub()` · tek zorunlu çerez → `cerez-politikasi.html` · boya / değişen beyanı → `config.vehicleParts` · yayın süresi → `eids.defaultListingDays`.
+- **Sosyal profiller → `sameAs`:** `siteSameAs()` = `config.seo.sameAs` + `EMLAK.socialLinks(config.company.social)` (yalnız https, platformun kendi alan adı, profil yolu; tekrarsız). İkisi de boşken alan yazılmaz
+  (şema değişmez). İstemci yedeği (`app.js injectSiteJsonLd`) aynı birleşimi kullanır. Alt bilgi ikonları sunucuda BASILMAZ (`app.js injectSocial`); ayrıntı docs/uyelik-yonetim.md "BÜYÜME".

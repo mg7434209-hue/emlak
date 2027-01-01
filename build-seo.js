@@ -64,6 +64,7 @@ function chrome(body, { title, desc, canonical, jsonld }) {
   <footer class="site-footer">
     <div class="container">
       <div class="footer-links">
+        <a href="ucretsiz-ilan-ver.html">Ücretsiz ilan ver</a>
         <a href="emlak-ofisleri.html">Emlak ofisleri ve galeriler</a>
         <a href="rehber.html">Rehber</a>
         <a data-c-tel href="#" hidden>—</a>
@@ -208,7 +209,7 @@ const hydrateCompany = (html) => {
 
 // Paylaşım etiketleri (Open Graph + Twitter kartı): dizine açık sayfalarda eksikse başlık/açıklamadan türetilip eklenir;
 // tür (og:type), site adı, dil, görsel ve twitter:card her sayfada AYNI kalıptadır.
-const SOCIAL_PAGES = ["index.html", "ilanlar.html", "ihaleler.html", "ilan-ver.html", "emlak-ofisleri.html", "rehber.html", "eids.html",
+const SOCIAL_PAGES = ["index.html", "ilanlar.html", "ihaleler.html", "ilan-ver.html", "ucretsiz-ilan-ver.html", "emlak-ofisleri.html", "rehber.html", "eids.html",
   "eids-hata-mesajlari.html", "tasinmaz-numarasi.html", "emlakci-malik-eids-izni.html",
   "kullanim-kosullari.html", "kvkk.html", "cerez-politikasi.html", "ilan.html", "magaza.html"];
 const hydrateSocial = (html, f, pageUrl) => {
@@ -229,20 +230,33 @@ const hydrateSocial = (html, f, pageUrl) => {
   return html;
 };
 
-// Emlak ofisleri sayfası (emlak-ofisleri.html): sayılar ve adımlar config'ten, SSS şeması görünen sorulardan üretilir (metin TEK yerde: sayfa).
+// Tanıtım (açılış) sayfaları — emlak-ofisleri.html ve ucretsiz-ilan-ver.html: sayılar, adımlar ve hazırlık listesi config'ten,
+// SSS şeması görünen sorulardan üretilir (metin TEK yerde: sayfa). Her build'de yeniden yazılır; elle düzeltme ezilir.
 const decodeEnt = (t) => t.replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
-const hydrateAgency = (html) => {
-  const q = (C.upload || {}).quota || {}, lim = C.limits || {}, V = C.vitrin || {};
+const LANDING_PAGES = { "emlak-ofisleri.html": "Emlak ofisleri ve galeriler", "ucretsiz-ilan-ver.html": "Ücretsiz ilan ver" };
+const hydrateLanding = (html, f) => {
+  const q = (C.upload || {}).quota || {}, V = C.vitrin || {}, ST = C.studio || {}, FD = C.fieldDefs || {};
   const mb = (n) => String(n) + " MB";
+  const start = (seg) => (ST.start || []).find((x) => x.segment === seg) || {};
   const facts = {
     "quota-biz": mb((q.perUserMBByType || {}).emlak_isletmesi || q.perUserMB), "quota-ind": mb(q.perUserMB), photos: String(C.upload.maxPhotos),
     "listing-days": String(C.eids.defaultListingDays || 30),
     "vitrin-free": V.freeNote || "Tanıtım döneminde ücretsiz", "vitrin-free-l": String(V.freeNote || "Tanıtım döneminde ücretsiz").toLocaleLowerCase("tr-TR"),
+    // ucretsiz-ilan-ver.html: İlan Ver açılış kartlarının alt yazıları, "Ürün ve diğer" notu, stüdyo sınırları, alan ipucu
+    "emlak-sub": start("emlak").sub || "", "arac-sub": start("vasita").sub || "", "diger-title": start("diger").title || "", "diger-note": start("diger").note || "",
+    "studio-photos": String(ST.maxInputPhotos || ""), "ai-note": ST.aiNote || "", "tasinmaz-hint": (FD.tasinmazNo || {}).hint || "",
   };
-  html = html.replace(/(<span data-c="([\w-]+)">)[^<]*(<\/span>)/g, (m, a, k, z) => (k in facts ? a + coEsc(facts[k]) + z : m));
+  html = html.replace(/(<span data-c="([\w-]+)">)[^<]*(<\/span>)/g, (m, a, k, z) => {
+    if (!(k in facts)) return m;
+    if (!facts[k]) throw new Error(f + ": data-c=\"" + k + "\" için config değeri boş");
+    return a + coEsc(facts[k]) + z;
+  });
   html = html.replace(/<!--JOURNEY:START-->[\s\S]*?<!--JOURNEY:END-->/, () =>
     "<!--JOURNEY:START--><ol>" + C.eids.journey.map((s) => "<li>" + coEsc(s.label) + "</li>").join("") + "</ol><!--JOURNEY:END-->");
-  return faqLd(html, "Emlak ofisleri ve galeriler", "emlak-ofisleri.html");
+  // Hazırlık listesi: İlan Ver'in başındaki üç madde (config.eids.prep). `todo` varsa o yazılır (statik sayfada madde işaretlenmez).
+  html = html.replace(/<!--PREP:START-->[\s\S]*?<!--PREP:END-->/, () =>
+    "<!--PREP:START--><ul>" + C.eids.prep.map((x) => "<li><b>" + coEsc(x.todo || x.text) + ".</b>" + (x.hint ? " " + coEsc(x.hint) : "") + "</li>").join("") + "</ul><!--PREP:END-->");
+  return faqLd(html, LANDING_PAGES[f], f);
 };
 
 // SSS şeması + BreadcrumbList: görünen `details.faq-item` metninden üretilir (şema = sayfa, TEK metin). `<!--FAQLD:START/END-->` arasına yazılır.
@@ -297,7 +311,7 @@ fs.readdirSync(__dirname)
     let html = fs.readFileSync(file, "utf8");
     const before = html;
     const pageUrl = URL0 + (f === "index.html" ? "/" : "/" + f);
-    if (f === "emlak-ofisleri.html") html = hydrateAgency(html);
+    if (LANDING_PAGES[f]) html = hydrateLanding(html, f);
     if (f === "rehber.html") html = faqLd(html, "Yardım ve İletişim", f);   // SSS şeması görünen sorulardan (metin TEK yerde: sayfa)
     if (GUIDE_PAGES[f]) html = hydrateGuide(html, f);
     html = hydrateSocial(hydrateCompany(stripStamps(html)), f, pageUrl)
@@ -318,6 +332,7 @@ const staticPages = [
   ["rehber.html", "0.8", "weekly"],
   ["eids.html", "0.6", "monthly"],
   ["ilan-ver.html", "0.7", "monthly"],
+  ["ucretsiz-ilan-ver.html", "0.8", "monthly"],
   ["emlak-ofisleri.html", "0.7", "monthly"],
   ["eids-hata-mesajlari.html", "0.6", "monthly"],
   ["tasinmaz-numarasi.html", "0.6", "monthly"],
@@ -395,6 +410,7 @@ fs.writeFileSync(path.join(__dirname, "llms.txt"),
 - [Ana sayfa](${URL0}/): doğal dille ilan arama (taşınmaz + araç)
 - [İlanlar](${URL0}/ilanlar.html): filtreli satılık/kiralık taşınmaz ve araç listesi
 - [İlan Ver](${URL0}/ilan-ver.html): ücretsiz ilan verme; yapay zekâ metinden ve fotoğraflardan ilanı hazırlar
+- [Ücretsiz ilan ver](${URL0}/ucretsiz-ilan-ver.html): bireysel ilan verenler için emlak ve araç ilanı verme adımları, hazırlık, yapay zekâ ilan hazırlama yardımı, paylaşma ve QR kod, gizlilik
 - [Emlak ofisleri ve galeriler](${URL0}/emlak-ofisleri.html): işletme hesabı, EİDS doğrulama adımları, mağaza sayfası, Vitrin paketleri
 - [EİDS hata mesajları](${URL0}/eids-hata-mesajlari.html): e-Devlet TB kodları ve yetki sorgusu ERR kodlarının anlamı, İlan AI'da sıradaki adım
 - [Taşınmaz numarası](${URL0}/tasinmaz-numarasi.html): nereden bulunur, nasıl yazılır, alıcılara nasıl görünür; araçta plaka
@@ -431,6 +447,7 @@ fs.writeFileSync(path.join(__dirname, "llms-full.txt"),
 - Ne yapar: satılık ve kiralık taşınmaz (konut, iş yeri, arsa), araç ve diğer ilanları yayınlar.
 - İlan vermek ÜCRETSİZDİR; emlak ve araç ilanları Ticaret Bakanlığı'nın e-Devlet tabanlı EİDS yetki doğrulaması olumlu sonuçlanınca yayına girer (elle yayına alma yoktur).
 - Emlak ilanlarında tapudaki taşınmaz numarası zorunludur; emlak ofisleri yetki belgesi numarasını belirtir.
+- Bireysel ilan verenler için bilgi sayfası: ${URL0}/ucretsiz-ilan-ver.html · emlak ofisleri ve galeriler için: ${URL0}/emlak-ofisleri.html
 - İşletmeci: ${C.company.legalName} (${C.company.taxOffice} V.D. ${C.company.taxNo} · MERSİS ${C.company.mersis})
 - İletişim: ${C.company.phone ? C.company.phone.display + " · " : ""}${C.company.email}${C.company.address ? "\n- Adres: " + C.company.address : ""}
 

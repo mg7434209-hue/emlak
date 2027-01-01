@@ -9,6 +9,7 @@
 - Ne yapar: satılık ve kiralık taşınmaz (konut, iş yeri, arsa), araç ve diğer ilanları yayınlar.
 - İlan vermek ÜCRETSİZDİR; emlak ve araç ilanları Ticaret Bakanlığı'nın e-Devlet tabanlı EİDS yetki doğrulaması olumlu sonuçlanınca yayına girer (elle yayına alma yoktur).
 - Emlak ilanlarında tapudaki taşınmaz numarası zorunludur; emlak ofisleri yetki belgesi numarasını belirtir.
+- Bireysel ilan verenler için bilgi sayfası: https://www.ilanai.info/ucretsiz-ilan-ver.html · emlak ofisleri ve galeriler için: https://www.ilanai.info/emlak-ofisleri.html
 - İşletmeci: Gespa Enerji San. Tic. Ltd. Şti. (Manavgat V.D. 3941259669 · MERSİS 0394125966900001)
 - İletişim: gesmarketim@gmail.com
 - Adres: Örnek Mah. 1551 Sk. No:10/Z1 Manavgat/ANTALYA

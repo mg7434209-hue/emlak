@@ -20,11 +20,15 @@ Sayfalar (kök dizinde, `.html` uzantılı): `index.html` (ana sayfa) · `ilanla
 `rehber.html` (Yardım ve İletişim, SSS + FAQPage JSON-LD) · `eids.html` (emlakçı/malik EİDS rehberi) · `kvkk.html` `kullanim-kosullari.html`
 `cerez-politikasi.html` (taslak, hukukçu onayı gerekir) · `404.html` · `admin.html` (menüde yok, robots'ta engelli) ·
 `stil-rehberi.html` (bileşen başvuru sayfası: renk rolleri, düğmeler, çipler, form alanları, kart; menüde yok, noindex, robots'ta engelli, sitemap dışı).
-`emlak-ofisleri.html` (emlak ofisleri ve galeriler için tanıtım sayfası, dizine AÇIK; sayılar/adımlar/SSS şeması `build-seo.js hydrateAgency` ile config'ten ve görünen sorulardan; CTA `giris.html?kayit=1&tip=emlak_isletmesi|galeri&next=ilan-ver.html`; footer bağlantısı TÜM sayfalarda + `build-seo.js` iskeletinde).
+TANITIM (AÇILIŞ) SAYFALARI, dizine AÇIK; sayılar/adımlar/hazırlık listesi/SSS şeması `build-seo.js hydrateLanding` ile config'ten ve görünen sorulardan (`LANDING_PAGES`; metni elle düzeltme, build ezer); footer bağlantıları TÜM sayfalarda + `build-seo.js` iskeletinde:
+`emlak-ofisleri.html` (emlak ofisleri ve galeriler; CTA `giris.html?kayit=1&tip=emlak_isletmesi|galeri&next=ilan-ver.html`) ·
+`ucretsiz-ilan-ver.html` (bireysel ilan veren ve reklamdan gelen ziyaretçi, "ücretsiz ilan ver" aramaları; CTA `giris.html?kayit=1&next=ilan-ver.html`; her cümlenin kod/config dayanağı docs/seo-aeo.md "Açılış sayfası"nda, "ücretsiz" sözünün dayanağı testte).
 EİDS REHBER KÜMESİ (dizine açık, arama trafiği için; ayrıntı docs/seo-aeo.md "EİDS rehber sayfaları"): `eids-hata-mesajlari.html` (TB/ERR mesajları, kararlı çapalar) · `tasinmaz-numarasi.html` (taşınmaz no + plaka) · `emlakci-malik-eids-izni.html` (malik izni). Statik sayfa, sayfa JS'i YOK; Bakanlık/hata metinleri `build-seo.js hydrateGuide` ile config ve `eids/*.js`'ten basılır — metni elle düzeltme.
 KALDIRILDI (server.js GONE → 301): `degerleme.html`, `asistan.html`, `bolge-fiyatlari.html`.
 Nav: Ana Sayfa · İlanlar · İhale · Favoriler · + İlan Ver (CTA); oturum bağlantısı, ✉ Mesajlar ve hesap menüsü `app.js injectAuthLink()`
-ile ENJEKTE edilir (sayfalara elle eklenmez). Footer: Yardım ve İletişim · e-posta · yasal bağlantılar · `<!-- COMPANY -->` künyesi (build doldurur).
+ile ENJEKTE edilir (sayfalara elle eklenmez). Footer: Ücretsiz ilan ver · Emlak ofisleri ve galeriler · Yardım ve İletişim · e-posta · yasal bağlantılar · `<!-- COMPANY -->` künyesi (build doldurur).
+SOSYAL PROFİLLER: `config.company.social` (instagram, tiktok, facebook, youtube, x; şimdilik BOŞ) doluyken `app.js injectSocial()` alt bilgiye ikonlu bağlantı ENJEKTE eder
+(sayfalara elle eklenmez) ve sunucu site şemasının `sameAs` alanına ekler; tek kural `EMLAK.socialLinks` (config.js: yalnız https + platformun alan adı + profil yolu). Boşken hiçbir şey çizilmez.
 Nav/footer değişince TÜM sayfalarda + `build-seo.js` iskeletinde güncelle.
 TELEFON (≤ 760 px) alt sekme çubuğu da ENJEKTE edilir (`app.js injectTabBar()`, `.tabbar`): Ana Sayfa · Ara · İlan Ver (`--cta`) ·
 Favoriler (sayaç) · Hesabım (oturum yoksa `giris.html`; okunmamış mesaj rozeti). `admin`, `ihale-yonetim` ve `ilan-ver` sayfalarında YOKTUR

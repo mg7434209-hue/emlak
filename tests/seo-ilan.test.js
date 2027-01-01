@@ -295,7 +295,7 @@ const tr = (n) => new Intl.NumberFormat("tr-TR").format(n);
       assert.ok(!/og:image:width|og:image:height/.test(withPhoto), "bilinmeyen görsele boyut yazılmış");
       const noPhoto = (await get("/ilan.html?id=EASEO8")).text;
       assert.strictEqual(metaOf(noPhoto, 'property="og:image"'), og); assert.strictEqual(metaOf(noPhoto, 'property="og:image:width"'), "1200"); assert.strictEqual(metaOf(noPhoto, 'property="og:image:height"'), "630");
-      for (const p of ["/", "/ilanlar.html", "/antalya", "/magaza.html?u=u_galeri", "/rehber.html", "/eids.html", "/emlak-ofisleri.html", "/ilan-ver.html"]) {
+      for (const p of ["/", "/ilanlar.html", "/antalya", "/magaza.html?u=u_galeri", "/rehber.html", "/eids.html", "/emlak-ofisleri.html", "/ucretsiz-ilan-ver.html", "/ilan-ver.html"]) {
         const h = (await get(p)).text;
         assert.strictEqual(metaOf(h, 'property="og:type"'), "website", p);
         assert.strictEqual(metaOf(h, 'name="twitter:image"'), metaOf(h, 'property="og:image"'), p + " twitter:image");

@@ -1264,6 +1264,18 @@
     observeReveals(el);
   }
 
+  // Tanıtım sayfaları (emlak-ofisleri, ucretsiz-ilan-ver): yayın kilidi kapalıyken ilanın taslak olarak kaydedileceği AÇIKÇA söylenir
+  // (config.launch.notice, tek kaynak). Sayfa metni statiktir ve kilitten bağımsız doğrudur; bu yalnız tek notu gösterir.
+  async function lockNote(sel) {
+    if (!D.hasServer()) return;
+    const st = await siteStatus();
+    const box = $(sel);
+    if (box && st && st.publishEnabled === false && C.launch && C.launch.notice) {
+      box.innerHTML = EMLAK.icon("info") + " " + esc(C.launch.notice);
+      box.hidden = false;
+    }
+  }
+
   // ── Ortak başlık/menü/tema/FAB ─────────────────────────────────────────
   // Yayın kilidi açıkken: emlakçı/galerici üye çağrısı bandı + ilan-ver uyarısı (sunucu durumuna göre)
   async function initLaunchBar() {
@@ -1327,8 +1339,25 @@
     $$("[data-c-mail]").forEach((a) => { a.href = "mailto:" + C.company.email; a.textContent = C.company.email; });
     $$("[data-c-addr]").forEach((el) => { el.textContent = C.company.address; });
     $$("[data-c-title]").forEach((el) => { el.textContent = C.company.title; });
+    injectSocial();
     injectSiteJsonLd();
     observeReveals(document);
+  }
+
+  // Alt bilgide sosyal profil bağlantıları: config.company.social DOLUYSA ikonlu bağlantılar (EMLAK.socialLinks: yalnız https + platformun
+  // kendi alan adı + profil yolu). Boşken hiçbir şey çizilmez. Sayfalara elle eklenmez; alt bilgisi olmayan sayfada (404, yönetim) çıkmaz.
+  function injectSocial() {
+    const host = $(".site-footer .footer-links");
+    if (!host || $(".footer-social")) return;
+    const links = EMLAK.socialLinks();
+    if (!links.length) return;
+    const box = document.createElement("div");
+    box.className = "footer-social"; box.setAttribute("role", "group"); box.setAttribute("aria-label", C.brand.name + " sosyal medya hesapları");
+    box.innerHTML = links.map((x) => {
+      const name = `${C.brand.name} ${x.label} hesabı (yeni sekmede açılır)`;
+      return `<a class="soc-link" href="${esc(x.url)}" target="_blank" rel="me noopener" data-social="${esc(x.key)}" aria-label="${esc(name)}" title="${esc(x.label)}">${EMLAK.icon(x.icon)}</a>`;
+    }).join("");
+    host.insertAdjacentElement("afterend", box);
   }
 
   // ── SEO: JSON-LD yapılandırılmış veri (config'ten üretilir) ─────────────
@@ -1476,7 +1505,7 @@
       logo: url + C.seo.ogImage, email: C.company.email,
       ...(C.company.phone ? { telephone: C.company.phone.intl } : {}),
       ...(C.company.address ? { address: { "@type": "PostalAddress", streetAddress: C.company.address, addressCountry: "TR" } } : {}),
-      sameAs: C.seo.sameAs,
+      sameAs: [...new Set((C.seo.sameAs || []).concat(EMLAK.socialLinks().map((x) => x.url)))],
     });
     addJsonLd({
       "@context": "https://schema.org", "@type": "WebSite",
@@ -1569,7 +1598,7 @@
     createOtp, ownerNoteText, openOwnerNote, openVitrin, ilanDraft, normPhone, LAND, floorPosOf, renderKindFields, collectKindFields,
     fillKindSelect, UPC, UP_MAX, UP_TYPES, UP_LABEL, UP_MAX_MB, photoAccept, photoRuleText, addPhotoFiles, stampPhoto,
     openConfirmModal, openListingEditor, renderCards, jsonLdStr, hasServerLd, hasServerContent, setMetaProp, observeReveals, sparkline,
-    fillCitySelect, fillDistrictSelect, sourceOfTab,
+    fillCitySelect, fillDistrictSelect, sourceOfTab, lockNote,
     pages: {},
   };
 

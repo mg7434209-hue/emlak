@@ -244,7 +244,7 @@ Ne yapmaz: çerez, analitik kimliği, dış betik/yazı tipi, IP/UA saklama, ki�
   Yapısal test `tests/qr.test.js` (npm test); çözücü denetimi isteğe bağlı: `QR_DECODER_PY=<zxing-cpp kurulu python> node tests/qr.test.js` (kurulum `tools/qr-dogrula.py` başlığında; depoya bağımlılık EKLENMEZ).
   Adres 213 bayttan uzunsa kod üretilmez (uyarı gösterilir).
 - **ZİYARET KAYNAĞI SAYACI** (`buyume.js view()`, `server.js sendHtml`): her HTML sayfa açılışı bir kez sayılır. KAYNAK: geçerli `k` (`^[a-z0-9-]{1,24}$` → `k:<kod>`), yoksa Referer ALAN ADI kovası
-  (`EMLAK.sourceBucket`, tablo `config.sources.hosts`: google, bing, yandex, instagram, facebook, whatsapp, x, youtube, yapay-zeka, diger, direkt); site içi gezinme sayılmaz (kendi alan adı). SAYILMAYAN: HEAD, önceden yükleme/iframe,
+  (`EMLAK.sourceBucket`, tablo `config.sources.hosts`: google, bing, yandex, instagram, facebook, whatsapp, x, youtube, tiktok, yapay-zeka, diger, direkt); site içi gezinme sayılmaz (kendi alan adı). SAYILMAYAN: HEAD, önceden yükleme/iframe,
   UA'sı "Mozilla/" ile başlamayan ya da robot/araç/önizleme anahtar sözcüğü taşıyan (Googlebot, curl, WhatsApp önizlemesi, GPTBot…), `admin.html`. Günde en çok `config.sources.maxCodesPerDay` (30) FARKLI k kodu ayrı sayılır; fazlası `diger-kod`.
   DEPO: `DATA_DIR/kaynak.json` = `{ "YYYY-MM-DD" (İstanbul günü): { "<kaynak>": n, "kayit:<kaynak>": n } }`; 120 gün tutulur, 10 sn gecikmeli yazılır, SIGTERM/SIGINT'te boşaltılır, atomik. Yalnız toplam: IP, UA, Referer adresi, kimlik YOK.
   Dosya servis edilmez (`isPublicPath` yalnız kökte `.html .txt…` + `assets/`). Okuma: `GET /api/admin/kaynak` (yalnız yönetici) → Yönetim paneli "Kaynaklar" sekmesi (7 ve 30 gün, ziyaret + üyelik, IndexNow son sonucu).
@@ -254,6 +254,16 @@ Ne yapmaz: çerez, analitik kimliği, dış betik/yazı tipi, IP/UA saklama, ki�
 - **GÜNLÜK ÖZET** (`buyume.js summary()`): açılıştan ~1 dk sonra ve saatlik stdout'a TEK satır `GUNLUK-OZET {json}`. YALNIZ SAYILAR: üye toplam / son 24 sa (türe göre), ilan durumlara göre + son 24 saatte yayına giren (`eidsVerifiedAt`),
   bekleyen Vitrin talebi, açık şikayet, son 24 sa mesaj sayısı, bugün/dün açılış ve kayıt kaynaklara göre, fotoğraf MB. Ad, e-posta, telefon, başlık, ilan no, jeton YOK (test). Dışarıdan bir okuyucu satırı sunucu günlüğünden alır.
   Yeni alan eklerken kişisel veri/kimlik EKLEME; testin sızıntı listesine bak.
+- **TANITIM KODLARI VE KAYNAK ADLARI (1 Oca 2027):** `tiktok` kovası = tiktok.com ve alt alan adları + Android uygulama yönlendirenleri (`com.zhiliaoapp.musically`, `com.ss.android.ugc.trill`);
+  TikTok / Instagram uygulama içi tarayıcısı robot sayılmaz (test gerçek UA örneğiyle dener). Yönetim › Kaynaklar'daki okunur adlar `config.sources.bucketLabels` (kova) ve `config.sources.labels`
+  (k kodu) tablolarındandır: YALNIZ gösterim, sayımı etkilemez; adı tanımsız kod "Kod: <kod>" olarak ham görünür. Tanımlı tanıtım kodları: `ig-bio`, `tt-bio` (profil bağlantıları), `ig-reklam`,
+  `fb-reklam`, `tt-reklam`, `google-reklam`, `yt`, `brosur`, `4taraf` (4taraf alan adı yönlendirmesi) + paylaşım kodları (wa, fb, ig, x, tg, kopya, paylas, qr). Yeni kod = `labels`'a satır
+  (kural `codeRe`: küçük harf, rakam, tire; en çok 24). Reklam / profil bağlantısı örneği: `https://www.ilanai.info/ucretsiz-ilan-ver.html?k=ig-reklam`. `GUNLUK-OZET` kovayı kendiliğinden taşır.
+- **SOSYAL PROFİL BAĞLANTILARI (1 Oca 2027):** `config.company.social = { instagram, tiktok, facebook, youtube, x }` (hepsi şimdilik BOŞ; hesap açılınca tam `https://` adresi yazılır, açılmamış hesap YAZILMAZ).
+  Doluyken `app.js injectSocial()` TÜM sayfaların alt bilgisine (`.footer-links`'in altına, `.footer-social`) ikonlu bağlantı enjekte eder: `rel="me noopener"`, `target="_blank"`, erişilebilir ad
+  ("İlan AI Instagram hesabı (yeni sekmede açılır)"), 44 × 44 px; sayfalara elle EKLENMEZ, alt bilgisi olmayan sayfada (404, yönetim) çıkmaz. Sunucu aynı adresleri site şemasının `sameAs` alanına ekler.
+  TEK KURAL `EMLAK.socialLinks` (config.js; platform tablosu `EMLAK.SOCIAL`): yalnız `https://`, platformun kendi alan adı, profil yolu; başka her değer yok sayılır. Boşken hiçbir şey çizilmez, şema değişmez.
+  Yalnız test: `EMLAK_TEST_SOCIAL` (JSON) sunucudaki adresleri doldurur — CANLIDA TANIMLAMA; arayüz testi üretim koduna kanca koymadan `assets/config.js` yanıtını sekmede değiştirir.
 
 ## GÜVENLİK VE VERİ GÜVENLİĞİ (24 Ara 2026 denetimi) — `depo.js` + server.js · test `tests/guvenlik.test.js` (npm test)
 - VERİ DOSYALARI (`depo.js`; ilanlar, üyeler, mesajlar, şikayetler, aramalar, bildirimler, ihaleler): yazım = geçici dosya + fsync + eski sürüm `<dosya>.bak` + yeniden adlandırma.

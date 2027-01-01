@@ -12,6 +12,8 @@ EMLAK.ICONS = {
   facebook: '<path d="M14.500 8H17V4.500h-2.500A3.500 3.500 0 0 0 11 8v2.500H8.500V14H11v6.500h3.500V14H17l.500-3.500h-3V8z"/>',
   instagram: '<rect x="4" y="4" width="16" height="16" rx="4.500"/><circle cx="12" cy="12" r="3.700"/><path d="M16.700 7.300h.010"/>',
   xcom: '<path d="M4.500 4.500h4l11 15h-4zM19 4.500l-6 6.600M11 13l-6 6.500"/>',
+  tiktok: '<path d="M14 4v10.500a3.800 3.800 0 1 1-3.800-3.800"/><path d="M14 4c.400 2.700 2.100 4.400 4.800 4.700"/>',
+  youtube: '<rect x="3" y="6" width="18" height="12" rx="3.500"/><path d="m10.300 9.300 4.700 2.700-4.700 2.700z"/>',
   telegram: '<path d="M20.500 4.500 3.500 11.500l5.500 2 2 6 3-4 4.500 3.500zM9 13.500l8-6"/>',
   whatsapp: '<path d="M4 20l1.300-4A8 8 0 1 1 8.300 19z"/><path d="M9 8.500c0 3.500 3 6.500 6.500 6.500l.500-1.800-2-1-.900.900a5 5 0 0 1-2.200-2.200l.900-.900-1-2z"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1"/><path d="M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/>',
@@ -121,6 +123,28 @@ EMLAK.sourceBucket = function (ref, own) {
   for (var j = 0; j < S.hosts.length; j++) if (S.hosts[j][1].test(host)) return S.hosts[j][0];
   return "diger";
 };
+// Sosyal profil bağlantıları (TEK kural): app.js alt bilgiye ikon olarak çizer, server.js site şemasının `sameAs` alanına ekler.
+// Adres `config.company.social`'dan gelir; yalnız `https://` ile başlayan, ilgili platformun alan adında olan ve bir profil yolu
+// taşıyan adres kabul edilir (başka her şey yok sayılır: boş değer, http, başka alan adı, yalnız ana sayfa). Sıra = alt bilgideki sıra.
+EMLAK.SOCIAL = {
+  instagram: { label: "Instagram", icon: "instagram", host: /^(www\.)?instagram\.com$/ },
+  tiktok: { label: "TikTok", icon: "tiktok", host: /^(www\.)?tiktok\.com$/ },
+  facebook: { label: "Facebook", icon: "facebook", host: /^(www\.|m\.)?facebook\.com$/ },
+  youtube: { label: "YouTube", icon: "youtube", host: /^(www\.|m\.)?youtube\.com$/ },
+  x: { label: "X", icon: "xcom", host: /^(www\.)?(x|twitter)\.com$/ }
+};
+EMLAK.socialLinks = function (social) {
+  var src = social || ((EMLAK.config || {}).company || {}).social || {}, out = [];
+  Object.keys(EMLAK.SOCIAL).forEach(function (key) {
+    var v = src[key], def = EMLAK.SOCIAL[key], u;
+    if (typeof v !== "string" || !v.trim() || v.length > 200) return;
+    try { u = new URL(v.trim()); } catch (e) { return; }
+    if (u.protocol !== "https:" || u.username || u.password || u.port || !def.host.test(u.hostname.toLowerCase())) return;
+    if (u.pathname.replace(/\/+$/, "") === "") return;          // yalnız platformun ana sayfası: profil değil
+    out.push({ key: key, label: def.label, icon: def.icon, url: u.href });
+  });
+  return out;
+};
 EMLAK.config = {
   brand: {
     name: "İlan AI",
@@ -149,6 +173,10 @@ EMLAK.config = {
     phone: null,
     email: "gesmarketim@gmail.com",
     address: "Örnek Mah. 1551 Sk. No:10/Z1 Manavgat/ANTALYA",
+    // SOSYAL PROFİLLER: hesap açılınca tam adresi yazın (ör. "https://www.instagram.com/<hesap>"). Doluyken tüm sayfaların alt
+    // bilgisinde ikonlu bağlantı çıkar ve site şemasının `sameAs` alanına eklenir; boşken hiçbir şey çizilmez, şema değişmez.
+    // Kural EMLAK.socialLinks (yukarıda): yalnız https + platformun kendi alan adı + profil yolu. Uydurma / henüz açılmamış hesap YAZMA.
+    social: { instagram: "", tiktok: "", facebook: "", youtube: "", x: "" },
   },
 
   // ── SEO / AEO — canonical, sitemap, JSON-LD ve llms.txt buradan üretilir ─
@@ -169,8 +197,10 @@ EMLAK.config = {
   },
 
   // ── ZİYARET KAYNAĞI SAYACI (buyume.js + app.js): çerezsiz, kişisel veri yok; yalnız günlük toplamlar ──
-  // `?k=<kod>` paylaşım bağlantılarının kaynak kodudur (wa, kopya, paylas, qr). Hosts SIRASI önemlidir (ilk eşleşen kazanır):
-  // yapay zekâ ve YouTube, Google'dan önce gelir (gemini.google.com, com.google.android.youtube).
+  // `?k=<kod>` paylaşım ve tanıtım bağlantılarının kaynak kodudur (wa, kopya, paylas, qr; tanıtımda ig-bio, tt-reklam…).
+  // Hosts SIRASI önemlidir (ilk eşleşen kazanır): yapay zekâ ve YouTube, Google'dan önce gelir (gemini.google.com, com.google.android.youtube).
+  // `bucketLabels` (kova adı) ve `labels` (k kodu adı) YALNIZ yönetim panelindeki "Kaynaklar" sekmesinin gösterimidir: sayımı etkilemez,
+  // listede olmayan kod panelde ham hâliyle ("Kod: <kod>") görünür. Yeni tanıtım kodu = `labels`'a satır (kod kuralı `codeRe`).
   // ARAÇTA BOYA / DEĞİŞEN PARÇA (isteğe bağlı, SATICI BEYANI). İlanda `parts: {<parça id>: <durum id>}` olarak saklanır;
   // yalnız satıcının işaretlediği parça yazılır, işaretlenmeyen parça için hiçbir şey söylenmez. Kimlikler (id) kayıtlıdır, değiştirme.
   // `kinds`: bölümün sorulduğu araç türleri. Sıra: `states` hafiften ağıra, `parts` önden arkaya.
@@ -217,7 +247,7 @@ EMLAK.config = {
   sources: {
     codeRe: /^[a-z0-9-]{1,24}$/,
     codes: { whatsapp: "wa", facebook: "fb", instagram: "ig", x: "x", telegram: "tg", copy: "kopya", native: "paylas", qr: "qr" },
-    buckets: ["google", "bing", "yandex", "instagram", "facebook", "whatsapp", "x", "youtube", "yapay-zeka", "diger", "direkt"],
+    buckets: ["google", "bing", "yandex", "instagram", "facebook", "whatsapp", "x", "youtube", "tiktok", "yapay-zeka", "diger", "direkt"],
     hosts: [
       ["yapay-zeka", /(^|\.)(chatgpt\.com|chat\.openai\.com|openai\.com|perplexity\.ai|claude\.ai|copilot\.microsoft\.com|gemini\.google\.com|bard\.google\.com)$|^com\.openai\./],
       ["youtube", /(^|\.)(youtube\.com|youtu\.be)$|^com\.google\.android\.youtube$/],
@@ -228,7 +258,20 @@ EMLAK.config = {
       ["facebook", /(^|\.)(facebook\.com|fb\.com|fb\.me|m\.me)$|^com\.facebook\./],
       ["whatsapp", /(^|\.)(whatsapp\.com|wa\.me)$|^com\.whatsapp/],
       ["x", /(^|\.)(twitter\.com|x\.com|t\.co)$|^com\.twitter\./],
+      ["tiktok", /(^|\.)tiktok\.com$|^com\.zhiliaoapp\.musically$|^com\.ss\.android\.ugc\.trill$/],
     ],
+    bucketLabels: {
+      google: "Google", bing: "Bing", yandex: "Yandex", instagram: "Instagram", facebook: "Facebook", whatsapp: "WhatsApp (site)", x: "X / Twitter",
+      youtube: "YouTube", tiktok: "TikTok", "yapay-zeka": "Yapay zekâ asistanları", diger: "Diğer siteler", direkt: "Doğrudan / bilinmiyor",
+      bilinmiyor: "Kaynak bilinmiyor", "diger-kod": "Diğer kodlar (günlük kod sınırı aşıldı)",
+    },
+    labels: {
+      wa: "WhatsApp ile paylaşılan bağlantı", fb: "Facebook paylaşımı", ig: "Instagram paylaşımı", x: "X paylaşımı", tg: "Telegram paylaşımı",
+      kopya: "Kopyalanan bağlantı", paylas: "Sistem paylaşımı", qr: "QR kod",
+      "ig-bio": "Instagram profil bağlantısı", "tt-bio": "TikTok profil bağlantısı",
+      "ig-reklam": "Instagram reklamı", "fb-reklam": "Facebook reklamı", "tt-reklam": "TikTok reklamı", "google-reklam": "Google arama reklamı",
+      yt: "YouTube", brosur: "Broşür", "4taraf": "4taraf alan adı yönlendirmesi",
+    },
     maxCodesPerDay: 30,      // günde en çok bu kadar FARKLI k kodu ayrı sayılır; fazlası "diger-kod"
     retainDays: 120,
   },

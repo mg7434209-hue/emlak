@@ -81,11 +81,41 @@ async function ready(port) {
     await page("/ilanlar.html");
     await page("/", { Referer: `http://localhost:${PORT}/ilanlar.html` });          // kendi sitemiz: ignore
     await page("/", { Referer: "android-app://com.google.android.googlequicksearchbox" });
+    // TikTok: site ve alt alan adları + Android uygulama yönlendirenleri tek kovada
+    for (const ref of ["https://www.tiktok.com/", "https://vm.tiktok.com/ZGabc/", "android-app://com.zhiliaoapp.musically", "android-app://com.ss.android.ugc.trill/"]) await page("/", { Referer: ref });
+    await page("/", { Referer: "https://tiktok.com.ornek.example/" });               // benzer adlı başka alan adı TikTok değildir
     const r = await report();
     const d = (k) => total(r, k) - total(before, k);
     assert.strictEqual(d("k:wa"), 1); assert.strictEqual(d("google"), 2); assert.strictEqual(d("yapay-zeka"), 1);
     assert.strictEqual(d("instagram"), 1); assert.strictEqual(d("direkt"), 1);
+    assert.strictEqual(d("tiktok"), 4, "tiktok kovası"); assert.strictEqual(d("diger"), 1);
     assert.ok(!r.son7.ziyaret.some((x) => /localhost/.test(x.kaynak)), "site içi kaynak sayılmış");
+  });
+  await t("kaynak: TikTok ve Instagram uygulama içi tarayıcısı robot sayılmaz; tanıtım kodu (tt-bio) kendi satırında sayılır", async () => {
+    const before = await report();
+    const TT = "Mozilla/5.0 (Linux; Android 12; SM-A525F Build/SP1A.210812.016; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/110.0.5481.153 Mobile Safari/537.36 trill_2022803040 JsSdk/1.0 NetType/WIFI Channel/googleplay AppName/trill app_version/28.3.4 ByteLocale/tr-TR Region/TR BytedanceWebview/d8a21c6";
+    const IG = "Mozilla/5.0 (iPhone; CPU iPhone OS 16_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 300.0.0.29.110 (iPhone13,2; iOS 16_5; tr_TR; tr; scale=3.00; 1170x2532; 500000000)";
+    await page("/ucretsiz-ilan-ver.html?k=tt-bio", { "User-Agent": TT });
+    await page("/ucretsiz-ilan-ver.html?k=ig-bio", { "User-Agent": IG });
+    const r = await report();
+    assert.strictEqual(total(r, "k:tt-bio") - total(before, "k:tt-bio"), 1, "TikTok uygulama içi tarayıcısı sayılmadı");
+    assert.strictEqual(total(r, "k:ig-bio") - total(before, "k:ig-bio"), 1, "Instagram uygulama içi tarayıcısı sayılmadı");
+  });
+  await t("kaynak adları (yalnız gösterim): her kova ve her paylaşım / tanıtım kodunun okunur adı config'te; yönetim paneli adları config'ten okur", async () => {
+    const keep = [global.window, global.localStorage, global.EMLAK];
+    global.window = global; global.localStorage = { getItem: () => null, setItem: () => {} };
+    new Function(fs.readFileSync(path.join(ROOT, "assets/config.js"), "utf8"))();
+    const S = global.EMLAK.config.sources; global.window = keep[0]; global.localStorage = keep[1]; global.EMLAK = keep[2];
+    assert.ok(S.buckets.includes("tiktok") && S.hosts.some((h) => h[0] === "tiktok"), "tiktok kovası tanımlı değil");
+    for (const h of S.hosts) assert.ok(S.buckets.includes(h[0]), h[0] + " kovası buckets listesinde yok");
+    for (const b of S.buckets.concat(["bilinmiyor", "diger-kod"])) assert.ok(S.bucketLabels[b], b + " kovasının adı yok");
+    const need = { "ig-bio": /Instagram/, "tt-bio": /TikTok/, "ig-reklam": /Instagram/, "fb-reklam": /Facebook/, "tt-reklam": /TikTok/, "google-reklam": /Google/, yt: /YouTube/, brosur: /Broşür/,
+      qr: /QR/, wa: /WhatsApp/, fb: /Facebook/, ig: /Instagram/, x: /X/, tg: /Telegram/, kopya: /Kopyalanan/, paylas: /paylaşım/i, "4taraf": /^4taraf alan adı yönlendirmesi$/ };
+    for (const [k, re] of Object.entries(need)) { assert.ok(S.codeRe.test(k), k + " kod kuralına uymuyor"); assert.ok(re.test(S.labels[k] || ""), k + " adı: " + S.labels[k]); }
+    for (const c of Object.values(S.codes)) assert.ok(S.labels[c], "paylaşım kodu " + c + " için ad yok");
+    for (const k of Object.keys(S.labels)) assert.ok(S.codeRe.test(k), "ad tablosundaki " + k + " kod kuralına uymuyor");
+    const adminJs = fs.readFileSync(path.join(ROOT, "assets/sayfa-admin.js"), "utf8");
+    assert.ok(/sources \|\| \{\}\)\.labels/.test(adminJs) && /sources \|\| \{\}\)\.bucketLabels/.test(adminJs) && /"Kod: " \+ k\.slice\(2\)/.test(adminJs), "yönetim paneli adları config'ten okumuyor / bilinmeyen kod ham görünmüyor");
   });
   await t("kaynak: robotlar, tarayıcı olmayan istemciler, HEAD ve önceden yükleme sayılmaz", async () => {
     const before = await report();
@@ -132,8 +162,11 @@ async function ready(port) {
     assert.strictEqual((await reg("b", { src: "google" }, "9.9.1.2")).s, 200);
     assert.strictEqual((await reg("c", { src: "<x>" }, "9.9.1.3")).s, 200);
     assert.strictEqual((await reg("d", {}, "9.9.1.4")).s, 200);
+    assert.strictEqual((await reg("e", { src: "tiktok" }, "9.9.1.5")).s, 200);
+    assert.strictEqual((await reg("f", { src: "k:tt-reklam" }, "9.9.1.6")).s, 200);
     const r = await report(), d = (k) => total(r, k, "kayit") - total(before, k, "kayit");
     assert.strictEqual(d("k:qr"), 1); assert.strictEqual(d("google"), 1); assert.strictEqual(d("bilinmiyor"), 2);
+    assert.strictEqual(d("tiktok"), 1, "tiktok kayıt kovası"); assert.strictEqual(d("k:tt-reklam"), 1);
     const users = fs.readFileSync(path.join(A.data, "users.json"), "utf8");
     assert.ok(!/"src"|k:qr/.test(users), "kaynak üyeye yazılmış");
   });
@@ -225,6 +258,26 @@ async function ready(port) {
     } finally { await B.stop(); await C.stop(); await D.stop(); [B, C, D].forEach((x) => fs.rmSync(x.data, { recursive: true, force: true })); }
   });
 
+  // ── Sosyal profiller → site şeması sameAs (config.company.social; burada yalnız test değişkeniyle doldurulur) ──
+  await t("sosyal profiller: doluyken geçerli adresler site şemasının sameAs alanında, geçersizler yok; boşken sameAs hiç yazılmaz", async () => {
+    const kurum = (html) => [...html.matchAll(/<script type="application\/ld\+json"[^>]*>([^<]*)<\/script>/g)].map((m) => JSON.parse(m[1])).find((x) => x["@id"] === "https://www.ilanai.info/#kurum");
+    const bos = kurum((await page("/")).text);
+    assert.ok(bos && !("sameAs" in bos), "boşken sameAs yazılmış");
+    const social = { instagram: "https://www.instagram.com/ornek.hesap", tiktok: "https://www.tiktok.com/@ornek.hesap", facebook: "http://www.facebook.com/ornekhesap",
+      youtube: "https://evil.example/youtube.com/@ornek", x: "javascript:alert(1)", linkedin: "https://www.linkedin.com/company/ornek" };
+    const E = startServer({ EMLAK_TEST_SOCIAL: JSON.stringify(social) }, PORT + 103);
+    try {
+      await ready(PORT + 103);
+      for (const p of ["", "rehber.html", "ucretsiz-ilan-ver.html", "ilanlar.html"]) {
+        const k = kurum((await call(p, {}, { "User-Agent": UA, Accept: "text/html" }, `http://localhost:${PORT + 103}/`)).text);
+        assert.deepStrictEqual(k && k.sameAs, [social.instagram, social.tiktok], p + ": sameAs");
+      }
+      // alt bilgi bağlantıları sunucuda basılmaz (app.js enjekte eder): sunulan HTML'de sosyal adres yalnız şemada geçer
+      const html = (await call("rehber.html", {}, { "User-Agent": UA, Accept: "text/html" }, `http://localhost:${PORT + 103}/`)).text;
+      assert.ok(!/footer-social/.test(html) && !/facebook\.com\/ornekhesap|evil\.example|linkedin|javascript:alert/.test(html), "geçersiz adres sayfaya sızdı");
+    } finally { await E.stop(); fs.rmSync(E.data, { recursive: true, force: true }); }
+  });
+
   // ── Günlük özet satırı ──
   await t("günlük özet: tek satır, yalnız sayılar; ad, e-posta, telefon, başlık, ilan no, jeton YOK", async () => {
     const lastLine = () => A.log.split("\n").filter((x) => x.startsWith("GUNLUK-OZET ")).pop() || "";
@@ -238,6 +291,7 @@ async function ready(port) {
     assert.ok(o.uye.toplam >= 5 && o.uye.son24sa >= 5 && o.uye.son24saTur.bireysel >= 5);
     assert.ok(o.ilan.durum.active >= 1 && o.ilan.durum.rejected >= 1 && o.ilan.son24saYayina >= 1);
     assert.ok(o.acilis.bugun["k:wa"] >= 1 && o.kayitKaynak.bugun.google >= 1);
+    assert.ok(o.acilis.bugun.tiktok >= 4 && o.kayitKaynak.bugun.tiktok >= 1, "özet satırı tiktok kovasını taşımıyor");
     for (const secret of ["Gizli Üye", "@ex.com", "05321112233", "IndexNow Dairesi", lid, M.token, "Sifre12345", adm, "9990001", "X-User-Token"]) assert.ok(!line.includes(secret), "özet satırı şunu içeriyor: " + secret);
     assert.ok(!/[\w.-]+@[\w.-]+/.test(line), "e-posta biçimi var");
     const flat = JSON.stringify(o).replace(/"[^"]*":/g, "");

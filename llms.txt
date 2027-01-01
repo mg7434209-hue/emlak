@@ -8,6 +8,7 @@
 - [Ana sayfa](https://www.ilanai.info/): doğal dille ilan arama (taşınmaz + araç)
 - [İlanlar](https://www.ilanai.info/ilanlar.html): filtreli satılık/kiralık taşınmaz ve araç listesi
 - [İlan Ver](https://www.ilanai.info/ilan-ver.html): ücretsiz ilan verme; yapay zekâ metinden ve fotoğraflardan ilanı hazırlar
+- [Ücretsiz ilan ver](https://www.ilanai.info/ucretsiz-ilan-ver.html): bireysel ilan verenler için emlak ve araç ilanı verme adımları, hazırlık, yapay zekâ ilan hazırlama yardımı, paylaşma ve QR kod, gizlilik
 - [Emlak ofisleri ve galeriler](https://www.ilanai.info/emlak-ofisleri.html): işletme hesabı, EİDS doğrulama adımları, mağaza sayfası, Vitrin paketleri
 - [EİDS hata mesajları](https://www.ilanai.info/eids-hata-mesajlari.html): e-Devlet TB kodları ve yetki sorgusu ERR kodlarının anlamı, İlan AI'da sıradaki adım
 - [Taşınmaz numarası](https://www.ilanai.info/tasinmaz-numarasi.html): nereden bulunur, nasıl yazılır, alıcılara nasıl görünür; araçta plaka
